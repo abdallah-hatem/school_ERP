@@ -81,7 +81,11 @@ backups proven by a restore).
 
 ### Backups and monitoring
 
-- **Each school's database is backed up nightly** to storage off the server (e.g. Cloudflare R2).
+- **Each school's database and uploaded files are backed up nightly** to storage off the server:
+  **the school's own server** (owner, 2026-11-29), reached over an encrypted connection; the school
+  provides the space (~50 GB to start) and the access. Only that one copy for now — a second place
+  (e.g. Cloudflare R2) is added if we find we need it. A night whose copy fails (their server off or
+  unreachable) alerts us and the copy is re-sent.
 - **A backup counts only once a restore has been tested:** restore into a throwaway database and
   compare row counts. Do this before the first school goes live, then regularly.
 - **Uptime monitor on each school's `/api/health`**, with alerts. Watch the server's CPU, RAM and
