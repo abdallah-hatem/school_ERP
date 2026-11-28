@@ -765,6 +765,8 @@ phase live in `docs/build-log/`.
   machine is shared or runs Windows; SSH open to the internet but hardened (key-only, no root login,
   fail2ban, ufw with only SSH/80/443, Coolify's panel via an SSH tunnel), Tailscale if their IT refuses;
   `erp.<their-domain>` pointed at it, outgoing internet, an off-server backup target, SMTP, a contact.
+- 2026-11-28 — **School size: ~700 employees, several thousand students** (owner). Prod gets its own
+  server (~8 vCPU / 16–24 GB) before go-live; testing seeds that volume. Added to Next up: a load check.
 
 ## Next up
 
@@ -772,6 +774,9 @@ phase live in `docs/build-log/`.
   #283; next B2: deactivating while the last month's payroll is a draft drops that month's pay);
   mid-year hires' first contract ends 31 May (one season for everyone, GUESS).
 
+- **Load check at the school's size** (2026-11-28): on a throwaway database seed 700 employees and
+  ~5,000 students; time payroll month generation and approval, the payroll month and employees pages,
+  bulk payslip/contract PDFs; anything slow moves to a background job. Not started.
 - **Pentest with ARTEX** (owner, 2026-11-25): try https://github.com/BaaRai/ARTEX against the app
   later — on a throwaway or testing environment, never production. Not started.
 - **Employee documents tab** (proposed 2026-11-24): ID copy, certificates, insurance forms.
