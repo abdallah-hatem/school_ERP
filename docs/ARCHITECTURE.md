@@ -41,7 +41,7 @@ backups proven by a restore).
 | Environment | Deployed from | Data | Used by |
 |---|---|---|---|
 | **dev** | every merge to the `dev` branch, automatically | seeded fake data, reset freely | developers + operations testing each ticket |
-| **testing** | every merge to the `testing` branch (a PR from `dev`), automatically | realistic fake data at real volume (e.g. 2,000 students, a full year of payments) | operations QA, the school's review before a release, speed and load tests |
+| **testing** | every merge to the `testing` branch (a PR from `dev`), automatically | realistic fake data at real volume (the first school's size: ~700 employees, ~5,000 students, a full year of payroll and payments) | operations QA, the school's review before a release, speed and load tests |
 | **prod** | the `production` branch (`vX.Y.Z` image), one deployment per school | real school data | the schools |
 
 - **The `demo` branch** (owner, 2026-11-18) holds what client demos run from: cut from a green `dev`
@@ -59,8 +59,9 @@ backups proven by a restore).
   The server only pulls and runs them, so builds never compete with the schools for CPU.
 - **Domains:** `dev.<domain>`, `testing.<domain>`, `<school-slug>.<domain>` (or the school's own
   domain pointed at us). dev and testing are `noindex` and behind a login (e.g. Cloudflare Access).
-- **Revisit once real schools are on it:** moving prod to its own server is cheap insurance. One
-  server is fine while there is no real data.
+- **Prod gets its own server before the first school goes live** (owner, 2026-11-28: the first school
+  has ~700 employees and several thousand students). About 8 vCPU / 16–24 GB for prod; dev and
+  testing stay on the small server. One server is fine only while there is no real data.
 
 ### Network and speed
 
