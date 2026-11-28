@@ -775,8 +775,9 @@ phase live in `docs/build-log/`.
   mid-year hires' first contract ends 31 May (one season for everyone, GUESS).
 
 - **Load check at the school's size** (2026-11-28): on a throwaway database seed 700 employees and
-  ~5,000 students; time payroll month generation and approval, the payroll month and employees pages,
-  bulk payslip/contract PDFs; anything slow moves to a background job. Not started.
+  ~5,000 students; time payroll month generation and approval, printing a whole payroll month (every
+  line), bulk contract renewal, and the employees, contracts and payroll month pages; anything slow
+  moves to a background job. Not started.
 - **Pentest with ARTEX** (owner, 2026-11-25): try https://github.com/BaaRai/ARTEX against the app
   later — on a throwaway or testing environment, never production. Not started.
 - **Employee documents tab** (proposed 2026-11-24): ID copy, certificates, insurance forms.
