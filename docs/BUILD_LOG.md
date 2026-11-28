@@ -767,6 +767,9 @@ phase live in `docs/build-log/`.
   `erp.<their-domain>` pointed at it, outgoing internet, an off-server backup target, SMTP, a contact.
 - 2026-11-28 — **School size: ~700 employees, several thousand students** (owner). Prod gets its own
   server (~8 vCPU / 16–24 GB) before go-live; testing seeds that volume. Added to Next up: a load check.
+- 2026-11-29 — **Backups go to the school's own server** (owner): the nightly database and files copy
+  leaves our VPS for a server the school provides; one copy only for now, a second place later if needed.
+  A failed night alerts us. ARCHITECTURE → Backups updated.
 
 ## Next up
 
