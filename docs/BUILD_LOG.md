@@ -776,15 +776,21 @@ phase live in `docs/build-log/`.
   on Recalculate/Approve. Builder on `fix/payroll-leavers-in-month`; blind scenarios written from the
   docs alone.
 
+- 2026-11-29 — **#328 B2** opened (all 18 blind scenarios as tests). Independent review: money path
+  correct, no code blocker, but with no backdating every leaver deactivated on or after the 1st got a
+  full extra month → **the lead moved "last working day" into #328**: Deactivate takes the last working
+  day (default today, or the contract end from "To deactivate"; ≤ today, ≥ hire date, refused inside an
+  approved month). Also in #328: leaver penalties from the screens, "Left" note only on runs up to the
+  leaving month. Release note: re-seed dev/testing/demo after deploy (old backfilled deactivation days).
+
 ## Next up
 
 - **Contracts round 3** (owner, 2026-11-24): fix the rest of the time-walk review's findings (B1 done in
   #283; next B2: deactivating while the last month's payroll is a draft drops that month's pay —
   **being built** 2026-11-29 on `fix/payroll-leavers-in-month`: a month's run includes everyone active
   on any day of that month, full month, no pro-rata (lead's call, owner approved the fix));
-  B2's blind scenarios (18) found gaps queued for round 3, not built in B2: **deactivation date can't be
-  backdated**, so a not-renewed contract ending 31 May that HR deactivates on 3 Jun pays a full June
-  (fix: the deactivate dialog defaults the date to the contract end, backdating allowed); reactivation
+  B2's blind scenarios (18) found gaps queued for round 3, not built in B2 (backdating the deactivation
+  day moved into B2, see the 2026-11-29 review entry); reactivation
   clears the last deactivation date, so a draft month for someone inactive all month then reactivated
   includes them (accepted GUESS); limits on which months a run can be made for; hire-date edits after
   a run; editing an inactive employee; weekends as deactivation/hire days; corrections to an approved
