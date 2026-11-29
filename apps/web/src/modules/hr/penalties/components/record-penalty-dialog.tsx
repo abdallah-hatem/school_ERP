@@ -292,7 +292,13 @@ export function RecordPenaltyDialog({ open, onOpenChange, employee }: RecordPena
             required
             disabled={busy}
             placeholder={t('penalties.form.datePlaceholder')}
-            hint={dateRefused ? undefined : t('penalties.form.dateHint')}
+            hint={
+              dateRefused
+                ? undefined
+                : leaverDay
+                  ? t('penalties.form.dateHintLeaver', { date: formatDate(leaverDay, locale) })
+                  : t('penalties.form.dateHint')
+            }
             max={latestDate}
           />
           {previewRepeatsFieldError ? null : (
