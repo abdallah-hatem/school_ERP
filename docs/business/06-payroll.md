@@ -17,8 +17,10 @@ lines each role sees: §2 Roles (enforced, P4).
   May, deactivated 2 June, May not yet approved) is paid for it in full, and a run created after the
   month still has them. Employees deactivated before the month started, and employees hired after it
   ended, are not in it. The days are the school's own calendar days; the day of deactivation is the
-  employee's **last working day**, chosen when deactivating (today by default, backdated within limits,
-  §3) — so a late click (contract ended 31 May, deactivated on 2 June) doesn't pay June.
+  employee's **last working day**, chosen when deactivating (today by default, backdated to as early
+  as the hire date, even into an approved month, §3) — so a late click (contract ended 31 May,
+  deactivated on 2 June or after May's approval) doesn't pay June. An approved month never changes;
+  its run may then say "Left 31 May" on the line.
 - **DECIDED** — **Recalculate** rebuilds every line of a draft run from the current employees,
   penalties, lateness, adjustments and settings, by the rule above: an employee newly in the month
   (hired in it, or reactivated) is added; one no longer in it (e.g. their hire date was corrected to

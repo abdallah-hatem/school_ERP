@@ -23,7 +23,6 @@ import {
   type IsoDate,
   isProbationEndValid,
   type Month,
-  monthOf,
   NamedRef,
   oneYearContractEnd,
   Paginated,
@@ -646,8 +645,8 @@ export class EmployeesService {
   /**
    * Inactive from the day after `lastWorkingDay` (default: today, the school's day): kept with all
    * history; in the payroll of every month up to that day's (§6). The day is on or before today and
-   * on or after the hire date (400 `LAST_WORKING_DAY_INVALID`), and not in a month whose payroll is
-   * approved (409 `DEACTIVATION_MONTH_LOCKED`, `params.month`) — lead 2026-11-29.
+   * on or after the hire date (400 `LAST_WORKING_DAY_INVALID`) — lead 2026-11-29. It may fall in an
+   * approved month: that month never changes; the day only keeps them out of later runs.
    */
   deactivate(id: Uuid, lastWorkingDay?: IsoDate): Promise<Employee> {
     return this.setStatus(id, EmployeeStatus.INACTIVE, lastWorkingDay);
@@ -685,7 +684,7 @@ export class EmployeesService {
       // Their last working day (§3; the dashboard's leavers, §2), school days; cleared on return.
       const deactivatedOn =
         status === EmployeeStatus.INACTIVE
-          ? fromIsoDate(await this.assertLastWorkingDay(lastWorkingDay ?? schoolDayOf(new Date()), current.hireDate))
+          ? fromIsoDate(this.assertLastWorkingDay(lastWorkingDay ?? schoolDayOf(new Date()), current.hireDate))
           : null;
       const row = await this.repository.updateEmployee(id, { status, deactivatedOn });
       await this.record(action, current, row);
@@ -718,15 +717,11 @@ export class EmployeesService {
 
   /**
    * A deactivation's last working day: on or before today and on or after the hire date (400
-   * `LAST_WORKING_DAY_INVALID`); its month's payroll not approved (409 `DEACTIVATION_MONTH_LOCKED`).
+   * `LAST_WORKING_DAY_INVALID`). An approved month is fine (lead 2026-11-29).
    */
-  private async assertLastWorkingDay(day: IsoDate, hireDate: Date): Promise<IsoDate> {
+  private assertLastWorkingDay(day: IsoDate, hireDate: Date): IsoDate {
     if (!lastWorkingDayValid(day, { hireDate: toIsoDate(hireDate), today: schoolDayOf(new Date()) })) {
       throw bad(ErrorCode.LAST_WORKING_DAY_INVALID);
-    }
-    const month = monthOf(day);
-    if (await this.monthLock.isMonthLocked(month)) {
-      throw CodedException.withParams(HttpStatus.CONFLICT, ErrorCode.DEACTIVATION_MONTH_LOCKED, { month });
     }
     return day;
   }

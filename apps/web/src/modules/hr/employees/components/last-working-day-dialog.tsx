@@ -45,8 +45,7 @@ export interface LastWorkingDayDialogProps {
 
 /**
  * Deactivating an employee (§3, lead 2026-11-29): the confirmation asks for their **last working
- * day** — on or before today, on or after the hire date. The API also refuses a day in a month whose
- * payroll is approved; its reason stays in the dialog.
+ * day** — on or before today, on or after the hire date. A refusal's reason stays in the dialog.
  */
 export function LastWorkingDayDialog({
   open,

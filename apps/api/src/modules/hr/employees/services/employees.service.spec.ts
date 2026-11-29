@@ -394,7 +394,6 @@ describe('EmployeesService', () => {
       const employee = await off.service.deactivate('e1', '2025-05-31');
       const data = off.repository.updateEmployee.mock.calls[0]![1] as { deactivatedOn: Date };
       expect(data.deactivatedOn).toEqual(d('2025-05-31'));
-      expect(off.monthLock.isMonthLocked).toHaveBeenCalledWith('2025-05');
       expect(employee.deactivatedOn).toBe('2025-05-31');
       const entry = (off.audit.record.mock.calls[0] as unknown[])[0] as { action: string; after: Record<string, unknown> };
       expect(entry.action).toBe('hr.employee.deactivate');
@@ -414,21 +413,16 @@ describe('EmployeesService', () => {
       await expect(off.service.deactivate('e1', '2024-01-01')).resolves.toBeDefined();
     });
 
-    it('a day in a month whose payroll is approved → 409 DEACTIVATION_MONTH_LOCKED with the month, nothing written', async () => {
-      const off = makeService();
+    it('a day in a month whose payroll is approved → allowed (that month never changes; lead 2026-11-29)', async () => {
+      const off = makeService({ updateEmployee: jest.fn().mockResolvedValue(inactive('2025-05-31')) });
       off.monthLock.isMonthLocked.mockResolvedValue(true);
-      await expect(off.service.deactivate('e1', '2025-05-31')).rejects.toMatchObject({
-        status: 409,
-        code: ErrorCode.DEACTIVATION_MONTH_LOCKED,
-        params: { month: '2025-05' },
-      });
-      expect(off.repository.updateEmployee).not.toHaveBeenCalled();
+      await expect(off.service.deactivate('e1', '2025-05-31')).resolves.toMatchObject({ deactivatedOn: '2025-05-31' });
+      expect(off.monthLock.isMonthLocked).not.toHaveBeenCalled();
     });
 
     it('already inactive → nothing changes and the day is not re-checked (idempotent)', async () => {
       const off = makeService({ findDetail: jest.fn().mockResolvedValue(inactive('2025-05-31')) });
-      off.monthLock.isMonthLocked.mockResolvedValue(true);
-      await expect(off.service.deactivate('e1', '2025-06-15')).resolves.toMatchObject({ deactivatedOn: '2025-05-31' });
+      await expect(off.service.deactivate('e1', '2999-01-01')).resolves.toMatchObject({ deactivatedOn: '2025-05-31' });
       expect(off.repository.updateEmployee).not.toHaveBeenCalled();
     });
   });

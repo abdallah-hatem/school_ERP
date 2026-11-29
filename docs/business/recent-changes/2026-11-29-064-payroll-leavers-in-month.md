@@ -17,7 +17,7 @@ never paid for it.
   deactivated; later dates stay refused.
 - **Employees (§3, review of B2):** deactivating asks for the **last working day** — today by
   default, the contract's last day from "To deactivate"; on or before today, on or after the hire
-  date, not in a month whose payroll is approved. It is the deactivation day the payroll rule reads,
+  date — an approved month is allowed (it never changes). It is the deactivation day the payroll rule reads,
   so a late click doesn't pay the next month. The demo seed's two inactive employees left before its
   history months, so its runs are unchanged.
 - **Penalties for leavers on screen (§4):** the Record a penalty picker and the leaver's profile offer

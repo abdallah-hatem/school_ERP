@@ -47,14 +47,13 @@ describe('EmployeeStatusAction', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
-  it('a refused day (an approved month) stays in the dialog with the reason, in Arabic', async () => {
+  it('a refused day stays in the dialog with the reason, in Arabic', async () => {
     const user = userEvent.setup();
     deactivate.mockResolvedValue({
       success: false,
-      status: 409,
-      error: 'DEACTIVATION_MONTH_LOCKED',
-      params: { month: '2026-05' },
-      message: 'locked',
+      status: 400,
+      error: 'LAST_WORKING_DAY_INVALID',
+      message: 'invalid',
     } as never);
     renderEmployees(<EmployeeStatusAction employee={employee} />, 'ar');
 
@@ -64,7 +63,7 @@ describe('EmployeeStatusAction', () => {
     await user.click(within(dialog).getByRole('button', { name: 'إيقاف' }));
 
     expect(await within(dialog).findByRole('alert')).toBeTruthy();
-    expect(within(dialog).getByRole('alert').textContent).toContain('معتمدة');
+    expect(within(dialog).getByRole('alert').textContent).toContain('تاريخ التعيين');
     expect(refresh).not.toHaveBeenCalled();
   });
 

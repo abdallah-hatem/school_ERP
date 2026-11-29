@@ -203,15 +203,16 @@ describe('HR payroll — leavers and joiners in a month (B2, e2e)', () => {
     expect(inRun(await createRun(june), amal)).toBe(false);
   });
 
-  it('a backdated last working day inside an approved month → 409 DEACTIVATION_MONTH_LOCKED, still active', async () => {
+  it('contract ended 31 May, May approved on 1 June, HR deactivates on 5 June with last working day 31 May → allowed, May unchanged, not in June', async () => {
     const { may, june } = nextYear();
     const amal = await employee();
-    await approveOk((await createRun(may)).id);
-    const res = await http(app).post(`/hr/employees/${amal}/deactivate`).send({ lastWorkingDay: day(may, 31) }).expect(409);
-    expect(res.body).toMatchObject({ error: ErrorCode.DEACTIVATION_MONTH_LOCKED, params: { month: may } });
-    expect((await db.employee.findUniqueOrThrow({ where: { id: amal } })).status).toBe('ACTIVE');
-    // A day in the next, open month is fine.
-    await deactivate(amal, day(june, 1));
+    const approved = await approveOk((await createRun(may)).id);
+    await deactivate(amal, day(may, 31));
+    const after = await getRun(approved.id);
+    // The approved month never changes (the screen may now say "Left 31 May" on it).
+    expect(after.totals).toEqual(approved.totals);
+    expect(lineOf(after, amal)).toMatchObject({ net: AMAL, leftOn: day(may, 31) });
+    expect(inRun(await createRun(june), amal)).toBe(false);
   });
 
   it('a last working day after today or before the hire date → 400 LAST_WORKING_DAY_INVALID; no body → today', async () => {

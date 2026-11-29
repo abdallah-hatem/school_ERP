@@ -290,11 +290,12 @@ mockup option A).
   leaver on the dashboard charts (§2) in that month; reactivating clears it.
 - **DECIDED** (lead, 2026-11-29) — That day is their **last working day**, chosen when deactivating:
   the dialog asks for it, filled with today (from the contracts "To deactivate" row, with the
-  contract's last day). It can be backdated: on or before today, on or after the hire date, and not in
-  a month whose payroll is approved ("The payroll of May 2027 is approved, so the last working day
-  can't fall in that month. Pick a later day."). So a contract that ended on 31 May, deactivated on 2
-  June with last working day 31 May, is paid for May and not for June (§6). The day is in the
-  activity log with the deactivation.
+  contract's last day). It can be backdated: on or before today and on or after the hire date ("The
+  last working day can't be after today or before the hire date."). It may fall in a month whose
+  payroll is already approved: that month never changes; the day only keeps them out of later runs
+  (lateness and penalties in it stay blocked by the month's approval). So a contract that ended on 31
+  May — May approved on 1 June, the employee deactivated on 5 June with last working day 31 May — is
+  paid for May and not for June (§6). The day is in the activity log with the deactivation.
 - **DECIDED** — Deactivating an inactive employee, or reactivating an active one, changes nothing and
   reports success.
 - **DECIDED** — A required field can't be cleared when editing.
