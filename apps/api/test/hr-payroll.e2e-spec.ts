@@ -871,10 +871,10 @@ describe('HR payroll and dashboard (e2e)', () => {
       .expect(200);
     await http(app).post(`/hr/employees/${emp}/deactivate`).expect(200);
 
-    // The line is unchanged; the run only says when they left (§6, B2).
+    // The line is unchanged. They left after this run's month, so it shows no "Left" note (§6, B2).
     const { leftOn, ...after } = lineOf(await getRun(run.id), emp);
     expect(after).toEqual(line);
-    expect(leftOn).toBe(todayIsoDate());
+    expect(leftOn).toBeUndefined();
     expect((await payslip(run.id, line.id).expect(200)).body.data).toEqual(slipBefore);
     expect(
       (await readSheet((await bankSheet(run.id).expect(200)).body as Buffer)).getSheetValues(),
