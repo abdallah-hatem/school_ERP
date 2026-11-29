@@ -72,7 +72,7 @@ export class ContractsController {
   @Permission('hr.contracts.manage', 'hr.employees.change_status')
   @HttpCode(HttpStatus.OK)
   deactivate(@Body() dto: DeactivateContractsDto) {
-    return this.contracts.deactivate(dto.contractIds);
+    return this.contracts.deactivate(dto.contractIds, dto.lastWorkingDay);
   }
 
   @Audited('hr.contract.not_renew')

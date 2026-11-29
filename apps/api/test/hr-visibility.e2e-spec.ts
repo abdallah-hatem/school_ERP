@@ -495,6 +495,18 @@ describe('P4 — scopes and salary in HR (e2e)', () => {
     });
   });
 
+  it('lateness: a scoped viewer doesn’t see a leaver outside their scope on the month’s list (§5 gap 3); the whole-school list does', async () => {
+    const leaver = await createEmployee({ stageId: kg });
+    await http(app).post(`/hr/employees/${leaver}/deactivate`).expect(200);
+    const all = (await http(app).get('/hr/lateness').query({ month, limit: 100 }).expect(200)).body.data as LatenessMonth;
+    expect(all.items.find((r) => r.employee.id === leaver)).toMatchObject({ leftOn: today });
+    await asUser(users.self, async () => {
+      const res = (await http(app).get('/hr/lateness').query({ month }).expect(200)).body.data as LatenessMonth;
+      expect(res.items.map((r) => r.employee.id)).toEqual([ids.k2]);
+      expect(res.totals.employees).toBe(1);
+    });
+  });
+
   it('the employee link has one home: employees.user_id is gone (P4 migration)', async () => {
     const columns = await db.$queryRaw<{ column_name: string }[]>`
       SELECT column_name FROM information_schema.columns

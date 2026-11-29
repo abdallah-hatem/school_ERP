@@ -16,8 +16,9 @@ lines each role sees: §2 Roles (enforced, P4).
   use this rule, whenever they happen — so a leaver whose month is still a draft (e.g. worked all of
   May, deactivated 2 June, May not yet approved) is paid for it in full, and a run created after the
   month still has them. Employees deactivated before the month started, and employees hired after it
-  ended, are not in it. The days are the school's own calendar days (the day of deactivation is the
-  school day it was done, §3).
+  ended, are not in it. The days are the school's own calendar days; the day of deactivation is the
+  employee's **last working day**, chosen when deactivating (today by default, backdated within limits,
+  §3) — so a late click (contract ended 31 May, deactivated on 2 June) doesn't pay June.
 - **DECIDED** — **Recalculate** rebuilds every line of a draft run from the current employees,
   penalties, lateness, adjustments and settings, by the rule above: an employee newly in the month
   (hired in it, or reactivated) is added; one no longer in it (e.g. their hire date was corrected to
@@ -29,7 +30,8 @@ lines each role sees: §2 Roles (enforced, P4).
 - **GUESS** (2026-11-29) — An inactive employee with no deactivation day (deactivated before the day
   was kept, 2026-11-21) is in no new run.
 - **DECIDED** (lead, 2026-11-29, gaps 3 and 4) — A leaver in a draft month is like anyone else on it:
-  their line shows normally with "Left <date>" under the name; adjustments can be added and removed;
+  their line shows normally with "Left <date>" under the name (only on the run of the month they left
+  in or after it — an older run of someone who left later says nothing); adjustments can be added and removed;
   their lateness for that month can be entered (§5) and penalties dated on or before the day they
   were deactivated can be recorded (§4). Correcting an approved month for a leaver is not covered
   yet (corrections go into a later month's adjustments, and a leaver has no later line).

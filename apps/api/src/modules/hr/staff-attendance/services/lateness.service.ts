@@ -103,7 +103,8 @@ export class LatenessService {
   /**
    * Upserts only the given entries; others keep their stored value. Refused once the month's
    * payroll is approved (409 `PAYROLL_APPROVED`), and for unknown (400) or inactive (409)
-   * employees — a leaver is allowed for a month whose payroll run they are in (gap 3) — — nothing is written unless every entry is valid.
+   * employees (a leaver is allowed for a month whose payroll run they are in, gap 3). Nothing is
+   * written unless every entry is valid.
    */
   async put(month: Month, body: PutLatenessRequest, userId: string | null): Promise<LatenessSummary> {
     // The month's minutes and its audit entry commit together (audit D2).

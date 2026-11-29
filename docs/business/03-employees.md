@@ -288,6 +288,13 @@ mockup option A).
 - **GUESS** — Reactivating an employee is allowed.
 - **DECIDED** (2026-11-21) — The record keeps the school day an employee was last deactivated — a
   leaver on the dashboard charts (§2) in that month; reactivating clears it.
+- **DECIDED** (lead, 2026-11-29) — That day is their **last working day**, chosen when deactivating:
+  the dialog asks for it, filled with today (from the contracts "To deactivate" row, with the
+  contract's last day). It can be backdated: on or before today, on or after the hire date, and not in
+  a month whose payroll is approved ("The payroll of May 2027 is approved, so the last working day
+  can't fall in that month. Pick a later day."). So a contract that ended on 31 May, deactivated on 2
+  June with last working day 31 May, is paid for May and not for June (§6). The day is in the
+  activity log with the deactivation.
 - **DECIDED** — Deactivating an inactive employee, or reactivating an active one, changes nothing and
   reports success.
 - **DECIDED** — A required field can't be cleared when editing.

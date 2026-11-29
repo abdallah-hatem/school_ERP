@@ -219,6 +219,7 @@
     "university": "University",
     "graduationYear": "Graduation year",
     "status": "Status",
+    "deactivatedOn": "Last working day",
     "transferredAt": "Transferred on",
     "userId": "User account",
     "lockedUntil": "Sign-in locked until",

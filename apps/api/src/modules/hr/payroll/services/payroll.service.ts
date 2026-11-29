@@ -37,6 +37,7 @@ import {
   type PenaltyDeduction,
   lineNetWithFlags,
   sumAdjustments,
+  leftOnShown,
 } from '../../domain';
 import {
   covers,
@@ -249,7 +250,8 @@ export class PayrollService {
       draft ? this.repository.countPendingPenaltyLines(id, scope) : 0,
     ]);
     const lines = page.rows;
-    // §6 B2: a leaver keeps their line for the month they still worked in; the screen says when they left.
+    // §6 B2: a leaver keeps their line for the month they still worked in; the screen says when they
+    // left — only when that was by the month's end (an old run of someone who left later says nothing).
     const leftOn = await this.employees.leftOnOf(lines.map((l) => l.employeeId));
     const paid = await this.salaryVisibleFor(view, [
       ...lines.map((l) => l.employeeId),
@@ -274,7 +276,7 @@ export class PayrollService {
       lines: lines.map((l) => {
         const line = withKinds(toLine(l, paid.has(l.employeeId)));
         const left = leftOn.get(l.employeeId);
-        return left ? { ...line, leftOn: left } : line;
+        return left && leftOnShown(left, run.month) ? { ...line, leftOn: left } : line;
       }),
       linesPage: { total: page.total, page: page.page, limit: page.limit },
       pendingPenaltyLines,

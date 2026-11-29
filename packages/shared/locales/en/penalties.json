@@ -116,7 +116,8 @@
       "EMPLOYEE_IS_HEAD": "It goes straight to HR: the employee heads this stage.",
       "RECORDER_IS_HEAD": "It goes straight to HR: you review this stage's penalties, so your recording is the stage review.",
       "NO_STAGE_HEAD": "It goes straight to HR: {stage} has no stage head."
-    }
+    },
+    "employeeLeft": "Left {date}"
   },
   "preview": {
     "label": "What this penalty means",

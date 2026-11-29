@@ -1,6 +1,6 @@
 'use client';
 
-import { ContractStatus, renewedContractDates, type Contract } from '@school-erp/shared';
+import { ContractStatus, lastDayOf, renewedContractDates, type Contract } from '@school-erp/shared';
 import { useRouter } from 'next/navigation';
 import { useRef, useState, type ReactNode } from 'react';
 import { useCan } from '@/core/auth';
@@ -38,6 +38,7 @@ import {
 import { abilitiesOf, contractError, nextAction } from '../lib/contract-text';
 import type { DecisionChoice } from '../lib/decision-form';
 import { DecisionSheet } from './decision-sheet';
+import { LastWorkingDayDialog } from '../../employees';
 import { EndContractDialog } from './end-contract-dialog';
 import { usePrintContractMenu } from './print-contract';
 import { SignedCopyField, SignedCopyViewer, uploadPickedPages, useCanManageSignedCopy } from './signed-copy';
@@ -357,19 +358,21 @@ export function ContractActions({
         reasonPlaceholder={t('contracts.cancel.reasonPlaceholder')}
         onConfirm={(reason) => run(CANCEL_CONTRACT(contract.id, reason ?? ''), t('contracts.cancel.done'))}
       />
-      <ConfirmDialog
+      {/* §3 (lead 2026-11-29): the last working day, by default the contract's own last day. */}
+      <LastWorkingDayDialog
         open={confirm === 'deactivate'}
         onOpenChange={(o) => (o ? open('deactivate') : close())}
-        tone="destructive"
         title={t('contracts.deactivate.title', { name })}
-        description={
-          <>
-            {t('contracts.deactivate.body')}
-            {alert}
-          </>
-        }
+        description={t('contracts.deactivate.body')}
         confirmLabel={t('contracts.deactivate.confirm')}
-        onConfirm={() => run(DEACTIVATE_CONTRACTS([contract.id]), t('contracts.deactivate.done'))}
+        label={t('contracts.deactivate.lastWorkingDay')}
+        hint={t('contracts.deactivate.lastWorkingDayHint')}
+        placeholder={t('contracts.deactivate.datePlaceholder')}
+        defaultDay={lastDayOf(contract) < today ? lastDayOf(contract) : today}
+        today={today}
+        successMessage={t('contracts.deactivate.done')}
+        send={(day) => DEACTIVATE_CONTRACTS([contract.id], day)}
+        onDone={() => router.refresh()}
       />
       {printInMenu ? print.dialog : null}
       {abilities.end ? (

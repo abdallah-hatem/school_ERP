@@ -1,4 +1,12 @@
-import { inPayrollMonth, latenessEnterable, monthDays, recordableOn, type EmploymentDays } from './index';
+import {
+  inPayrollMonth,
+  lastWorkingDayValid,
+  latenessEnterable,
+  leftOnShown,
+  monthDays,
+  recordableOn,
+  type EmploymentDays,
+} from './index';
 
 const APRIL = '2027-04';
 const MAY = '2027-05';
@@ -73,7 +81,10 @@ describe('inPayrollMonth (§6, B2: active on any day of the month)', () => {
   });
 
   it('deactivated_then_reactivated_is_included_in_both_months (scenario 17)', () => {
-    // Reactivating clears the day: active again, so in May and June alike.
+    // While away (left 10 May, not yet back), May still has them — "active now only" would drop them.
+    expect(inPayrollMonth(left('2027-05-10'), MAY)).toBe(true);
+    expect(inPayrollMonth(left('2027-05-10'), JUNE)).toBe(false);
+    // Reactivated 3 June: the day is cleared, so in May and June alike.
     expect(inPayrollMonth(active(), MAY)).toBe(true);
     expect(inPayrollMonth(active(), JUNE)).toBe(true);
   });
@@ -150,5 +161,44 @@ describe('latenessEnterable (gap 3: a leaver’s lateness for a month whose run 
 
   it('leaver deactivated 30 April: May → refused', () => {
     expect(latenessEnterable(left('2027-04-30'), MAY)).toBe(false);
+  });
+});
+
+describe('lastWorkingDayValid (§3: deactivation takes the last working day)', () => {
+  const limits = { hireDate: '2020-09-01', today: '2027-06-02' };
+
+  it('contract ended 31 May, deactivated on 2 June with last day 31 May → allowed', () => {
+    expect(lastWorkingDayValid('2027-05-31', limits)).toBe(true);
+  });
+
+  it('today (the default) → allowed', () => {
+    expect(lastWorkingDayValid('2027-06-02', limits)).toBe(true);
+  });
+
+  it('after today → refused', () => {
+    expect(lastWorkingDayValid('2027-06-03', limits)).toBe(false);
+  });
+
+  it('the hire date itself → allowed; the day before it → refused', () => {
+    expect(lastWorkingDayValid('2020-09-01', limits)).toBe(true);
+    expect(lastWorkingDayValid('2020-08-31', limits)).toBe(false);
+  });
+});
+
+describe('leftOnShown (§6: a run says "Left" only when they left by its month’s end)', () => {
+  it('left 20 May → shown on May’s run', () => {
+    expect(leftOnShown('2027-05-20', MAY)).toBe(true);
+  });
+
+  it('left 31 May → shown on May’s run (the last day counts)', () => {
+    expect(leftOnShown('2027-05-31', MAY)).toBe(true);
+  });
+
+  it('left 1 June → not shown on May’s run (still working all of May)', () => {
+    expect(leftOnShown('2027-06-01', MAY)).toBe(false);
+  });
+
+  it('an old run of someone who left years later → not shown', () => {
+    expect(leftOnShown('2031-03-15', APRIL)).toBe(false);
   });
 });

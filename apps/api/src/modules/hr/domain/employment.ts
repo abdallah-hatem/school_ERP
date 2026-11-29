@@ -36,6 +36,23 @@ export function inPayrollMonth(e: EmploymentDays, month: Month): boolean {
 }
 
 /**
+ * Whether `day` may be the last working day an employee is deactivated with (§3, lead 2026-11-29):
+ * on or before today and on or after their hire date. It becomes their deactivation day, so a late
+ * click (contract ended 31 May, deactivated 2 June) doesn't pay June.
+ */
+export function lastWorkingDayValid(day: IsoDate, e: { hireDate: IsoDate; today: IsoDate }): boolean {
+  return day <= e.today && day >= e.hireDate;
+}
+
+/**
+ * Whether a run of `month` says "Left <date>" on a leaver's line (§6): only when they left by the
+ * month's last day — an old month's run of someone who left years later says nothing.
+ */
+export function leftOnShown(deactivatedOn: IsoDate, month: Month): boolean {
+  return deactivatedOn <= monthDays(month).last;
+}
+
+/**
  * Whether an employee may get a new penalty dated `date` (§3, §4, gap 3, lead 2026-11-29): an
  * active one, yes (the other rules decide the date); an inactive one only for a day on or before
  * the day they were deactivated — what happened while they still worked. An inactive employee with

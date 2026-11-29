@@ -10,6 +10,7 @@ import {
 } from '@school-erp/shared';
 import ExcelJS from 'exceljs';
 import type { Response } from 'supertest';
+import { todayIsoDate } from '../src/common/utils/dates.util';
 import { DatabaseService } from '../src/database/database.service';
 import { http, unique } from './helpers';
 import { outboxEvents, outboxIdle } from './helpers/events';
@@ -82,10 +83,10 @@ describe('HR payroll — leavers and joiners in a month (B2, e2e)', () => {
         .expect(201)
     ).body.data.id as string;
 
-  /** Deactivates through the API, then backdates the recorded day to `isoDay` (a fixture). */
+  /** Deactivates through the API with `isoDay` as the last working day (§3). */
   const deactivate = async (id: string, isoDay: string) => {
-    await http(app).post(`/hr/employees/${id}/deactivate`).expect(200);
-    await db.employee.update({ where: { id }, data: { deactivatedOn: new Date(`${isoDay}T00:00:00.000Z`) } });
+    const res = await http(app).post(`/hr/employees/${id}/deactivate`).send({ lastWorkingDay: isoDay }).expect(200);
+    expect(res.body.data).toMatchObject({ status: 'INACTIVE', deactivatedOn: isoDay });
   };
   const reactivate = (id: string) => http(app).post(`/hr/employees/${id}/reactivate`).expect(200);
 
@@ -169,7 +170,7 @@ describe('HR payroll — leavers and joiners in a month (B2, e2e)', () => {
 
   // ── the brief's walk through time ─────────────────────────────────────────
 
-  it('walk: active → May draft → deactivated 2 June → recalculated → approved with full pay; June includes them (active on 1 June, the rule); July does not', async () => {
+  it('walk: active → May draft → deactivated with last working day 2 June → recalculated → approved with full pay; June includes them (they worked 1–2 June); July does not', async () => {
     const { may, june } = nextYear();
     const amal = await employee();
     const draft = await createRun(may);
@@ -177,7 +178,9 @@ describe('HR payroll — leavers and joiners in a month (B2, e2e)', () => {
 
     await deactivate(amal, day(june, 2));
     const recalculated = await recalculate(draft.id);
-    expect(lineOf(recalculated, amal)).toMatchObject({ net: AMAL, leftOn: day(june, 2) });
+    expect(lineOf(recalculated, amal)?.net).toBe(AMAL);
+    // They left after May: May's run says nothing about it.
+    expect(lineOf(recalculated, amal)?.leftOn).toBeUndefined();
 
     const approved = await approveOk(draft.id);
     expect(lineOf(approved, amal)).toMatchObject({ monthSalary: AMAL, net: AMAL });
@@ -187,6 +190,64 @@ describe('HR payroll — leavers and joiners in a month (B2, e2e)', () => {
     const july = `${june.slice(0, 4)}-07`;
     usedMonths.push(july);
     expect(inRun(await createRun(july), amal)).toBe(false);
+  });
+
+  it('walk: contract ends 31 May; HR deactivates on 2 June with last working day 31 May → in May (full pay, "Left 31 May"), not in June', async () => {
+    const { may, june } = nextYear();
+    const amal = await employee();
+    const draft = await createRun(may);
+    // The click comes on 2 June; the day is the contract's last, 31 May.
+    await deactivate(amal, day(may, 31));
+    const approved = await approveOk((await recalculate(draft.id)).id);
+    expect(lineOf(approved, amal)).toMatchObject({ net: AMAL, leftOn: day(may, 31) });
+    expect(inRun(await createRun(june), amal)).toBe(false);
+  });
+
+  it('a backdated last working day inside an approved month → 409 DEACTIVATION_MONTH_LOCKED, still active', async () => {
+    const { may, june } = nextYear();
+    const amal = await employee();
+    await approveOk((await createRun(may)).id);
+    const res = await http(app).post(`/hr/employees/${amal}/deactivate`).send({ lastWorkingDay: day(may, 31) }).expect(409);
+    expect(res.body).toMatchObject({ error: ErrorCode.DEACTIVATION_MONTH_LOCKED, params: { month: may } });
+    expect((await db.employee.findUniqueOrThrow({ where: { id: amal } })).status).toBe('ACTIVE');
+    // A day in the next, open month is fine.
+    await deactivate(amal, day(june, 1));
+  });
+
+  it('a last working day after today or before the hire date → 400 LAST_WORKING_DAY_INVALID; no body → today', async () => {
+    const amal = await employee({ hireDate: '1980-03-10' });
+    for (const lastWorkingDay of ['1980-03-09', '2999-01-01']) {
+      const res = await http(app).post(`/hr/employees/${amal}/deactivate`).send({ lastWorkingDay }).expect(400);
+      expect(res.body.error).toBe(ErrorCode.LAST_WORKING_DAY_INVALID);
+    }
+    const res = await http(app).post(`/hr/employees/${amal}/deactivate`).expect(200);
+    expect(res.body.data.deactivatedOn).toBe(todayIsoDate());
+    // The audit entry has the day.
+    const entry = await db.auditEntry.findFirstOrThrow({
+      where: { entityId: amal, action: 'hr.employee.deactivate' },
+      orderBy: { at: 'desc' },
+    });
+    expect(JSON.stringify(entry.changes)).toContain(todayIsoDate());
+  });
+
+  it('the penalty picker (§4 gap 3): active employees and leavers whose last working day is in an open month; not one in an approved month', async () => {
+    const { april, may } = nextYear();
+    const stays = await employee();
+    const leftInOpen = await employee();
+    const leftInApproved = await employee();
+    await deactivate(leftInApproved, day(april, 20));
+    await approveOk((await createRun(april)).id);
+    await deactivate(leftInOpen, day(may, 20));
+    // Searched by code (the API's search), as the picker does.
+    const listed = async (id: string) => {
+      const { code } = await db.employee.findUniqueOrThrow({ where: { id }, select: { code: true } });
+      const found = (await http(app).get('/hr/employees').query({ penaltyRecordable: 'true', search: code }).expect(200)).body
+        .data as { id: string; deactivatedOn?: string }[];
+      return found.find((e) => e.id === id);
+    };
+    expect(await listed(stays)).toBeDefined();
+    expect((await listed(leftInOpen))?.deactivatedOn).toBe(day(may, 20));
+    expect(await listed(leftInApproved)).toBeUndefined();
   });
 
   // ── blind scenarios ───────────────────────────────────────────────────────
@@ -429,6 +490,8 @@ describe('HR payroll — leavers and joiners in a month (B2, e2e)', () => {
     const amal = await employee();
     const run = await createRun(may);
     await deactivate(amal, day(may, 10));
+    // While away, May keeps them — "active now only" would drop them here.
+    expect(lineOf(await recalculate(run.id), amal)).toMatchObject({ net: AMAL, leftOn: day(may, 10) });
     await reactivate(amal);
     expect(lineOf(await recalculate(run.id), amal)).toMatchObject({ net: AMAL });
     expect(lineOf(await recalculate(run.id), amal)?.leftOn).toBeUndefined();

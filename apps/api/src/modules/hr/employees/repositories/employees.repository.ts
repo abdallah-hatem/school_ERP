@@ -31,6 +31,8 @@ export const EMPLOYEE_SUMMARY_SELECT = {
   workSystem: true,
   basicSalary: true,
   status: true,
+  /** The last working day (§3): in the response only while inactive. */
+  deactivatedOn: true,
   photoUrl: true,
   gender: true,
   // For the scope and salary checks (R5, R7); not part of the response.
@@ -127,6 +129,8 @@ export const EMPLOYEE_DETAIL_SELECT = {
   university: true,
   graduationYear: true,
   status: true,
+  /** The last working day (§3): in the audit entry of a deactivation; in the response while inactive. */
+  deactivatedOn: true,
   createdAt: true,
   updatedAt: true,
 } satisfies Prisma.EmployeeSelect;
@@ -154,6 +158,11 @@ export interface EmployeeListFilter {
   managesPeople?: boolean;
   /** Leave this employee out. */
   excludeId?: string;
+  /**
+   * The penalty picker (§4): active employees and leavers whose last working day is outside every
+   * one of these approved months. Overrides `status`.
+   */
+  lockedMonths?: { first: Date; last: Date }[];
 }
 
 /** A scope's filter on `employees` (R5) — `{}` for every employee. */
@@ -245,7 +254,22 @@ export class EmployeesRepository extends BaseRepository<
         OR: [{ stageId: filter.stageId }, { otherStages: { some: { stageId: filter.stageId } } }],
       });
     }
-    if (filter.status) where.status = filter.status;
+    if (filter.lockedMonths) {
+      // §4: a penalty can be recorded for every active employee, and for a leaver whose last
+      // working day is in a month whose payroll isn't approved (`status` doesn't apply).
+      and.push({
+        OR: [
+          { status: EmployeeStatus.ACTIVE },
+          {
+            AND: [
+              { status: EmployeeStatus.INACTIVE },
+              { deactivatedOn: { not: null } },
+              ...filter.lockedMonths.map(({ first, last }) => ({ NOT: { deactivatedOn: { gte: first, lte: last } } })),
+            ],
+          },
+        ],
+      });
+    } else if (filter.status) where.status = filter.status;
     if (filter.workSystem) where.workSystem = filter.workSystem;
     if (filter.managesPeople !== undefined) {
       where.jobTitle = { managesPeople: filter.managesPeople };

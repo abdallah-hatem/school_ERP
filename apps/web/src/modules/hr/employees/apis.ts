@@ -6,6 +6,7 @@ import type {
   Employee,
   EmployeeSummary,
   EmployeeGrade,
+  IsoDate,
   JobTitle,
   ListEmployeesQuery,
   ListStagesQuery,
@@ -119,10 +120,14 @@ export async function REMOVE_EMPLOYEE_PHOTO(id: Uuid) {
   return handleResponse({ response });
 }
 
-/** `POST /hr/employees/:id/deactivate` — idempotent; the record and its history are kept. */
-export async function DEACTIVATE_EMPLOYEE(id: Uuid) {
+/**
+ * `POST /hr/employees/:id/deactivate` — idempotent; the record and its history are kept. Their last
+ * working day (§3): on or before today, on or after the hire date, not in an approved month.
+ */
+export async function DEACTIVATE_EMPLOYEE(id: Uuid, lastWorkingDay: IsoDate) {
   const response = await apiFetch<Employee>(`/hr/employees/${encodeURIComponent(id)}/deactivate`, {
     method: 'POST',
+    body: { lastWorkingDay },
     revalidateTags: [EMPLOYEES_TAG, employeeTag(id)],
   });
   return handleResponse({ response });

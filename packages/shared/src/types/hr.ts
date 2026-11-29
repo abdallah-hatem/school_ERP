@@ -66,6 +66,17 @@ export interface ListEmployeesQuery extends PaginationQuery {
   managesPeople?: boolean;
   /** Leave this employee out (the one being edited, in the direct-manager picker). */
   excludeId?: Uuid;
+  /**
+   * `true`: the employees a penalty can be recorded for (§4) — every active one, and every leaver
+   * whose last working day is in a month whose payroll isn't approved. Overrides `status`.
+   */
+  penaltyRecordable?: boolean;
+}
+
+/** `POST /hr/employees/:id/deactivate` body (§3). */
+export interface DeactivateEmployeeRequest {
+  /** The employee's last working day: on or before today, on or after the hire date; absent → today. */
+  lastWorkingDay?: IsoDate;
 }
 
 /**
@@ -90,6 +101,8 @@ export interface EmployeeSummary extends Names, SalaryVisibility {
   workSystem: WorkSystem;
   basicSalary?: Piastres;
   status: EmployeeStatus;
+  /** Only for an inactive employee whose last working day is known (§3): that school day. */
+  deactivatedOn?: IsoDate;
   /** Signed-in-only image URL; null → the silhouette avatar. */
   photoUrl: string | null;
   /** Picks the male or female silhouette when there is no photo. */
@@ -221,6 +234,8 @@ export interface Employee extends Names, SalaryVisibility {
   university: string | null;
   graduationYear: number | null;
   status: EmployeeStatus;
+  /** Only for an inactive employee whose last working day is known (§3): that school day. */
+  deactivatedOn?: IsoDate;
   /**
    * The user account whose employee record this is (`users.employee_id`, at most one), or null:
    * nobody signs in as this employee. Shown on the profile ("Signs in as: …").

@@ -28,15 +28,17 @@ export interface EmployeePenaltiesProps {
 
 /**
  * The profile's "Penalties" section: the employee's penalties across every month, newest first,
- * with the same row actions as the list. An active employee can get a new one from here.
+ * with the same row actions as the list. An active employee can get a new one from here, and so can
+ * a leaver whose last working day is known — dated on or before that day (§4 gap 3).
  */
 export function EmployeePenalties({ employeesPath, employee, rows, total, page, limit, error = false }: EmployeePenaltiesProps) {
   const { t, locale } = useTranslation();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [recording, setRecording] = useState(false);
-  // Not loaded yet (the skeleton): drawn as the usual case, an active employee.
-  const active = employee ? employee.status === EmployeeStatus.ACTIVE : true;
+  // Not loaded yet (the skeleton): drawn as the usual case, an active employee. A leaver with a last
+  // working day can still get a penalty for a day they worked (the API refuses an approved month).
+  const recordable = employee ? employee.status === EmployeeStatus.ACTIVE || Boolean(employee.deactivatedOn) : true;
   const tabPath = `${employeesPath}/${employee?.id ?? ''}/penalties`;
 
   function go(nextPage: number, nextLimit: number) {
@@ -48,7 +50,7 @@ export function EmployeePenalties({ employeesPath, employee, rows, total, page, 
   }
 
   const canRecord = useCan()('hr.penalties.record');
-  const recordButton = active && canRecord ? (
+  const recordButton = recordable && canRecord ? (
     <Button variant="primary" className="cursor-pointer" disabled={rows === undefined} onClick={() => setRecording(true)}>
       <AddIcon />
       {t('penalties.record')}
@@ -80,7 +82,7 @@ export function EmployeePenalties({ employeesPath, employee, rows, total, page, 
         }}
         toolbar={recordButton ? <div className="flex w-full justify-end">{recordButton}</div> : undefined}
       />
-      {employee && active ? (
+      {employee && recordable ? (
         <RecordPenaltyDialog
           open={recording}
           onOpenChange={setRecording}

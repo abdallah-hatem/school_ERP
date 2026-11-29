@@ -18,6 +18,7 @@ import {
   endRefusal,
   ErrorCode,
   isToDeactivate,
+  lastDayOf,
   lockedMonthCutBy,
   newContractRefusal,
   NonRenewalBy,
@@ -518,9 +519,10 @@ export class ContractsService {
   /**
    * Deactivates the "To deactivate" employees (spec → Rules): not renewed or ended, the last day
    * passed, still active. All or nothing (409 `CONTRACT_NOT_TO_DEACTIVATE`). Each through the
-   * employees service (its own checks, entry and event).
+   * employees service (its own checks, entry and event), with `lastWorkingDay` or, absent, the
+   * contract's own last day (§3, lead 2026-11-29: a late click doesn't pay the month after).
    */
-  async deactivate(contractIds: readonly string[]): Promise<{ deactivated: number }> {
+  async deactivate(contractIds: readonly string[], lastWorkingDay?: IsoDate): Promise<{ deactivated: number }> {
     return this.afterCommit.inTransaction(async () => {
       const ids = [...new Set(contractIds)];
       // Nobody deactivates themselves through their own contract (§2, review 2026-11-24): OWN_CONTRACT.
@@ -536,9 +538,15 @@ export class ContractsService {
           ),
       );
       if (stale.length > 0) throw refusal(ErrorCode.CONTRACT_NOT_TO_DEACTIVATE);
-      const employees = [...new Set(rows.map((r) => r.employeeId))];
-      for (const employeeId of employees) await this.employees.deactivate(employeeId);
-      return { deactivated: employees.length };
+      // One day per employee: the chosen one, else their contract's last day (the latest, if several).
+      const lastDays = new Map<string, IsoDate>();
+      for (const r of rows) {
+        const day = lastWorkingDay ?? lastDayOf({ endsOn: toIsoDate(r.endsOn), endedOn: r.endedOn ? toIsoDate(r.endedOn) : null });
+        const known = lastDays.get(r.employeeId);
+        if (!known || day > known) lastDays.set(r.employeeId, day);
+      }
+      for (const [employeeId, day] of lastDays) await this.employees.deactivate(employeeId, day);
+      return { deactivated: lastDays.size };
     });
   }
 

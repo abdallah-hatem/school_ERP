@@ -29,12 +29,21 @@ const PEOPLE = [
   { id: 'e-mona', code: 'EMP-0001', nameEn: 'Mona Khalil', nameAr: 'منى خليل', status: 'ACTIVE' },
   { id: 'e-omar', code: 'EMP-0002', nameEn: 'Omar Fathy', nameAr: 'عمر فتحي', status: 'ACTIVE' },
   { id: 'e-gone', code: 'EMP-0003', nameEn: 'Omar Gone', nameAr: 'عمر سابق', status: 'INACTIVE' },
+  // A leaver whose last working day (10 Nov) is in a month still open (§4 gap 3).
+  { id: 'e-left', code: 'EMP-0004', nameEn: 'Omar Left', nameAr: 'عمر غادر', status: 'INACTIVE', deactivatedOn: '2026-11-10' },
 ];
 
-/** The API's side: active employees for `status=ACTIVE`, searched by name or code. */
+/**
+ * The API's side: for `penaltyRecordable=true`, the active employees and the leavers with a last
+ * working day in an open month (here: any day); searched by name or code.
+ */
 function serveEmployees() {
-  employeesApis.GET_EMPLOYEES.mockImplementation((q: { status?: string; search?: string }) => {
-    const found = PEOPLE.filter((p) => (!q.status || p.status === q.status) && matchesSearch(q.search ?? '', [p.nameEn, p.nameAr, p.code]));
+  employeesApis.GET_EMPLOYEES.mockImplementation((q: { status?: string; search?: string; penaltyRecordable?: boolean }) => {
+    const found = PEOPLE.filter(
+      (p) =>
+        (q.penaltyRecordable ? p.status === 'ACTIVE' || 'deactivatedOn' in p : !q.status || p.status === q.status) &&
+        matchesSearch(q.search ?? '', [p.nameEn, p.nameAr, p.code]),
+    );
     return ok(found);
   });
 }
@@ -180,21 +189,48 @@ describe('RecordPenaltyDialog', () => {
     expect(lastCall.date < todayIso()).toBe(true);
   }, 20_000);
 
-  it('the employee picker asks the API for active employees by Arabic name or code and picks with the keyboard', async () => {
+  it('the employee picker asks the API for the employees a penalty can be recorded for, by Arabic name or code, and picks with the keyboard', async () => {
     const user = userEvent.setup();
     apis.GET_PENALTY_PREVIEW.mockResolvedValue(ok(preview()));
     renderPenalties(<RecordPenaltyDialog open onOpenChange={vi.fn()} />);
     await user.click(screen.getByRole('combobox', { name: /Employee/ }));
     const search = screen.getByRole('searchbox', { name: /Type a name/ });
     await user.type(search, 'عمر');
-    await waitFor(() => expect(employeesApis.GET_EMPLOYEES).toHaveBeenLastCalledWith({ status: 'ACTIVE', search: 'عمر', limit: 20 }));
-    // The inactive one is never offered (the API asks for active ones only).
-    await waitFor(() => expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Omar Fathy · EMP-0002']));
+    await waitFor(() => expect(employeesApis.GET_EMPLOYEES).toHaveBeenLastCalledWith({ penaltyRecordable: true, search: 'عمر', limit: 20 }));
+    // An inactive one without a last working day is never offered; a leaver says when they left.
+    await waitFor(() =>
+      expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Omar Fathy · EMP-0002', 'Omar Left · EMP-0004 · Left 10 Nov 2026']),
+    );
     await user.clear(search);
     await user.type(search, '0001');
     await waitFor(() => expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Mona Khalil · EMP-0001']));
     await user.keyboard('{Enter}');
     expect(screen.getByRole('combobox', { name: /Employee/ }).textContent).toBe('Mona Khalil · EMP-0001');
+  });
+
+  it('a leaver (§4 gap 3): picked from the list, the date moves to their last working day and no later day can be picked', async () => {
+    const user = userEvent.setup();
+    apis.GET_PENALTY_PREVIEW.mockResolvedValue(ok(preview()));
+    renderDialog();
+    await choose(user, /Employee/, 'Omar Left · EMP-0004 · Left 10 Nov 2026');
+    // Today is 24 Nov; their last working day 10 Nov is the latest day.
+    await waitFor(() => expect(screen.getByRole('button', { name: /Date/ }).textContent).toContain('10 Nov 2026'));
+    await user.click(screen.getByRole('button', { name: /Date/ }));
+    const grid = await screen.findByRole('grid');
+    expect((within(grid).getByRole('button', { name: /\b11\b/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(grid).getByRole('button', { name: /\b9\b/ }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('a leaver pre-picked on their profile: the date starts on their last working day', () => {
+    renderPenalties(
+      <RecordPenaltyDialog
+        open
+        onOpenChange={vi.fn()}
+        employee={{ id: 'e-left', code: 'EMP-0004', nameEn: 'Omar Left', nameAr: 'عمر غادر', deactivatedOn: '2026-11-10' }}
+      />,
+    );
+    expect(screen.getByRole('combobox', { name: /Employee/ }).textContent).toBe('Omar Left · EMP-0004 · Left 10 Nov 2026');
+    expect(screen.getByRole('button', { name: /Date/ }).textContent).toContain('10 Nov 2026');
   });
 
   it('a slower, older preview answer never replaces the latest one', async () => {

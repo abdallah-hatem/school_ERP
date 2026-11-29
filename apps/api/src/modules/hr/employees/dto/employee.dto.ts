@@ -16,7 +16,7 @@ import {
   WORK_SYSTEMS,
   WorkSystem,
 } from '@school-erp/shared';
-import type { CreateEmployeeRequest, ListEmployeesQuery } from '@school-erp/shared';
+import type { CreateEmployeeRequest, DeactivateEmployeeRequest, ListEmployeesQuery } from '@school-erp/shared';
 import { Transform } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -293,4 +293,20 @@ export class ListEmployeesQueryDto extends PaginationQueryDto implements ListEmp
   @IsOptional()
   @IsUUID()
   excludeId?: string;
+
+  /** `?penaltyRecordable=true` — active employees and leavers whose last day's month is open (§4). */
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @IsBoolean()
+  penaltyRecordable?: boolean;
+}
+
+/** `POST /hr/employees/:id/deactivate` (§3). The limits on the day are the service's. */
+export class DeactivateEmployeeDto implements DeactivateEmployeeRequest {
+  /** The last working day; absent → today. */
+  @IsOptional()
+  @IsIsoDate()
+  lastWorkingDay?: string;
 }

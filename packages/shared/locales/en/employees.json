@@ -181,11 +181,14 @@
     "deactivate": "Deactivate",
     "reactivate": "Reactivate",
     "deactivateTitle": "Deactivate {name}?",
-    "deactivateBody": "Their record and history are kept. They stay in the payroll of every month they worked at least a day of, then leave new runs. Penalties can still be recorded for days up to today, and lateness for those months only.",
+    "deactivateBody": "Their record and history are kept. They stay in the payroll of every month up to their last working day's, then leave new runs. Penalties can still be recorded for days up to that day, and lateness for those months.",
     "reactivateTitle": "Reactivate {name}?",
     "reactivateBody": "They will be included in new payroll runs again and can get penalties and lateness entries.",
     "deactivated": "{name} was deactivated.",
-    "reactivated": "{name} was reactivated."
+    "reactivated": "{name} was reactivated.",
+    "lastWorkingDay": "Last working day",
+    "lastWorkingDayHint": "Their last day at work. They are paid for every month up to this day’s.",
+    "datePlaceholder": "Pick a day"
   },
   "card": {
     "view": "View",

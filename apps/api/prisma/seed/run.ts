@@ -186,15 +186,9 @@ async function seedAll(app: INestApplicationContext): Promise<SeedSummary> {
     // has any grade — so a later run never re-grades someone the school changed or cleared.
     if (existing && gradeBackfill && !existing.employeeGradeId) await employees.update(id, { employeeGradeId });
     employeeIds.set(e.n, id);
-    if (e.inactive) {
-      await employees.deactivate(id);
-      // They left before the seeded months (§6, B2: a leaver is in every run of a month they still
-      // worked a day of), so the history and the demo month have the same lines as before.
-      await db.employee.updateMany({
-        where: { id, status: 'INACTIVE' },
-        data: { deactivatedOn: new Date(`${SEED_LEFT_ON}T00:00:00.000Z`) },
-      });
-    }
+    // Their last working day is before the seeded months (§6, B2: a leaver is in every run of a
+    // month they worked a day of), so the history and the demo month have the same lines as before.
+    if (e.inactive) await employees.deactivate(id, SEED_LEFT_ON);
   }
   log(`employees ready (${EMPLOYEES.length}, ${created} new)`);
   await seedPortrait(employees, db, employeeIds);

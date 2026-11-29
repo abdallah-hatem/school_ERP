@@ -2,8 +2,8 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
-  EmployeeStatus,
   type EmployeeSummary,
+  type IsoDate,
   type NamedRef,
   type PenaltyGroup,
   type PenaltyPreview,
@@ -19,7 +19,7 @@ import { Form } from '@/shared/components/form/form';
 import { Button } from '@/shared/components/ui/button';
 import { Dialog, DialogClose, DialogContent } from '@/shared/components/ui/dialog';
 import { PenaltiesIcon } from '@/shared/components/ui/icons';
-import { formatCount, todayIso } from '@/shared/lib/format';
+import { formatCount, formatDate, todayIso } from '@/shared/lib/format';
 import { cn } from '@/shared/lib/utils';
 import { useTranslation } from '@/shared/providers/i18n-provider';
 import { GET_EMPLOYEES } from '../../employees/apis';
@@ -41,10 +41,12 @@ export interface RecordPenaltyDialogProps {
   onOpenChange: (open: boolean) => void;
   /**
    * Pre-picked employee (the profile tab): the only choice. Without it the picker asks the API for
-   * active employees as the person types; the violations always come from the API (what can be
-   * recorded now, searched by violation or group name).
+   * the employees a penalty can be recorded for as the person types — the active ones and leavers
+   * whose last working day is in a month still open (§4) —; the violations always come from the API
+   * (what can be recorded now, searched by violation or group name). A leaver's penalty is dated on
+   * or before their last working day (`deactivatedOn`).
    */
-  employee?: Pick<EmployeeSummary, 'id' | 'code' | 'nameEn' | 'nameAr'>;
+  employee?: Pick<EmployeeSummary, 'id' | 'code' | 'nameEn' | 'nameAr' | 'deactivatedOn'>;
 }
 
 /** The error type of a rule the server refused the save on (`fieldForError`). */
@@ -65,12 +67,23 @@ type PreviewState =
 export function RecordPenaltyDialog({ open, onOpenChange, employee }: RecordPenaltyDialogProps) {
   const { t, has, locale } = useTranslation();
   const employeeId = employee?.id;
+  // A leaver's last working day, by employee (§4 gap 3: their penalty is dated on or before it).
+  const [leftOn, setLeftOn] = useState<ReadonlyMap<string, IsoDate>>(
+    () => new Map(employee?.deactivatedOn ? [[employee.id, employee.deactivatedOn]] : []),
+  );
+  const choice = (e: Pick<EmployeeSummary, 'id' | 'code' | 'nameEn' | 'nameAr' | 'deactivatedOn'>) =>
+    employeeChoice(e, locale, e.deactivatedOn ? t('penalties.form.employeeLeft', { date: formatDate(e.deactivatedOn, locale) }) : undefined);
   const employeeSearch = useServerOptions<EmployeeSummary>({
-    load: (search) => GET_EMPLOYEES({ status: EmployeeStatus.ACTIVE, search, limit: PICKER_PAGE }),
-    toOption: (e) => employeeChoice(e, locale),
+    load: async (search) => {
+      const res = await GET_EMPLOYEES({ penaltyRecordable: true, search, limit: PICKER_PAGE });
+      const days = res.success && res.data ? res.data.flatMap((e) => (e.deactivatedOn ? [[e.id, e.deactivatedOn] as const] : [])) : [];
+      if (days.length > 0) setLeftOn((prev) => new Map([...prev, ...days]));
+      return res;
+    },
+    toOption: choice,
   });
   const employees: ServerOptions = employee
-    ? { options: [employeeChoice(employee, locale)], onQueryChange: () => undefined, loading: false, selected: employeeChoice(employee, locale) }
+    ? { options: [choice(employee)], onQueryChange: () => undefined, loading: false, selected: choice(employee) }
     : employeeSearch;
   const violations = useServerOptions<PenaltyGroup>({
     load: (search) => GET_PENALTY_GROUPS({ search }),
@@ -80,7 +93,7 @@ export function RecordPenaltyDialog({ open, onOpenChange, employee }: RecordPena
   const formId = useId();
   const form = useForm<RecordPenaltyValues>({
     resolver: zodResolver(recordPenaltySchema),
-    defaultValues: emptyRecordForm(employeeId),
+    defaultValues: emptyRecordForm(employeeId, employee?.deactivatedOn),
   });
   const { control, handleSubmit, reset, setError, clearErrors } = form;
   const [busy, setBusy] = useState(false);
@@ -109,6 +122,15 @@ export function RecordPenaltyDialog({ open, onOpenChange, employee }: RecordPena
     });
   }, [open, watchedEmployee, form]);
   const employeeStages = stages?.employeeId === watchedEmployee ? stages.stages : null;
+
+  // The latest day the penalty can be dated: today, or a leaver's last working day.
+  const leaverDay = watchedEmployee ? leftOn.get(watchedEmployee) : undefined;
+  const latestDate = leaverDay && leaverDay < todayIso() ? leaverDay : todayIso();
+  useEffect(() => {
+    if (!leaverDay) return;
+    const date = form.getValues('date');
+    if (!date || date > leaverDay) form.setValue('date', leaverDay, { shouldValidate: false });
+  }, [leaverDay, form]);
   const choosesStage = (employeeStages?.length ?? 0) > 1;
 
   // The preview's inputs, or null until they are set (and the date isn't in the future). An
@@ -157,7 +179,7 @@ export function RecordPenaltyDialog({ open, onOpenChange, employee }: RecordPena
   function change(next: boolean) {
     if (busy) return;
     if (!next) {
-      reset(emptyRecordForm(employeeId));
+      reset(emptyRecordForm(employeeId, employee?.deactivatedOn));
       setFormError(null);
       setAnswer(null);
       setStages(null);
@@ -182,7 +204,7 @@ export function RecordPenaltyDialog({ open, onOpenChange, employee }: RecordPena
       });
       if (res.unauthorized) return;
       if (res.success) {
-        reset(emptyRecordForm(employeeId));
+        reset(emptyRecordForm(employeeId, employee?.deactivatedOn));
         setAnswer(null);
         onOpenChange(false);
         router.refresh();
@@ -271,7 +293,7 @@ export function RecordPenaltyDialog({ open, onOpenChange, employee }: RecordPena
             disabled={busy}
             placeholder={t('penalties.form.datePlaceholder')}
             hint={dateRefused ? undefined : t('penalties.form.dateHint')}
-            max={todayIso()}
+            max={latestDate}
           />
           {previewRepeatsFieldError ? null : (
             <PreviewLine

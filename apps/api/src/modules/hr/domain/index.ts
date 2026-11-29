@@ -75,7 +75,9 @@ export {
 } from './payroll-line';
 export {
   inPayrollMonth,
+  lastWorkingDayValid,
   latenessEnterable,
+  leftOnShown,
   monthDays,
   recordableOn,
   type EmploymentDays,

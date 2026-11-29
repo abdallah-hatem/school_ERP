@@ -15,7 +15,11 @@ never paid for it.
   entered. Other months stay refused for them.
 - **Penalties (§4):** a deactivated employee can get a penalty dated on or before the day they were
   deactivated; later dates stay refused.
-- **Employees (§3):** the deactivate dialog now says they stay in the payroll of the months they
-  worked a day of. The demo seed's two inactive employees left before its history months, so its
-  runs are unchanged.
+- **Employees (§3, review of B2):** deactivating asks for the **last working day** — today by
+  default, the contract's last day from "To deactivate"; on or before today, on or after the hire
+  date, not in a month whose payroll is approved. It is the deactivation day the payroll rule reads,
+  so a late click doesn't pay the next month. The demo seed's two inactive employees left before its
+  history months, so its runs are unchanged.
+- **Penalties for leavers on screen (§4):** the Record a penalty picker and the leaver's profile offer
+  them (dated up to their last working day, in an open month).
 - **Not covered yet:** correcting an approved month for a leaver (they have no later line to adjust).

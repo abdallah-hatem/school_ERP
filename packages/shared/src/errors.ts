@@ -101,6 +101,10 @@ export const ErrorCode = {
 
   // employees
   EMPLOYEE_INACTIVE: 'EMPLOYEE_INACTIVE',
+  /** A deactivation's last working day must be on or before today and on or after the hire date (§3). */
+  LAST_WORKING_DAY_INVALID: 'LAST_WORKING_DAY_INVALID',
+  /** A deactivation's last working day falls in a month whose payroll is approved (§3, §6). `params.month`. */
+  DEACTIVATION_MONTH_LOCKED: 'DEACTIVATION_MONTH_LOCKED',
   DUPLICATE_NATIONAL_ID: 'DUPLICATE_NATIONAL_ID',
   DUPLICATE_FINGERPRINT_ID: 'DUPLICATE_FINGERPRINT_ID',
   DUPLICATE_INSURANCE_NUMBER: 'DUPLICATE_INSURANCE_NUMBER',

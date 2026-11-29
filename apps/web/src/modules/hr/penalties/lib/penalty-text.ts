@@ -34,8 +34,13 @@ export function violationGroups(groups: PenaltyGroup[], locale: Locale): SelectO
 }
 
 /** An employee as the picker's choice: "Name · code". The API lists the active ones as the person types. */
-export function employeeChoice(e: Pick<EmployeeSummary, 'id' | 'code' | 'nameEn' | 'nameAr'>, locale: Locale): SelectOption {
-  return { value: e.id, label: `${nameIn(e, locale)} · ${e.code}` };
+export function employeeChoice(
+  e: Pick<EmployeeSummary, 'id' | 'code' | 'nameEn' | 'nameAr'>,
+  locale: Locale,
+  /** A leaver's "Left <date>" (§4: a penalty can still be recorded up to that day). */
+  left?: string,
+): SelectOption {
+  return { value: e.id, label: `${nameIn(e, locale)} · ${e.code}${left ? ` · ${left}` : ''}` };
 }
 
 /**
