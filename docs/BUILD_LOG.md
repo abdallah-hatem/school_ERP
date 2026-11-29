@@ -783,14 +783,20 @@ phase live in `docs/build-log/`.
   approved month). Also in #328: leaver penalties from the screens, "Left" note only on runs up to the
   leaving month. Release note: re-seed dev/testing/demo after deploy (old backfilled deactivation days).
 
+- 2026-11-29 — Merged into `dev`: **#328 B2, leavers stay in their last month's payroll** — a month's
+  run includes everyone active on any day of it (create, recalculate, approve), full month; Deactivate
+  takes the **last working day** (default today, or the contract's last day from "To deactivate"; from
+  the hire date to today, an approved month allowed and never changed); leavers' lateness for their
+  months, penalties up to their last day (from the picker and the profile) and adjustments on their
+  draft line; "Left <date>" on run lines and lateness rows of the month they left in or earlier. 18
+  blind scenarios as tests; independent review fixes in. **Release: re-run the seed on dev, testing and
+  demo after deploy** (old backfilled deactivation days would pull inactive employees into November).
+
 ## Next up
 
 - **Contracts round 3** (owner, 2026-11-24): fix the rest of the time-walk review's findings (B1 done in
-  #283; next B2: deactivating while the last month's payroll is a draft drops that month's pay —
-  **being built** 2026-11-29 on `fix/payroll-leavers-in-month`: a month's run includes everyone active
-  on any day of that month, full month, no pro-rata (lead's call, owner approved the fix));
-  B2's blind scenarios (18) found gaps queued for round 3, not built in B2 (backdating the deactivation
-  day moved into B2, see the 2026-11-29 review entry); reactivation
+  #283; B2 done in #328, 2026-11-29);
+  Gaps from B2's blind scenarios, still open: reactivation
   clears the last deactivation date, so a draft month for someone inactive all month then reactivated
   includes them (accepted GUESS); limits on which months a run can be made for; hire-date edits after
   a run; editing an inactive employee; weekends as deactivation/hire days; corrections to an approved
