@@ -115,6 +115,8 @@ function makeService(scopes: Parameters<typeof fakeAccess>[0], salaryIds: string
   const employees = {
     assertInScope: jest.fn().mockResolvedValue(undefined),
     filterInScope: jest.fn().mockResolvedValue(new Set(salaryIds)),
+    // §6 B2: nobody here has left (a leaver's "Left <date>" is the e2e's).
+    leftOnOf: jest.fn().mockResolvedValue(new Map()),
   };
   const penalties = {
     pendingCountInMonth: jest.fn().mockResolvedValue(0),
