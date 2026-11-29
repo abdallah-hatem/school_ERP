@@ -771,10 +771,17 @@ phase live in `docs/build-log/`.
   leaves our VPS for a server the school provides; one copy only for now, a second place later if needed.
   A failed night alerts us. ARCHITECTURE → Backups updated.
 
+- 2026-11-29 — Contracts round 3 started with **B2** (owner: "Fix B2 first"): payroll runs keep
+  employees deactivated during or after the month (active on any day of it), instead of dropping them
+  on Recalculate/Approve. Builder on `fix/payroll-leavers-in-month`; blind scenarios written from the
+  docs alone.
+
 ## Next up
 
 - **Contracts round 3** (owner, 2026-11-24): fix the rest of the time-walk review's findings (B1 done in
-  #283; next B2: deactivating while the last month's payroll is a draft drops that month's pay);
+  #283; next B2: deactivating while the last month's payroll is a draft drops that month's pay —
+  **being built** 2026-11-29 on `fix/payroll-leavers-in-month`: a month's run includes everyone active
+  on any day of that month, full month, no pro-rata (lead's call, owner approved the fix));
   mid-year hires' first contract ends 31 May (one season for everyone, GUESS).
 
 - **Load check at the school's size** (2026-11-28): on a throwaway database seed 700 employees and
