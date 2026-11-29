@@ -771,10 +771,24 @@ phase live in `docs/build-log/`.
   leaves our VPS for a server the school provides; one copy only for now, a second place later if needed.
   A failed night alerts us. ARCHITECTURE → Backups updated.
 
+- 2026-11-29 — Contracts round 3 started with **B2** (owner: "Fix B2 first"): payroll runs keep
+  employees deactivated during or after the month (active on any day of it), instead of dropping them
+  on Recalculate/Approve. Builder on `fix/payroll-leavers-in-month`; blind scenarios written from the
+  docs alone.
+
 ## Next up
 
 - **Contracts round 3** (owner, 2026-11-24): fix the rest of the time-walk review's findings (B1 done in
-  #283; next B2: deactivating while the last month's payroll is a draft drops that month's pay);
+  #283; next B2: deactivating while the last month's payroll is a draft drops that month's pay —
+  **being built** 2026-11-29 on `fix/payroll-leavers-in-month`: a month's run includes everyone active
+  on any day of that month, full month, no pro-rata (lead's call, owner approved the fix));
+  B2's blind scenarios (18) found gaps queued for round 3, not built in B2: **deactivation date can't be
+  backdated**, so a not-renewed contract ending 31 May that HR deactivates on 3 Jun pays a full June
+  (fix: the deactivate dialog defaults the date to the contract end, backdating allowed); reactivation
+  clears the last deactivation date, so a draft month for someone inactive all month then reactivated
+  includes them (accepted GUESS); limits on which months a run can be made for; hire-date edits after
+  a run; editing an inactive employee; weekends as deactivation/hire days; corrections to an approved
+  month for a leaver (no next-month line to adjust).
   mid-year hires' first contract ends 31 May (one season for everyone, GUESS).
 
 - **Load check at the school's size** (2026-11-28): on a throwaway database seed 700 employees and
