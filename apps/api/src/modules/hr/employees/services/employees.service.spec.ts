@@ -16,6 +16,7 @@ import type { HrRemindersService } from '../../reminders/hr-reminders.service';
 import type { HrSettingsService } from '../../settings/hr-settings.service';
 import { EmployeesService } from './employees.service';
 import type { ContractRecords } from '../../contracts/services/contract-records.service';
+import type { MonthLockService } from '../../month-lock/month-lock.service';
 import { fakeAccess } from '../../access/hr-access.testing';
 import type { HrAccessService } from '../../access/hr-access.service';
 
@@ -63,6 +64,7 @@ const row = (over: Partial<EmployeeDetailRow> = {}): EmployeeDetailRow => ({
   university: null,
   graduationYear: null,
   status: 'ACTIVE',
+  deactivatedOn: null,
   createdAt: new Date(),
   updatedAt: new Date(),
   ...over,
@@ -114,6 +116,11 @@ function makeService(
   const audit = { record: jest.fn(() => Promise.resolve()) };
   const users = { accountOfEmployee: jest.fn().mockResolvedValue(null) };
   const contracts = { createFirst: jest.fn().mockResolvedValue({}) };
+  // No approved month unless a test says so (a deactivation's day, §3).
+  const monthLock = {
+    isMonthLocked: jest.fn().mockResolvedValue(false),
+    approvedMonthsFrom: jest.fn().mockResolvedValue([]),
+  };
   const reminders = {
     contractChanged: jest.fn(() => Promise.resolve()),
     probationChanged: jest.fn(() => Promise.resolve()),
@@ -148,8 +155,9 @@ function makeService(
     reminders as unknown as HrRemindersService,
     users as unknown as UsersService,
     contracts as unknown as ContractRecords,
+    monthLock as unknown as MonthLockService,
   );
-  return { service, repository, events, files, audit, afterCommit, reminders, users, contracts, grades };
+  return { service, repository, events, files, audit, afterCommit, reminders, users, contracts, grades, monthLock };
 }
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]);
@@ -371,6 +379,54 @@ describe('EmployeesService', () => {
     expect(on.repository.updateEmployee).toHaveBeenCalledWith('e1', { status: 'ACTIVE', deactivatedOn: null });
   });
 
+  describe('deactivate with a last working day (§3, lead 2026-11-29)', () => {
+    const inactive = (day: string) => row({ status: 'INACTIVE', deactivatedOn: d(day) });
+
+    it('default: no day given → today (the school day)', async () => {
+      const off = makeService({ updateEmployee: jest.fn().mockResolvedValue(inactive(schoolDayOf(new Date()))) });
+      await off.service.deactivate('e1');
+      const data = off.repository.updateEmployee.mock.calls[0]![1] as { deactivatedOn: Date };
+      expect(data.deactivatedOn.toISOString().slice(0, 10)).toBe(schoolDayOf(new Date()));
+    });
+
+    it('contract ended 31 May, deactivated later with last day 31 May → stored as the deactivation day; the audit entry has it', async () => {
+      const off = makeService({ updateEmployee: jest.fn().mockResolvedValue(inactive('2025-05-31')) });
+      const employee = await off.service.deactivate('e1', '2025-05-31');
+      const data = off.repository.updateEmployee.mock.calls[0]![1] as { deactivatedOn: Date };
+      expect(data.deactivatedOn).toEqual(d('2025-05-31'));
+      expect(employee.deactivatedOn).toBe('2025-05-31');
+      const entry = (off.audit.record.mock.calls[0] as unknown[])[0] as { action: string; after: Record<string, unknown> };
+      expect(entry.action).toBe('hr.employee.deactivate');
+      expect(entry.after).toMatchObject({ status: 'INACTIVE', deactivatedOn: '2025-05-31' });
+    });
+
+    it('a day after today → 400 LAST_WORKING_DAY_INVALID, nothing written', async () => {
+      const off = makeService();
+      const tomorrow = new Date(Date.parse(`${schoolDayOf(new Date())}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+      await expect(off.service.deactivate('e1', tomorrow)).rejects.toMatchObject({ status: 400, code: ErrorCode.LAST_WORKING_DAY_INVALID });
+      expect(off.repository.updateEmployee).not.toHaveBeenCalled();
+    });
+
+    it('a day before the hire date → 400 LAST_WORKING_DAY_INVALID; the hire date itself is fine', async () => {
+      const off = makeService({ updateEmployee: jest.fn().mockResolvedValue(inactive('2024-01-01')) });
+      await expect(off.service.deactivate('e1', '2023-12-31')).rejects.toMatchObject({ code: ErrorCode.LAST_WORKING_DAY_INVALID });
+      await expect(off.service.deactivate('e1', '2024-01-01')).resolves.toBeDefined();
+    });
+
+    it('a day in a month whose payroll is approved → allowed (that month never changes; lead 2026-11-29)', async () => {
+      const off = makeService({ updateEmployee: jest.fn().mockResolvedValue(inactive('2025-05-31')) });
+      off.monthLock.isMonthLocked.mockResolvedValue(true);
+      await expect(off.service.deactivate('e1', '2025-05-31')).resolves.toMatchObject({ deactivatedOn: '2025-05-31' });
+      expect(off.monthLock.isMonthLocked).not.toHaveBeenCalled();
+    });
+
+    it('already inactive → nothing changes and the day is not re-checked (idempotent)', async () => {
+      const off = makeService({ findDetail: jest.fn().mockResolvedValue(inactive('2025-05-31')) });
+      await expect(off.service.deactivate('e1', '2999-01-01')).resolves.toMatchObject({ deactivatedOn: '2025-05-31' });
+      expect(off.repository.updateEmployee).not.toHaveBeenCalled();
+    });
+  });
+
   it('create with contract end not after start → 400, nothing written', async () => {
     const { service, repository } = makeService();
     await expect(
@@ -381,8 +437,8 @@ describe('EmployeesService', () => {
 
   it('assertActive: unknown id → 400 FOREIGN_KEY_VIOLATION (before inactive); inactive → 409 EMPLOYEE_INACTIVE', async () => {
     const findStates = jest.fn().mockResolvedValue([
-      { id: 'a', status: 'ACTIVE' },
-      { id: 'i', status: 'INACTIVE' },
+      { id: 'a', status: 'ACTIVE', hireDate: new Date('2020-09-01'), deactivatedOn: null },
+      { id: 'i', status: 'INACTIVE', hireDate: new Date('2020-09-01'), deactivatedOn: new Date('2027-05-20') },
     ]);
     const { service } = makeService({ findStates });
     await expect(service.assertActive(['a', 'a'])).resolves.toBeUndefined();
@@ -395,6 +451,39 @@ describe('EmployeesService', () => {
       status: 409,
       code: ErrorCode.EMPLOYEE_INACTIVE,
     });
+  });
+
+  it('gap 3 — a leaver (deactivated 20 May): a penalty dated on or before 20 May allowed, after it → 409; lateness for May allowed, June → 409', async () => {
+    const findStates = jest.fn().mockResolvedValue([
+      { id: 'i', status: 'INACTIVE', hireDate: new Date('2020-09-01'), deactivatedOn: new Date('2027-05-20') },
+    ]);
+    const { service } = makeService({ findStates });
+    await expect(service.assertRecordableOn('i', '2027-05-12')).resolves.toBeUndefined();
+    await expect(service.assertRecordableOn('i', '2027-05-20')).resolves.toBeUndefined();
+    await expect(service.assertRecordableOn('i', '2027-05-21')).rejects.toMatchObject({ status: 409, code: ErrorCode.EMPLOYEE_INACTIVE });
+    await expect(service.assertLatenessEnterable(['i'], '2027-05')).resolves.toBeUndefined();
+    await expect(service.assertLatenessEnterable(['i'], '2027-06')).rejects.toMatchObject({ status: 409, code: ErrorCode.EMPLOYEE_INACTIVE });
+    await expect(service.assertRecordableOn('x', '2027-05-12')).rejects.toMatchObject({ status: 400, code: ErrorCode.FOREIGN_KEY_VIOLATION });
+  });
+
+  it('B2 — listForPayrollMonth keeps the employees active on any day of the month (the domain rule) and drops the employment fields', async () => {
+    const row = (id: string, hireDate: string, status: string, deactivatedOn: string | null) => ({
+      id,
+      code: id,
+      hireDate: new Date(hireDate),
+      status,
+      deactivatedOn: deactivatedOn ? new Date(deactivatedOn) : null,
+    });
+    const findForPayroll = jest.fn().mockResolvedValue([
+      row('stays', '2020-09-01', 'ACTIVE', null),
+      row('leftMid', '2020-09-01', 'INACTIVE', '2027-05-20'),
+      row('leftBefore', '2020-09-01', 'INACTIVE', '2027-04-30'),
+      row('noDay', '2020-09-01', 'INACTIVE', null),
+    ]);
+    const { service } = makeService({ findForPayroll });
+    const lines = await service.listForPayrollMonth('2027-05');
+    expect(findForPayroll).toHaveBeenCalledWith(new Date('2027-05-01T00:00:00.000Z'), new Date('2027-05-31T00:00:00.000Z'));
+    expect(lines).toEqual([{ id: 'stays', code: 'stays' }, { id: 'leftMid', code: 'leftMid' }]);
   });
 
   it('manager = self → INVALID_MANAGER', async () => {

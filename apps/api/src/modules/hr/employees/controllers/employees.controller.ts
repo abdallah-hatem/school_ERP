@@ -16,7 +16,7 @@ import {
 import { EMPLOYEE_PHOTO_UPLOAD } from '@school-erp/shared';
 import { RateLimit } from '../../../../common/rate-limit';
 import { ResponseUtil } from '../../../../common/utils/response.util';
-import { CreateEmployeeDto, ListEmployeesQueryDto, UpdateEmployeeDto } from '../dto/employee.dto';
+import { CreateEmployeeDto, DeactivateEmployeeDto, ListEmployeesQueryDto, UpdateEmployeeDto } from '../dto/employee.dto';
 import { EmployeesService } from '../services/employees.service';
 import { Audited } from '../../../../core/audit';
 import { Permission } from '../../../../core/permissions';
@@ -59,8 +59,8 @@ export class EmployeesController {
   @Post(':id/deactivate')
   @Permission('hr.employees.change_status')
   @HttpCode(HttpStatus.OK)
-  deactivate(@Param('id', ParseUUIDPipe) id: string) {
-    return this.employees.deactivate(id);
+  deactivate(@Param('id', ParseUUIDPipe) id: string, @Body() dto: DeactivateEmployeeDto) {
+    return this.employees.deactivate(id, dto.lastWorkingDay);
   }
 
   @Audited('hr.employee.reactivate')

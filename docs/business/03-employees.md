@@ -280,11 +280,22 @@ mockup option A).
 ## Rules
 
 - **DECIDED** — An employee is never deleted. They are **deactivated**, keeping all history.
-- **DECIDED** — Inactive employees are not included in new payroll runs and can't get new penalties
-  or lateness entries.
+- **DECIDED** (lead, 2026-11-29, B2) — An inactive employee stays in the payroll run of every month
+  they were active on at least one day of — a month's run includes them while it is a draft, until
+  approved — and is in no run of a later month (§6). They can still get lateness minutes for such a
+  month (§5) and penalties dated on or before the day they were deactivated (§4); nothing else new
+  (contracts, later penalties, later lateness).
 - **GUESS** — Reactivating an employee is allowed.
 - **DECIDED** (2026-11-21) — The record keeps the school day an employee was last deactivated — a
   leaver on the dashboard charts (§2) in that month; reactivating clears it.
+- **DECIDED** (lead, 2026-11-29) — That day is their **last working day**, chosen when deactivating:
+  the dialog asks for it, filled with today (from the contracts "To deactivate" row, with the
+  contract's last day). It can be backdated: on or before today and on or after the hire date ("The
+  last working day can't be after today or before the hire date."). It may fall in a month whose
+  payroll is already approved: that month never changes; the day only keeps them out of later runs
+  (lateness and penalties in it stay blocked by the month's approval). So a contract that ended on 31
+  May — May approved on 1 June, the employee deactivated on 5 June with last working day 31 May — is
+  paid for May and not for June (§6). The day is in the activity log with the deactivation.
 - **DECIDED** — Deactivating an inactive employee, or reactivating an active one, changes nothing and
   reports success.
 - **DECIDED** — A required field can't be cleared when editing.

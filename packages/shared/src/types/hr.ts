@@ -66,6 +66,17 @@ export interface ListEmployeesQuery extends PaginationQuery {
   managesPeople?: boolean;
   /** Leave this employee out (the one being edited, in the direct-manager picker). */
   excludeId?: Uuid;
+  /**
+   * `true`: the employees a penalty can be recorded for (§4) — every active one, and every leaver
+   * whose last working day is in a month whose payroll isn't approved. Overrides `status`.
+   */
+  penaltyRecordable?: boolean;
+}
+
+/** `POST /hr/employees/:id/deactivate` body (§3). */
+export interface DeactivateEmployeeRequest {
+  /** The employee's last working day: on or before today, on or after the hire date; absent → today. */
+  lastWorkingDay?: IsoDate;
 }
 
 /**
@@ -90,6 +101,8 @@ export interface EmployeeSummary extends Names, SalaryVisibility {
   workSystem: WorkSystem;
   basicSalary?: Piastres;
   status: EmployeeStatus;
+  /** Only for an inactive employee whose last working day is known (§3): that school day. */
+  deactivatedOn?: IsoDate;
   /** Signed-in-only image URL; null → the silhouette avatar. */
   photoUrl: string | null;
   /** Picks the male or female silhouette when there is no photo. */
@@ -221,6 +234,8 @@ export interface Employee extends Names, SalaryVisibility {
   university: string | null;
   graduationYear: number | null;
   status: EmployeeStatus;
+  /** Only for an inactive employee whose last working day is known (§3): that school day. */
+  deactivatedOn?: IsoDate;
   /**
    * The user account whose employee record this is (`users.employee_id`, at most one), or null:
    * nobody signs in as this employee. Shown on the profile ("Signs in as: …").
@@ -586,6 +601,11 @@ export interface LatenessRow {
   department: NamedRef;
   minutes: number;
   days: Days;
+  /**
+   * Only for an employee deactivated since (a leaver still on the month's list, §5 gap 3): the
+   * school day they were deactivated.
+   */
+  leftOn?: IsoDate;
 }
 
 /** The month's lateness over every listed employee (all pages, whatever the search): the summary. */
@@ -752,6 +772,11 @@ export interface PayrollLine extends Names, SalaryVisibility {
    * 0.5 day, 5%" rather than "0 days" (owner Q9).
    */
   deductingPenalties?: { effect: PenaltyEffect; percentBase: PenaltySalaryBase | null; days: Days | null; percent: number | null; amount: Piastres | null }[];
+  /**
+   * Only on a run's lines, for an employee who is inactive now: the school day they were deactivated
+   * (a leaver paid for the month they still worked in, §6 B2) — the screen says "Left <date>".
+   */
+  leftOn?: IsoDate;
 }
 
 /**

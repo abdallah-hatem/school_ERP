@@ -36,6 +36,7 @@
   "FILE_TOO_LARGE": "يجب ألا يتجاوز حجم الملف 2 ميجابايت.",
   "LIST_ITEM_HIDDEN": "هذا العنصر مخفي ولا يمكن اختياره.",
   "EMPLOYEE_INACTIVE": "هذا الموظف غير نشط.",
+  "LAST_WORKING_DAY_INVALID": "لا يمكن أن يكون آخر يوم عمل بعد اليوم أو قبل تاريخ التعيين.",
   "DUPLICATE_NATIONAL_ID": "الرقم القومي مسجل لموظف آخر.",
   "DUPLICATE_FINGERPRINT_ID": "رقم البصمة مسجل لموظف آخر.",
   "DUPLICATE_INSURANCE_NUMBER": "رقم التأمين مسجل لموظف آخر.",

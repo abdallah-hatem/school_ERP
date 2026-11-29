@@ -1,6 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import type { AuditChange, AuditEntry, AuthUser, CreateEmployeeRequest } from '@school-erp/shared';
 import { DatabaseService } from '../src/database/database.service';
+import { todayIsoDate } from '../src/common/utils/dates.util';
 import { http, unique } from './helpers';
 import { createAppAsTestUser } from './helpers/as-test-user';
 import { historyMark } from './helpers/history';
@@ -288,8 +289,20 @@ describe('core + HR people audit wiring (T28, e2e)', () => {
 
     const list = await entries();
     expect(list.map((x) => [x.action, changesOf(x)])).toEqual([
-      ['hr.employee.deactivate', [{ field: 'status', before: 'ACTIVE', after: 'INACTIVE' }]],
-      ['hr.employee.reactivate', [{ field: 'status', before: 'INACTIVE', after: 'ACTIVE' }]],
+      [
+        'hr.employee.deactivate',
+        [
+          { field: 'status', before: 'ACTIVE', after: 'INACTIVE' },
+          { field: 'deactivatedOn', before: null, after: todayIsoDate() },
+        ],
+      ],
+      [
+        'hr.employee.reactivate',
+        [
+          { field: 'status', before: 'INACTIVE', after: 'ACTIVE' },
+          { field: 'deactivatedOn', before: todayIsoDate(), after: null },
+        ],
+      ],
     ]);
   });
 

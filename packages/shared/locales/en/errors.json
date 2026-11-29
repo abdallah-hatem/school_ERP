@@ -36,6 +36,7 @@
   "FILE_TOO_LARGE": "The file must be 2 MB or smaller.",
   "LIST_ITEM_HIDDEN": "This item is hidden and can't be chosen.",
   "EMPLOYEE_INACTIVE": "This employee is inactive.",
+  "LAST_WORKING_DAY_INVALID": "The last working day can't be after today or before the hire date.",
   "DUPLICATE_NATIONAL_ID": "Another employee already has this national ID.",
   "DUPLICATE_FINGERPRINT_ID": "Another employee already has this fingerprint ID.",
   "DUPLICATE_INSURANCE_NUMBER": "Another employee already has this insurance number.",

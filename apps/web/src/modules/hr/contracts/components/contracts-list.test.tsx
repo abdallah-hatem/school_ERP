@@ -327,6 +327,28 @@ describe('ContractsList (renewals, option A)', () => {
     expect(router.refresh).toHaveBeenCalled();
   });
 
+  it('"To deactivate": the dialog asks the last working day, by default the contract’s last day, and sends it', async () => {
+    const user = userEvent.setup();
+    api.DEACTIVATE_CONTRACTS.mockResolvedValue(ok({ deactivated: 1 }));
+    const ended = contract({
+      id: 'c-5',
+      status: 'NOT_RENEWED',
+      decision: 'NOT_RENEWED_SCHOOL',
+      nonRenewalBy: 'SCHOOL',
+      startsOn: '2025-09-01',
+      endsOn: '2026-08-31',
+      toDeactivate: true,
+      employee: { ...undecided.employee, id: 'e-yg', nameEn: 'Youssef Gamal', nameAr: 'يوسف جمال' },
+    });
+    renderList({ rows: [ended] });
+    await user.click(within(rowOf('Youssef Gamal')).getByRole('button', { name: 'Deactivate' }));
+    const dialog = await screen.findByRole('dialog', { name: /Youssef Gamal/ });
+    expect(within(dialog).getByRole('button', { name: /Last working day/ }).textContent).toContain('31 Aug 2026');
+    await user.click(within(dialog).getByRole('button', { name: 'Deactivate' }));
+    await waitFor(() => expect(api.DEACTIVATE_CONTRACTS).toHaveBeenCalledWith(['c-5'], '2026-08-31'));
+    expect(router.refresh).toHaveBeenCalled();
+  });
+
   it('carried-over row shows its year; the To deactivate tile says how many came from earlier years', () => {
     renderList({
       totals: { ...totals, carriedOver: 2 },

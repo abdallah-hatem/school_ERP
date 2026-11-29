@@ -20,7 +20,9 @@ import {
   ErrorCode,
   HrEvent,
   InsuranceStatus,
+  type IsoDate,
   isProbationEndValid,
+  type Month,
   NamedRef,
   oneYearContractEnd,
   Paginated,
@@ -52,6 +54,7 @@ import { JobTitlesService } from '../../lists/services/job-titles.service';
 import { EmployeeGradesService } from '../../lists/services/employee-grades.service';
 import { HrRemindersService } from '../../reminders/hr-reminders.service';
 import { HrSettingsService } from '../../settings/hr-settings.service';
+import { MonthLockService } from '../../month-lock/month-lock.service';
 import { ContractRecords } from '../../contracts/services/contract-records.service';
 import { CreateEmployeeDto, ListEmployeesQueryDto, UpdateEmployeeDto } from '../dto/employee.dto';
 import {
@@ -63,6 +66,23 @@ import {
   PayrollSnapshotRow,
 } from '../repositories/employees.repository';
 import { changedEmployeeFields, employeeAuditLabel, employeeAuditSnapshot } from './employee-audit.pure';
+import {
+  inPayrollMonth,
+  lastWorkingDayValid,
+  latenessEnterable,
+  monthDays,
+  recordableOn,
+  type EmploymentDays,
+} from '../../domain';
+
+/** A row's employment days as the HR domain's rules read them (school days, `YYYY-MM-DD`). */
+function employmentDays(r: { hireDate: Date; status: EmployeeStatus; deactivatedOn: Date | null }): EmploymentDays {
+  return {
+    hireDate: toIsoDate(r.hireDate),
+    active: r.status === EmployeeStatus.ACTIVE,
+    deactivatedOn: r.deactivatedOn ? toIsoDate(r.deactivatedOn) : null,
+  };
+}
 
 /** Fields a PATCH may change but never clear (§3 "required"). */
 const REQUIRED_FIELDS = [
@@ -118,17 +138,23 @@ const sameIds = (a: readonly string[], b: readonly string[]) =>
 
 /** A list row; `basicSalary` left out unless `salaryVisible` (R7). */
 export function toEmployeeSummary(row: EmployeeSummaryRow, salaryVisible: boolean): EmployeeSummary {
-  const { managerId: _managerId, otherStages: _otherStages, ...rest } = row;
+  const { managerId: _managerId, otherStages: _otherStages, deactivatedOn, ...rest } = row;
   return {
     ...withoutFields(rest, ['basicSalary'], salaryVisible),
     otherStages: otherStagesOf(row),
     salaryVisible,
+    ...lastWorkingDayOf(row.status, deactivatedOn),
   };
+}
+
+/** `deactivatedOn` only for an inactive employee whose last working day is known (§3). */
+function lastWorkingDayOf(status: EmployeeStatus, day: Date | null): { deactivatedOn?: IsoDate } {
+  return status === EmployeeStatus.INACTIVE && day ? { deactivatedOn: toIsoDate(day) } : {};
 }
 
 /** The full record; the salary fields (`EMPLOYEE_SALARY_FIELDS`) left out unless `salaryVisible` (R7). */
 export function toEmployee(row: EmployeeDetailRow, salaryVisible: boolean): Omit<Employee, 'signInAccount'> {
-  const { manager, otherStages: _otherStages, ...rest } = row;
+  const { manager, otherStages: _otherStages, deactivatedOn, ...rest } = row;
   return {
     ...withoutFields(rest, EMPLOYEE_SALARY_FIELDS, salaryVisible),
     otherStages: otherStagesOf(row),
@@ -153,6 +179,7 @@ export function toEmployee(row: EmployeeDetailRow, salaryVisible: boolean): Omit
     insuranceRegistrationDate: row.insuranceRegistrationDate
       ? toIsoDate(row.insuranceRegistrationDate)
       : null,
+    ...lastWorkingDayOf(row.status, deactivatedOn),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -180,6 +207,7 @@ export class EmployeesService {
     private readonly reminders: HrRemindersService,
     private readonly users: UsersService,
     private readonly contracts: ContractRecords,
+    private readonly monthLock: MonthLockService,
   ) {}
 
   /** The employees `hr.employees.view` covers for the user (R5), salary per row (R7). */
@@ -199,6 +227,7 @@ export class EmployeesService {
         workSystem: query.workSystem,
         managesPeople: query.managesPeople,
         excludeId: query.excludeId,
+        lockedMonths: query.penaltyRecordable ? await this.lockedMonthDays() : undefined,
       },
       scope,
     );
@@ -318,27 +347,50 @@ export class EmployeesService {
     });
   }
 
-  /** Every active employee, ordered by code — for month-wide lists (lateness, payroll). */
-  listActiveRefs(): Promise<EmployeeRef[]> {
-    return this.repository.findActiveRefs();
+  /** The employees `ids` as compact references, any status (a lateness save's audit names). */
+  async refsOf(ids: readonly Uuid[]): Promise<Map<Uuid, EmployeeRef>> {
+    return new Map((await this.repository.findRefs([...new Set(ids)])).map((e) => [e.id, e]));
   }
 
   /**
-   * Every active employee with their department, ordered by code (the lateness month). With `key`,
-   * only the employees it covers for the user (R5); without, all of them (payroll's calculation).
+   * A month's lateness list (§5): every employee active now, and every leaver whose month's payroll
+   * run they are in (gap 3, `latenessEnterable`), with their department and — for a leaver — the
+   * day they left, ordered by code. With `key`, only the employees it covers for the user (R5);
+   * without, all of them (payroll's calculation).
    */
-  async listActiveWithDepartments(
+  async listWithDepartmentsForMonth(
+    month: Month,
     key?: PermissionKey,
-  ): Promise<{ employee: EmployeeRef; department: NamedRef }[]> {
-    const rows = await this.repository.findActiveWithDepartments(
+  ): Promise<{ employee: EmployeeRef; department: NamedRef; leftOn: IsoDate | null }[]> {
+    const rows = await this.repository.findWithDepartmentsSince(
+      fromIsoDate(monthDays(month).first),
       key ? await this.access.where(key) : {},
     );
-    return rows.map(({ department, ...employee }) => ({ employee, department }));
+    return rows
+      .filter((r) => latenessEnterable(employmentDays(r), month))
+      .map(({ department, hireDate: _h, status: _s, deactivatedOn, ...employee }) => ({
+        employee,
+        department,
+        leftOn: deactivatedOn ? toIsoDate(deactivatedOn) : null,
+      }));
   }
 
-  /** Every active employee with the fields a payroll line snapshots (§6), by code. */
-  listActiveForPayroll(): Promise<PayrollSnapshotRow[]> {
-    return this.repository.findActiveForPayroll();
+  /**
+   * The employees a month's payroll run has a line for (§6, B2: active on any day of the month,
+   * `inPayrollMonth`), with the fields a line snapshots, by code.
+   */
+  async listForPayrollMonth(month: Month): Promise<PayrollSnapshotRow[]> {
+    const { first, last } = monthDays(month);
+    const rows = await this.repository.findForPayroll(fromIsoDate(first), fromIsoDate(last));
+    return rows
+      .filter((r) => inPayrollMonth(employmentDays(r), month))
+      .map(({ hireDate: _h, status: _s, deactivatedOn: _d, ...snapshot }) => snapshot);
+  }
+
+  /** The day each inactive one of `ids` was deactivated (when kept), by id — a line's "Left" note. */
+  async leftOnOf(ids: readonly Uuid[]): Promise<Map<Uuid, IsoDate>> {
+    const rows = await this.repository.findLeftOn([...new Set(ids)]);
+    return new Map(rows.flatMap((r) => (r.deactivatedOn ? [[r.id, toIsoDate(r.deactivatedOn)] as const] : [])));
   }
 
   /**
@@ -369,14 +421,35 @@ export class EmployeesService {
 
   /**
    * Checks that every id is an existing, active employee (§3: inactive employees get no new
-   * penalties or lateness entries). Unknown id → 400 `FOREIGN_KEY_VIOLATION`; inactive → 409
-   * `EMPLOYEE_INACTIVE`. Unknown ids are reported before inactive ones.
+   * contracts). Unknown id → 400 `FOREIGN_KEY_VIOLATION`; inactive → 409 `EMPLOYEE_INACTIVE`.
+   * Unknown ids are reported before inactive ones.
    */
   async assertActive(ids: Uuid[]): Promise<void> {
+    await this.assertEmployment(ids, (e) => e.active);
+  }
+
+  /**
+   * Lateness minutes for `month` (§3, §5, gap 3): every id an existing employee who is active, or
+   * a leaver in that month's payroll run (`latenessEnterable`). Unknown → 400; else 409
+   * `EMPLOYEE_INACTIVE`.
+   */
+  async assertLatenessEnterable(ids: Uuid[], month: Month): Promise<void> {
+    await this.assertEmployment(ids, (e) => latenessEnterable(e, month));
+  }
+
+  /**
+   * A new penalty dated `date` (§3, §4, gap 3): an existing employee who is active, or a leaver
+   * deactivated on or after `date` (`recordableOn`). Unknown → 400; else 409 `EMPLOYEE_INACTIVE`.
+   */
+  async assertRecordableOn(id: Uuid, date: IsoDate): Promise<void> {
+    await this.assertEmployment([id], (e) => recordableOn(e, date));
+  }
+
+  private async assertEmployment(ids: Uuid[], allowed: (e: EmploymentDays) => boolean): Promise<void> {
     const unique = [...new Set(ids)];
-    const states = new Map((await this.repository.findStates(unique)).map((s) => [s.id, s.status]));
+    const states = new Map((await this.repository.findStates(unique)).map((s) => [s.id, employmentDays(s)]));
     if (unique.some((id) => !states.has(id))) throw bad(ErrorCode.FOREIGN_KEY_VIOLATION);
-    if (unique.some((id) => states.get(id) !== EmployeeStatus.ACTIVE)) {
+    if (unique.some((id) => !allowed(states.get(id)!))) {
       throw new CodedException(HttpStatus.CONFLICT, ErrorCode.EMPLOYEE_INACTIVE);
     }
   }
@@ -569,9 +642,14 @@ export class EmployeesService {
     });
   }
 
-  /** Inactive: kept with all history, left out of new payroll runs, penalties and lateness. */
-  deactivate(id: Uuid): Promise<Employee> {
-    return this.setStatus(id, EmployeeStatus.INACTIVE);
+  /**
+   * Inactive from the day after `lastWorkingDay` (default: today, the school's day): kept with all
+   * history; in the payroll of every month up to that day's (§6). The day is on or before today and
+   * on or after the hire date (400 `LAST_WORKING_DAY_INVALID`) — lead 2026-11-29. It may fall in an
+   * approved month: that month never changes; the day only keeps them out of later runs.
+   */
+  deactivate(id: Uuid, lastWorkingDay?: IsoDate): Promise<Employee> {
+    return this.setStatus(id, EmployeeStatus.INACTIVE, lastWorkingDay);
   }
 
   /** §3 GUESS: reactivating is allowed. */
@@ -584,7 +662,7 @@ export class EmployeesService {
    * publishes nothing. Deactivating publishes `hr.employee.deactivated` (must-deliver: in the
    * outbox with this change); reactivating, `hr.employee.updated` with `status`.
    */
-  private async setStatus(id: Uuid, status: EmployeeStatus): Promise<Employee> {
+  private async setStatus(id: Uuid, status: EmployeeStatus, lastWorkingDay?: IsoDate): Promise<Employee> {
     // The change and its audit entry commit together (audit D2), for the seed too.
     return this.afterCommit.inTransaction(async () => {
       await this.assertInScope('hr.employees.change_status', id);
@@ -603,8 +681,11 @@ export class EmployeesService {
         await this.record(action, current, current);
         return this.present(current);
       }
-      // The day they left (the dashboard's leavers, §2), on the school's clock; cleared on return.
-      const deactivatedOn = status === EmployeeStatus.INACTIVE ? fromIsoDate(schoolDayOf(new Date())) : null;
+      // Their last working day (§3; the dashboard's leavers, §2), school days; cleared on return.
+      const deactivatedOn =
+        status === EmployeeStatus.INACTIVE
+          ? fromIsoDate(this.assertLastWorkingDay(lastWorkingDay ?? schoolDayOf(new Date()), current.hireDate))
+          : null;
       const row = await this.repository.updateEmployee(id, { status, deactivatedOn });
       await this.record(action, current, row);
       if (status === EmployeeStatus.INACTIVE) {
@@ -620,6 +701,29 @@ export class EmployeesService {
       }
       return this.present(row);
     });
+  }
+
+  /**
+   * The first and last day of every month whose payroll is approved (§4: no new penalty there) —
+   * the penalty picker leaves out leavers whose last working day is in one.
+   */
+  private async lockedMonthDays(): Promise<{ first: Date; last: Date }[]> {
+    const months = await this.monthLock.approvedMonthsFrom('1900-01');
+    return months.map((m) => {
+      const { first, last } = monthDays(m);
+      return { first: fromIsoDate(first), last: fromIsoDate(last) };
+    });
+  }
+
+  /**
+   * A deactivation's last working day: on or before today and on or after the hire date (400
+   * `LAST_WORKING_DAY_INVALID`). An approved month is fine (lead 2026-11-29).
+   */
+  private assertLastWorkingDay(day: IsoDate, hireDate: Date): IsoDate {
+    if (!lastWorkingDayValid(day, { hireDate: toIsoDate(hireDate), today: schoolDayOf(new Date()) })) {
+      throw bad(ErrorCode.LAST_WORKING_DAY_INVALID);
+    }
+    return day;
   }
 
   /**

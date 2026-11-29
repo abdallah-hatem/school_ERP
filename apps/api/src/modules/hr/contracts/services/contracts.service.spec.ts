@@ -418,9 +418,19 @@ describe('ContractsService — ending a contract', () => {
       rows: [row({ status: 'NOT_RENEWED', nonRenewalBy: 'SCHOOL', endsOn: d('2026-08-31') })],
     });
     expect(await service.deactivate(['c1'])).toEqual({ deactivated: 1 });
-    expect(employees.deactivate).toHaveBeenCalledWith('e1');
+    // Default last working day: the contract's own last day (§3, lead 2026-11-29).
+    expect(employees.deactivate).toHaveBeenCalledWith('e1', '2026-08-31');
     const running = makeService();
     expect(await codeOf(running.service.deactivate(['c1']))).toBe(ErrorCode.CONTRACT_NOT_TO_DEACTIVATE);
+  });
+
+  it('"To deactivate" with a chosen last working day → that day; an early end → the early end day by default', async () => {
+    const chosen = makeService({ rows: [row({ status: 'NOT_RENEWED', nonRenewalBy: 'SCHOOL', endsOn: d('2026-08-31') })] });
+    await chosen.service.deactivate(['c1'], '2026-08-20');
+    expect(chosen.employees.deactivate).toHaveBeenCalledWith('e1', '2026-08-20');
+    const early = makeService({ rows: [row({ status: 'ENDED_EARLY', endsOn: d('2027-05-31'), endedOn: d('2026-09-15') })] });
+    await early.service.deactivate(['c1']);
+    expect(early.employees.deactivate).toHaveBeenCalledWith('e1', '2026-09-15');
   });
 });
 

@@ -219,6 +219,7 @@
     "university": "الجامعة",
     "graduationYear": "سنة التخرج",
     "status": "الحالة",
+    "deactivatedOn": "آخر يوم عمل",
     "transferredAt": "تاريخ التحويل",
     "userId": "حساب المستخدم",
     "lockedUntil": "الدخول مقفل حتى",

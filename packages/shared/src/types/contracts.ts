@@ -321,6 +321,11 @@ export interface EndContractRequest {
 /** `POST /hr/contracts/deactivate` — the "To deactivate" employees, all or nothing. */
 export interface DeactivateContractsRequest {
   contractIds: Uuid[];
+  /**
+   * The employees' last working day (§3); absent → each contract's own last day (its end, or its
+   * early end).
+   */
+  lastWorkingDay?: IsoDate;
 }
 
 /**

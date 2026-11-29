@@ -103,6 +103,20 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('LatenessBoard', () => {
+  it('a leaver still on the month (§5 gap 3) shows "Left <date>" under the name and can be entered like anyone; others have no note', async () => {
+    const rows = [ROWS[0]!, { ...ROWS[2]!, leftOn: '2026-11-20' }];
+    renderBoard({ rows });
+    const salmaRow = table().getByText('Salma Nour').closest('tr') as HTMLElement;
+    expect(within(salmaRow).getByText('Left 20 Nov 2026')).toBeTruthy();
+    const monaRow = table().getByText('Mona Adel').closest('tr') as HTMLElement;
+    expect(within(monaRow).queryByText(/^Left /)).toBeNull();
+    const user = userEvent.setup();
+    await user.clear(minutesInput('Salma Nour'));
+    await user.type(minutesInput('Salma Nour'), '120');
+    expect((minutesInput('Salma Nour') as HTMLInputElement).disabled).toBe(false);
+    expect(daysOf('e3')).toBe(formatDayCount(latenessDays(120, DEFAULT_RULE), 'en'));
+  });
+
   it('days column updates while typing', async () => {
     const user = userEvent.setup();
     renderBoard();

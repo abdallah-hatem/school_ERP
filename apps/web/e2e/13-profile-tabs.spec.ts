@@ -29,8 +29,8 @@ test('employee profile: deactivate on a tab updates the header and the tab, then
   await header.getByRole('button', { name: t('en', 'employees.status.deactivate') }).click();
   await page.getByRole('dialog').getByRole('button', { name: t('en', 'employees.status.deactivate') }).click();
   await expect(header.getByText(t('en', `common.enums.employeeStatus.${EmployeeStatus.INACTIVE}`))).toBeVisible();
-  // The tab reads the layout's employee: an inactive one gets no "record penalty" button.
-  await expect(record).toBeHidden();
+  // A leaver keeps "record penalty" for days up to their last working day (§4, B2).
+  await expect(record).toBeVisible();
 
   await header.getByRole('button', { name: t('en', 'employees.status.reactivate') }).click();
   await page.getByRole('dialog').getByRole('button', { name: t('en', 'employees.status.reactivate') }).click();

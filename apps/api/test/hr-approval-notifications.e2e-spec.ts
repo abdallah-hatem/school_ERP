@@ -366,7 +366,9 @@ describe('HR approval notifications — N2 (e2e)', () => {
 
       const leaver = await createEmployee({ stageId: primary });
       await http(app).post(`/hr/employees/${leaver}/deactivate`).expect(200);
-      await record(leaver).expect(409);
+      // Left before the penalty month (§4 gap 3: a leaver's penalty only for a day they still worked).
+      await db.employee.update({ where: { id: leaver }, data: { deactivatedOn: new Date(`${PENALTY_MONTH}-01T00:00:00.000Z`) } });
+      await record(leaver, `${PENALTY_MONTH}-28`).expect(409);
 
       // Only the first, accepted recording reached the principal.
       expect(

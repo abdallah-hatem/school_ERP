@@ -418,6 +418,18 @@ describe('RunPage — draft', () => {
     expect(within(monaRow).getByText('Ready')).toBeTruthy();
   });
 
+  it('a leaver’s line (§6 B2) shows normally with "Left <date>" under the name, in English and Arabic; others have no note', () => {
+    const leaver = { ...SALMA, leftOn: '2027-06-02' };
+    renderRun({ run: run({ lines: [MONA, leaver] }) });
+    const salmaRow = table().getByText('Salma Adel').closest('tr') as HTMLElement;
+    expect(within(salmaRow).getByText('Left 2 Jun 2027')).toBeTruthy();
+    const monaRow = table().getByText('Mona Khalil').closest('tr') as HTMLElement;
+    expect(within(monaRow).queryByText(/^Left /)).toBeNull();
+    cleanup();
+    renderRun({ run: run({ lines: [MONA, leaver] }) }, 'ar');
+    expect(table().getByText(/^ترك العمل /)).toBeTruthy();
+  });
+
   it("each employee's name opens their profile; the code and department stay plain text", () => {
     renderRun();
     const salma = table().getByRole('link', { name: 'Salma Adel' });

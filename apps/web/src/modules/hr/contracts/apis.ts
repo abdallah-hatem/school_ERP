@@ -14,6 +14,7 @@ import type {
   EarlyTerminationRequest,
   EmployeeContractsQuery,
   EndContractRequest,
+  IsoDate,
   ListContractsQuery,
   NewContractRequest,
   NotRenewContractRequest,
@@ -174,10 +175,10 @@ export async function END_CONTRACT(id: Uuid, body: EndContractRequest) {
 }
 
 /** `POST /hr/contracts/deactivate` — the "To deactivate" employees (`hr.employees.change_status`). */
-export async function DEACTIVATE_CONTRACTS(contractIds: Uuid[]) {
+export async function DEACTIVATE_CONTRACTS(contractIds: Uuid[], lastWorkingDay?: IsoDate) {
   const response = await apiFetch<{ deactivated: number }>('/hr/contracts/deactivate', {
     method: 'POST',
-    body: { contractIds },
+    body: { contractIds, ...(lastWorkingDay ? { lastWorkingDay } : {}) },
     revalidateTags: WRITE_TAGS,
   });
   return handleResponse({ response });

@@ -37,6 +37,7 @@ import {
   type PenaltyDeduction,
   lineNetWithFlags,
   sumAdjustments,
+  leftOnShown,
 } from '../../domain';
 import {
   covers,
@@ -249,6 +250,9 @@ export class PayrollService {
       draft ? this.repository.countPendingPenaltyLines(id, scope) : 0,
     ]);
     const lines = page.rows;
+    // §6 B2: a leaver keeps their line for the month they still worked in; the screen says when they
+    // left — only when that was by the month's end (an old run of someone who left later says nothing).
+    const leftOn = await this.employees.leftOnOf(lines.map((l) => l.employeeId));
     const paid = await this.salaryVisibleFor(view, [
       ...lines.map((l) => l.employeeId),
       ...adjustments.map((a) => a.employeeId),
@@ -269,7 +273,11 @@ export class PayrollService {
       rulesChanged: !!rulesChangedAt && rulesChangedAt > run.calculatedAt,
       penaltiesRecounted: recounted,
       rules,
-      lines: lines.map((l) => withKinds(toLine(l, paid.has(l.employeeId)))),
+      lines: lines.map((l) => {
+        const line = withKinds(toLine(l, paid.has(l.employeeId)));
+        const left = leftOn.get(l.employeeId);
+        return left && leftOnShown(left, run.month) ? { ...line, leftOn: left } : line;
+      }),
       linesPage: { total: page.total, page: page.page, limit: page.limit },
       pendingPenaltyLines,
       adjustments: adjustments.map((a) => toAdjustment(a, inRun, paid.has(a.employeeId))),
@@ -312,7 +320,10 @@ export class PayrollService {
     return this.toSummary(run, totals.get(run.id)!, view);
   }
 
-  /** A DRAFT run for the month with one line per ACTIVE employee. 409 if the month has one. */
+  /**
+   * A DRAFT run for the month with one line per employee active on any day of it (§6, B2). 409 if
+   * the month has one.
+   */
   async create(month: Month, createdById: Uuid | null): Promise<PayrollRun> {
     // The change and its audit entry commit together (audit D2).
     return this.afterCommit.inTransaction(async () => {
@@ -617,7 +628,8 @@ export class PayrollService {
   }
 
   /**
-   * One line per ACTIVE employee (§6), from the employee snapshot, the month's approved deducting
+   * One line per employee active on any day of the month (§6, B2 — `inPayrollMonth`: a leaver whose
+   * month is still a draft is paid for it), from the employee snapshot, the month's approved deducting
    * penalties and pending count, lateness minutes under today's rule, the run's adjustments and
    * today's payroll settings.
    */
@@ -626,7 +638,7 @@ export class PayrollService {
     adjustments: readonly AdjustmentRow[],
   ): Promise<LineData[]> {
     const [employees, penalties, lateness, settings] = await Promise.all([
-      this.employees.listActiveForPayroll(),
+      this.employees.listForPayrollMonth(month),
       this.penalties.payrollInputs(month),
       this.lateness.list(month),
       this.hrSettings.get(),

@@ -85,7 +85,12 @@ class ContractIdsDto {
 export class RenewContractsDto extends ContractIdsDto implements RenewContractsRequest {}
 
 /** `POST /hr/contracts/deactivate`. */
-export class DeactivateContractsDto extends ContractIdsDto implements DeactivateContractsRequest {}
+export class DeactivateContractsDto extends ContractIdsDto implements DeactivateContractsRequest {
+  /** The employees' last working day (§3); absent → each contract's own last day. */
+  @IsOptional()
+  @IsIsoDate()
+  lastWorkingDay?: string;
+}
 
 /** A document uploaded with `POST /hr/contracts/:id/files`. */
 const FILE_URL_MAX = 300;

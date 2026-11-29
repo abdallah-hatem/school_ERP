@@ -361,12 +361,14 @@ describe('Penalty actions (e2e)', () => {
     }
   });
 
-  it('edge case 24: an employee deactivated before the run’s calculation → off the run; their % penalty never priced', async () => {
+  it('edge case 24: an employee deactivated before the run’s month began → off the run; their % penalty never priced', async () => {
     const month = nextMonth();
     const a = await percentAction();
     const emp = await employee();
     await approved(emp, (await violation([pct(a.id, 10)])).id, day(month, 3));
     await http(app).post(`/hr/employees/${emp}/deactivate`).expect(200);
+    // §6 B2: a leaver is in a month's run while they were active on any day of it — so left before it.
+    await db.employee.update({ where: { id: emp }, data: { deactivatedOn: new Date(Date.parse(`${month}-01T00:00:00.000Z`) - 86_400_000) } });
     const run = await createRun(month);
     expect(run.lines.find((l) => l.employeeId === emp)).toBeUndefined();
   });

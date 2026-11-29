@@ -244,7 +244,10 @@
   },
   "deactivate": {
     "title": "Deactivate {name}?",
-    "body": "Their contract has ended. They no longer appear in active lists; the record and its history are kept.",
+    "body": "Their contract has ended. They no longer appear in active lists; the record and its history are kept. They are paid for every month up to their last working day’s.",
+    "lastWorkingDay": "Last working day",
+    "lastWorkingDayHint": "The contract’s last day, unless they stopped earlier.",
+    "datePlaceholder": "Pick a day",
     "confirm": "Deactivate",
     "done": "Employee deactivated."
   },

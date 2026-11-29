@@ -92,7 +92,8 @@
       "few": "{count} d",
       "many": "{count} d",
       "other": "{count} d"
-    }
+    },
+    "leftOn": "Left {date}"
   },
   "filters": {
     "searchLabel": "Search employees",

@@ -115,6 +115,8 @@ function makeService(scopes: Parameters<typeof fakeAccess>[0], salaryIds: string
   const employees = {
     assertInScope: jest.fn().mockResolvedValue(undefined),
     filterInScope: jest.fn().mockResolvedValue(new Set(salaryIds)),
+    // §6 B2: nobody here has left (a leaver's "Left <date>" is the e2e's).
+    leftOnOf: jest.fn().mockResolvedValue(new Map()),
   };
   const penalties = {
     pendingCountInMonth: jest.fn().mockResolvedValue(0),
@@ -157,6 +159,22 @@ function makeService(scopes: Parameters<typeof fakeAccess>[0], salaryIds: string
 const PRINCIPAL = { 'hr.employees.view_salary': null } as const;
 /** The Accountant: every run, with salaries. */
 const ACCOUNTANT = {} as const;
+
+describe('payroll — a leaver’s "Left" note (§6 B2)', () => {
+  it('left within the run’s month (20 Oct on October’s run) → the line says when', async () => {
+    const { service, employees } = makeService(ACCOUNTANT);
+    employees.leftOnOf.mockResolvedValue(new Map([['e1', '2026-10-20']]));
+    const run = await service.get('r1');
+    expect(run.lines[0]).toMatchObject({ employeeId: 'e1', leftOn: '2026-10-20' });
+  });
+
+  it('left after the run’s month (an old run of someone who left later) → no note', async () => {
+    const { service, employees } = makeService(ACCOUNTANT);
+    employees.leftOnOf.mockResolvedValue(new Map([['e1', '2026-11-01']]));
+    const run = await service.get('r1');
+    expect(run.lines[0]).not.toHaveProperty('leftOn');
+  });
+});
 
 describe('payroll — the run carries its rules (no hr.settings.view needed)', () => {
   it.each([

@@ -1,4 +1,4 @@
-import { ErrorCode, type CreatePenaltyRequest } from '@school-erp/shared';
+import { ErrorCode, type CreatePenaltyRequest, type IsoDate } from '@school-erp/shared';
 import { z } from 'zod';
 import { todayIso } from '@/shared/lib/format';
 
@@ -29,8 +29,10 @@ export const recordPenaltySchema = z.object({
 
 export type RecordPenaltyValues = z.input<typeof recordPenaltySchema>;
 
-export function emptyRecordForm(employeeId = ''): RecordPenaltyValues {
-  return { employeeId, violationId: '', stageId: '', date: todayIso(), note: '' };
+/** A fresh form; for a leaver (`leftOn`, their last working day) the date starts on that day (§4). */
+export function emptyRecordForm(employeeId = '', leftOn?: IsoDate): RecordPenaltyValues {
+  const today = todayIso();
+  return { employeeId, violationId: '', stageId: '', date: leftOn && leftOn < today ? leftOn : today, note: '' };
 }
 
 export function formToRequest(values: RecordPenaltyValues): CreatePenaltyRequest {

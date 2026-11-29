@@ -79,9 +79,18 @@ describe('EmployeePenalties (profile tab)', () => {
     await waitFor(() => expect(screen.getByTestId('penalty-preview').textContent).toBe('Level 1 — Notice'));
   });
 
-  it('an inactive employee gets no "Record a penalty"', () => {
+  it('an inactive employee without a last working day gets no "Record a penalty"', () => {
     renderTab({ employee: { ...employee, status: 'INACTIVE' }, rows: [] , total: 0 });
     expect(screen.getByText('No penalties yet')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Record a penalty' })).toBeNull();
+  });
+
+  it('a leaver with a last working day gets "Record a penalty" (§4 gap 3), dated up to that day', async () => {
+    const user = userEvent.setup();
+    renderTab({ employee: { ...employee, status: 'INACTIVE', deactivatedOn: '2026-10-15' }, rows: [], total: 0 });
+    const buttons = screen.getAllByRole('button', { name: 'Record a penalty' });
+    await user.click(buttons[0]!);
+    const dialog = await screen.findByRole('dialog', { name: 'Record a penalty' });
+    expect(within(dialog).getByRole('button', { name: /Date/ }).textContent).toContain('15 Oct 2026');
   });
 });

@@ -35,7 +35,7 @@ import { SlotText, TEXT_SLOT } from '@/shared/components/ui/slot-text';
 import { StatTile } from '@/shared/components/ui/stat-tile';
 import { StatusPill } from '@/shared/components/ui/status-pill';
 import { Switch } from '@/shared/components/ui/switch';
-import { formatCount, formatMoney, formatMoneyText, formatMonth, sumMoney } from '@/shared/lib/format';
+import { formatCount, formatDate, formatMoney, formatMoneyText, formatMonth, sumMoney } from '@/shared/lib/format';
 import { localName, nameIn } from '@/shared/lib/i18n';
 import { cn } from '@/shared/lib/utils';
 import { useTranslation } from '@/shared/providers/i18n-provider';
@@ -146,7 +146,18 @@ export function RunLines({ basePath, filtered: filteredRead, selectedDepartment 
           employeeId={line.employeeId}
           name={localName(line, locale)}
           code={line.employeeCode}
-          detail={locale === 'ar' ? line.departmentNameAr : line.departmentNameEn}
+          detail={
+            <>
+              {locale === 'ar' ? line.departmentNameAr : line.departmentNameEn}
+              {/* §6 B2: a leaver is paid for the month they still worked in; say when they left. */}
+              {line.leftOn ? (
+                <>
+                  <span aria-hidden="true"> · </span>
+                  <span>{t('payroll.table.leftOn', { date: formatDate(line.leftOn, locale) })}</span>
+                </>
+              ) : null}
+            </>
+          }
           className="font-bold"
         />
       ),

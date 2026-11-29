@@ -173,6 +173,13 @@
   every violation in it.
 - **DECIDED** — Retiring a violation or deactivating an employee blocks only *new* penalties. A
   penalty already pending can still be approved or cancelled.
+- **DECIDED** (lead, 2026-11-29, gap 3) — A deactivated employee can still get a penalty dated **on or
+  before the day they were deactivated** (what happened while they still worked, priced in that
+  month's payroll if it is still a draft, §6). One dated after it is refused ("This employee is
+  inactive"). An inactive employee with no deactivation day gets none. The **Record a penalty**
+  picker offers active employees and leavers whose last working day is in a month whose payroll isn't
+  approved ("Left <date>" beside the name); the date can't go past that day. Their profile has the
+  Record a penalty button too.
 - **DECIDED** — The preview (level and action before saving) saves nothing, so it ignores the month
   lock; recording, approving and cancelling respect it.
 - **DECIDED** — Penalties waiting at either step show the level, action and days the catalogue gives
