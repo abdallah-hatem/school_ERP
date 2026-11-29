@@ -92,7 +92,8 @@
       "few": "{count} أيام",
       "many": "{count} يومًا",
       "other": "{count} يوم"
-    }
+    },
+    "leftOn": "ترك العمل {date}"
   },
   "filters": {
     "searchLabel": "البحث عن موظف",

@@ -73,5 +73,6 @@
     "title": "No employees match",
     "body": "Try another name or code."
   },
-  "settingsError": "The lateness rule couldn't load, so days can't be shown. Try again."
+  "settingsError": "The lateness rule couldn't load, so days can't be shown. Try again.",
+  "leftOn": "Left {date}"
 }

@@ -42,12 +42,12 @@ function makeService(over: {
   const audit = { record: jest.fn().mockResolvedValue(undefined) };
   const reminders = { latenessSaved: jest.fn().mockResolvedValue(undefined) };
   const employees = {
-    listActiveRefs: jest.fn().mockResolvedValue([emp('1'), emp('2')]),
-    listActiveWithDepartments: jest.fn().mockResolvedValue([
+    refsOf: jest.fn().mockResolvedValue(new Map([['1', emp('1')], ['2', emp('2')]])),
+    listWithDepartmentsForMonth: jest.fn().mockResolvedValue([
       { employee: emp('1'), department: DEPT },
       { employee: emp('2'), department: DEPT },
     ]),
-    assertActive:
+    assertLatenessEnterable:
       over.assertActive ??
       jest.fn().mockImplementation(() => {
         calls.push('active');
@@ -191,13 +191,13 @@ describe('LatenessService', () => {
   it('the month list asks for the employees hr.lateness.view covers (R5)', async () => {
     const { service, employees } = makeService();
     await service.month('2026-11');
-    expect(employees.listActiveWithDepartments).toHaveBeenCalledWith('hr.lateness.view');
+    expect(employees.listWithDepartmentsForMonth).toHaveBeenCalledWith('2026-11', 'hr.lateness.view');
   });
 
   it('payroll’s list (no key) is school-wide', async () => {
     const { service, employees } = makeService();
     await service.list('2026-11');
-    expect(employees.listActiveWithDepartments).toHaveBeenCalledWith(undefined);
+    expect(employees.listWithDepartmentsForMonth).toHaveBeenCalledWith('2026-11', undefined);
   });
 
   it('edge case 3 — put for an employee outside hr.lateness.edit → 404, nothing written', async () => {

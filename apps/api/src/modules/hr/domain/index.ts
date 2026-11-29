@@ -73,3 +73,10 @@ export {
   type PenaltyDeduction,
   type PercentBases,
 } from './payroll-line';
+export {
+  inPayrollMonth,
+  latenessEnterable,
+  monthDays,
+  recordableOn,
+  type EmploymentDays,
+} from './employment';

@@ -20,7 +20,9 @@ import {
   ErrorCode,
   HrEvent,
   InsuranceStatus,
+  type IsoDate,
   isProbationEndValid,
+  type Month,
   NamedRef,
   oneYearContractEnd,
   Paginated,
@@ -63,6 +65,22 @@ import {
   PayrollSnapshotRow,
 } from '../repositories/employees.repository';
 import { changedEmployeeFields, employeeAuditLabel, employeeAuditSnapshot } from './employee-audit.pure';
+import {
+  inPayrollMonth,
+  latenessEnterable,
+  monthDays,
+  recordableOn,
+  type EmploymentDays,
+} from '../../domain';
+
+/** A row's employment days as the HR domain's rules read them (school days, `YYYY-MM-DD`). */
+function employmentDays(r: { hireDate: Date; status: EmployeeStatus; deactivatedOn: Date | null }): EmploymentDays {
+  return {
+    hireDate: toIsoDate(r.hireDate),
+    active: r.status === EmployeeStatus.ACTIVE,
+    deactivatedOn: r.deactivatedOn ? toIsoDate(r.deactivatedOn) : null,
+  };
+}
 
 /** Fields a PATCH may change but never clear (§3 "required"). */
 const REQUIRED_FIELDS = [
@@ -318,27 +336,50 @@ export class EmployeesService {
     });
   }
 
-  /** Every active employee, ordered by code — for month-wide lists (lateness, payroll). */
-  listActiveRefs(): Promise<EmployeeRef[]> {
-    return this.repository.findActiveRefs();
+  /** The employees `ids` as compact references, any status (a lateness save's audit names). */
+  async refsOf(ids: readonly Uuid[]): Promise<Map<Uuid, EmployeeRef>> {
+    return new Map((await this.repository.findRefs([...new Set(ids)])).map((e) => [e.id, e]));
   }
 
   /**
-   * Every active employee with their department, ordered by code (the lateness month). With `key`,
-   * only the employees it covers for the user (R5); without, all of them (payroll's calculation).
+   * A month's lateness list (§5): every employee active now, and every leaver whose month's payroll
+   * run they are in (gap 3, `latenessEnterable`), with their department and — for a leaver — the
+   * day they left, ordered by code. With `key`, only the employees it covers for the user (R5);
+   * without, all of them (payroll's calculation).
    */
-  async listActiveWithDepartments(
+  async listWithDepartmentsForMonth(
+    month: Month,
     key?: PermissionKey,
-  ): Promise<{ employee: EmployeeRef; department: NamedRef }[]> {
-    const rows = await this.repository.findActiveWithDepartments(
+  ): Promise<{ employee: EmployeeRef; department: NamedRef; leftOn: IsoDate | null }[]> {
+    const rows = await this.repository.findWithDepartmentsSince(
+      fromIsoDate(monthDays(month).first),
       key ? await this.access.where(key) : {},
     );
-    return rows.map(({ department, ...employee }) => ({ employee, department }));
+    return rows
+      .filter((r) => latenessEnterable(employmentDays(r), month))
+      .map(({ department, hireDate: _h, status: _s, deactivatedOn, ...employee }) => ({
+        employee,
+        department,
+        leftOn: deactivatedOn ? toIsoDate(deactivatedOn) : null,
+      }));
   }
 
-  /** Every active employee with the fields a payroll line snapshots (§6), by code. */
-  listActiveForPayroll(): Promise<PayrollSnapshotRow[]> {
-    return this.repository.findActiveForPayroll();
+  /**
+   * The employees a month's payroll run has a line for (§6, B2: active on any day of the month,
+   * `inPayrollMonth`), with the fields a line snapshots, by code.
+   */
+  async listForPayrollMonth(month: Month): Promise<PayrollSnapshotRow[]> {
+    const { first, last } = monthDays(month);
+    const rows = await this.repository.findForPayroll(fromIsoDate(first), fromIsoDate(last));
+    return rows
+      .filter((r) => inPayrollMonth(employmentDays(r), month))
+      .map(({ hireDate: _h, status: _s, deactivatedOn: _d, ...snapshot }) => snapshot);
+  }
+
+  /** The day each inactive one of `ids` was deactivated (when kept), by id — a line's "Left" note. */
+  async leftOnOf(ids: readonly Uuid[]): Promise<Map<Uuid, IsoDate>> {
+    const rows = await this.repository.findLeftOn([...new Set(ids)]);
+    return new Map(rows.flatMap((r) => (r.deactivatedOn ? [[r.id, toIsoDate(r.deactivatedOn)] as const] : [])));
   }
 
   /**
@@ -369,14 +410,35 @@ export class EmployeesService {
 
   /**
    * Checks that every id is an existing, active employee (§3: inactive employees get no new
-   * penalties or lateness entries). Unknown id → 400 `FOREIGN_KEY_VIOLATION`; inactive → 409
-   * `EMPLOYEE_INACTIVE`. Unknown ids are reported before inactive ones.
+   * contracts). Unknown id → 400 `FOREIGN_KEY_VIOLATION`; inactive → 409 `EMPLOYEE_INACTIVE`.
+   * Unknown ids are reported before inactive ones.
    */
   async assertActive(ids: Uuid[]): Promise<void> {
+    await this.assertEmployment(ids, (e) => e.active);
+  }
+
+  /**
+   * Lateness minutes for `month` (§3, §5, gap 3): every id an existing employee who is active, or
+   * a leaver in that month's payroll run (`latenessEnterable`). Unknown → 400; else 409
+   * `EMPLOYEE_INACTIVE`.
+   */
+  async assertLatenessEnterable(ids: Uuid[], month: Month): Promise<void> {
+    await this.assertEmployment(ids, (e) => latenessEnterable(e, month));
+  }
+
+  /**
+   * A new penalty dated `date` (§3, §4, gap 3): an existing employee who is active, or a leaver
+   * deactivated on or after `date` (`recordableOn`). Unknown → 400; else 409 `EMPLOYEE_INACTIVE`.
+   */
+  async assertRecordableOn(id: Uuid, date: IsoDate): Promise<void> {
+    await this.assertEmployment([id], (e) => recordableOn(e, date));
+  }
+
+  private async assertEmployment(ids: Uuid[], allowed: (e: EmploymentDays) => boolean): Promise<void> {
     const unique = [...new Set(ids)];
-    const states = new Map((await this.repository.findStates(unique)).map((s) => [s.id, s.status]));
+    const states = new Map((await this.repository.findStates(unique)).map((s) => [s.id, employmentDays(s)]));
     if (unique.some((id) => !states.has(id))) throw bad(ErrorCode.FOREIGN_KEY_VIOLATION);
-    if (unique.some((id) => states.get(id) !== EmployeeStatus.ACTIVE)) {
+    if (unique.some((id) => !allowed(states.get(id)!))) {
       throw new CodedException(HttpStatus.CONFLICT, ErrorCode.EMPLOYEE_INACTIVE);
     }
   }

@@ -130,7 +130,7 @@ function makeService(
       getUsable: jest.fn().mockResolvedValue({ id: 'v1', levels: [lv(1, 'NOTICE', null), lv(2, 'DEDUCT_DAYS', 2)], oncePerDay }),
     } as unknown as PenaltyCatalogueService,
     {
-      assertActive: jest.fn(),
+      assertRecordableOn: jest.fn(),
       assertInScope: jest.fn(),
       assertScopeFirst: jest.fn(),
       stagesOf: jest.fn().mockResolvedValue({ managerId: null, stages: [{ id: 'primary', nameEn: 'Primary', nameAr: 'الابتدائية' }] }),
@@ -351,13 +351,13 @@ describe('PenaltyRecordsService — scopes (R5, edge case 3)', () => {
 
   it('recording: the scope is checked first — outside → 404 even for an inactive employee', async () => {
     const assertScopeFirst = jest.fn().mockRejectedValue(Object.assign(new Error('nf'), { status: 404 }));
-    const assertActive = jest.fn();
-    const { service } = makeService({}, true, STAGE_HEAD, { assertScopeFirst, assertActive });
+    const assertRecordableOn = jest.fn();
+    const { service } = makeService({}, true, STAGE_HEAD, { assertScopeFirst, assertRecordableOn });
     await expect(
       service.create({ employeeId: 'e9', violationId: 'v1', date: '2025-11-10' }, 'u1'),
     ).rejects.toMatchObject({ status: 404 });
     expect(assertScopeFirst).toHaveBeenCalledWith('hr.penalties.record', ['e9']);
-    expect(assertActive).not.toHaveBeenCalled();
+    expect(assertRecordableOn).not.toHaveBeenCalled();
   });
 });
 

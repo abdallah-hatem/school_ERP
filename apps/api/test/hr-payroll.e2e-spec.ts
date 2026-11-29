@@ -35,6 +35,13 @@ const nextMonth = () => {
   return month;
 };
 const day = (month: string, d: number) => `${month}-${String(d).padStart(2, '0')}`;
+const nextMonthOf = (month: string) => {
+  const [y, m] = month.split('-').map(Number) as [number, number];
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
+};
+/** The last day of the month before `month` (`2015-03` → `2015-02-28`). */
+const dayBefore = (month: string) =>
+  new Date(Date.parse(`${month}-01T00:00:00.000Z`) - 86_400_000).toISOString().slice(0, 10);
 
 let idSeq = 0;
 const nationalId = () => `29${String(Date.now()).slice(-8)}${String(idSeq++).padStart(4, '0')}`;
@@ -78,6 +85,10 @@ describe('HR payroll and dashboard (e2e)', () => {
       .expect(201);
     return res.body.data.id as string;
   };
+
+  /** Sets the school day a deactivated employee left (the app records today's; a fixture backdates it). */
+  const leftOn = (id: string, isoDay: string) =>
+    db.employee.update({ where: { id }, data: { deactivatedOn: new Date(`${isoDay}T00:00:00.000Z`) } });
 
   const violation = async (levels: ViolationLevelInput[] = DEDUCT(1)) =>
     (
@@ -203,17 +214,22 @@ describe('HR payroll and dashboard (e2e)', () => {
 
   // ── runs ──────────────────────────────────────────────────────────────────
 
-  it('Create a run → one line per active employee only', async () => {
+  it('Create a run → one line per employee active on some day of the month; one who left before it → none (§6, B2)', async () => {
+    const month = nextMonth();
     const active = await employee();
     const inactive = await employee();
     await http(app).post(`/hr/employees/${inactive}/deactivate`).expect(200);
+    await leftOn(inactive, dayBefore(month));
 
-    const run = await createRun(nextMonth());
+    const run = await createRun(month);
     expect(run.status).toBe('DRAFT');
-    const activeIds = (await db.employee.findMany({ where: { status: 'ACTIVE' } })).map(
-      (e) => e.id,
-    );
-    expect(run.lines.map((l) => l.employeeId).sort()).toEqual(activeIds.sort());
+    const first = new Date(`${month}-01T00:00:00.000Z`);
+    const inMonth = (
+      await db.employee.findMany({
+        where: { hireDate: { lt: new Date(`${nextMonthOf(month)}-01T00:00:00.000Z`) }, OR: [{ status: 'ACTIVE' }, { deactivatedOn: { gte: first } }] },
+      })
+    ).map((e) => e.id);
+    expect(run.lines.map((l) => l.employeeId).sort()).toEqual(inMonth.sort());
     expect(run.lines.some((l) => l.employeeId === active)).toBe(true);
     expect(run.lines.some((l) => l.employeeId === inactive)).toBe(false);
   });
@@ -273,7 +289,7 @@ describe('HR payroll and dashboard (e2e)', () => {
     expect(after.adjustments.filter((a) => a.employeeId === emp)).toHaveLength(2);
   });
 
-  it('Recalculate after a settings change → new numbers in the draft; employees deactivated since are removed, new ones added', async () => {
+  it('Recalculate after a settings change → new numbers in the draft; an employee who turns out to have left before the month is removed, new ones added', async () => {
     const month = nextMonth();
     const stays = await employee();
     const leaves = await employee();
@@ -288,6 +304,7 @@ describe('HR payroll and dashboard (e2e)', () => {
       .send({ payroll: { dayDivisor: 24, partTime: { PART_TIME_4: 90 } } })
       .expect(200);
     await http(app).post(`/hr/employees/${leaves}/deactivate`).expect(200);
+    await leftOn(leaves, dayBefore(month));
     const joins = await employee();
 
     const recalculated = await full(recalculate(run.id).expect(200));
@@ -854,7 +871,10 @@ describe('HR payroll and dashboard (e2e)', () => {
       .expect(200);
     await http(app).post(`/hr/employees/${emp}/deactivate`).expect(200);
 
-    expect(lineOf(await getRun(run.id), emp)).toEqual(line);
+    // The line is unchanged; the run only says when they left (§6, B2).
+    const { leftOn, ...after } = lineOf(await getRun(run.id), emp);
+    expect(after).toEqual(line);
+    expect(leftOn).toBe(todayIsoDate());
     expect((await payslip(run.id, line.id).expect(200)).body.data).toEqual(slipBefore);
     expect(
       (await readSheet((await bankSheet(run.id).expect(200)).body as Buffer)).getSheetValues(),
@@ -1022,6 +1042,8 @@ describe('HR payroll and dashboard (e2e)', () => {
       reason: 'Advance',
     }).expect(201);
     await http(app).post(`/hr/employees/${leaves}/deactivate`).expect(200);
+    // Left before the month (a leaver within it keeps their line, §6 B2).
+    await leftOn(leaves, dayBefore(month));
     await recalculate(run.id).expect(200);
 
     // Filtering the lines must not make an adjustment look unapplied.

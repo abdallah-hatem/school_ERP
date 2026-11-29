@@ -10,11 +10,29 @@ lines each role sees: §2 Roles (enforced, P4).
 ## The monthly run
 
 - **DECIDED** — One payroll run per month. It is **draft** until approved.
-- **DECIDED** — Creating a run adds a line for every employee who is **active** on the day it is
-  created.
+- **DECIDED** (lead, 2026-11-29, B2; owner approved the fix) — A month's run has a line for every
+  employee who was **active on any day of that month**: hired on or before its last day, and either
+  still active or deactivated on or after its first day. Creating, **Recalculate** and **Approve** all
+  use this rule, whenever they happen — so a leaver whose month is still a draft (e.g. worked all of
+  May, deactivated 2 June, May not yet approved) is paid for it in full, and a run created after the
+  month still has them. Employees deactivated before the month started, and employees hired after it
+  ended, are not in it. The days are the school's own calendar days (the day of deactivation is the
+  school day it was done, §3).
 - **DECIDED** — **Recalculate** rebuilds every line of a draft run from the current employees,
-  penalties, lateness, adjustments and settings. Employees deactivated since are removed; new active
-  employees are added.
+  penalties, lateness, adjustments and settings, by the rule above: an employee newly in the month
+  (hired in it, or reactivated) is added; one no longer in it (e.g. their hire date was corrected to
+  after the month) is removed.
+- **GUESS** (lead, 2026-11-29, gap 2) — The record keeps only the **last** deactivation day, and
+  reactivating clears it (§3). So a reactivated employee counts as active in every month from their
+  hire date: someone inactive all of a draft month and reactivated before it is recalculated or
+  approved gets a full line for it. Accepted; no status history is kept.
+- **GUESS** (2026-11-29) — An inactive employee with no deactivation day (deactivated before the day
+  was kept, 2026-11-21) is in no new run.
+- **DECIDED** (lead, 2026-11-29, gaps 3 and 4) — A leaver in a draft month is like anyone else on it:
+  their line shows normally with "Left <date>" under the name; adjustments can be added and removed;
+  their lateness for that month can be entered (§5) and penalties dated on or before the day they
+  were deactivated can be recorded (§4). Correcting an approved month for a leaver is not covered
+  yet (corrections go into a later month's adjustments, and a leaver has no later line).
 - **DECIDED** — **Approve** first recalculates every line one last time (so a penalty approved or
   cancelled, or a setting changed, since the last recalculate is included), then locks the run, its
   penalties, lateness and adjustments. An approved run
@@ -103,7 +121,8 @@ lines each role sees: §2 Roles (enforced, P4).
   (from the line's salary then), like any draft: it has reopened.
 - **GUESS** (Q9, 2026-11-26) — A line seen without salary access lists its deducting penalties by
   kind ("2 penalties: 0.5 day, 5%"), no money, and without the net-floored flag.
-- **GUESS** — No pro-rata for employees who join or leave mid-month in the demo (OPEN for later).
+- **GUESS** — No pro-rata for employees who join or leave mid-month in the demo (OPEN for later):
+  a month's line is the full month's salary, whatever day they joined or left (B2, 2026-11-29).
 - **DECIDED** — A line is flagged **needs review** when it has a flag (net floored at 0) or the
   employee has pending penalties in the month.
 
@@ -128,8 +147,9 @@ lines each role sees: §2 Roles (enforced, P4).
 - **GUESS** (Q12, Q13, 2026-11-26) — A deducting penalty's payslip label adds the action's own name
   when it isn't the effect's default ("Deduct EGP 200 (Late uniform fine)"); a % of the basic salary
   names the base ("Deduct 10% of the basic salary (12,345.67)").
-- **GUESS** — An adjustment for an employee who is no longer in the run (deactivated before the last
-  recalculate) stays recorded but doesn't count, and is shown as "not applied".
+- **GUESS** — An adjustment for an employee who is no longer in the run (at the last calculation they
+  were not active on any day of the month — e.g. their hire date was moved past its end) stays
+  recorded but doesn't count, and is shown as "not applied".
 - **DECIDED** — **Dashboard:** active headcount (by stage), the current month's payroll run (status
   and net, or none yet), and this month's penalties (pending and approved, by violation date).
 - **DECIDED** (owner, 2026-11-21) — **Dashboard charts** (System admin only to start with, §2): the

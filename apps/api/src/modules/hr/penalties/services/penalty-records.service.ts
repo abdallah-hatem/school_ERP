@@ -333,7 +333,7 @@ export class PenaltyRecordsService {
 
   /** What recording this penalty now would give. Nothing is saved. */
   async preview(query: PenaltyPreviewQueryDto): Promise<PenaltyPreview> {
-    const { levels, oncePerDay } = await this.assertRecordable(query.employeeId, query.violationId);
+    const { levels, oncePerDay } = await this.assertRecordable(query.employeeId, query.violationId, query.date);
     const placed = await this.placeNew(query.employeeId, query.stageId, { allowUnchosen: true });
     const sees = await this.seesPenalty((await this.employees.stagesOf(query.employeeId))?.managerId ?? null);
     // §4: say before submitting that the day is taken (the same check `create` makes).
@@ -370,7 +370,7 @@ export class PenaltyRecordsService {
   }
 
   private async createInTransaction(dto: CreatePenaltyDto, createdById: Uuid | null): Promise<PenaltyRecord> {
-    const { levels, oncePerDay } = await this.assertRecordable(dto.employeeId, dto.violationId);
+    const { levels, oncePerDay } = await this.assertRecordable(dto.employeeId, dto.violationId, dto.date);
     const placed = (await this.placeNew(dto.employeeId, dto.stageId))!;
     await this.monthLock.assertMonthOpen(monthOf(dto.date));
     const window = await this.window();
@@ -710,14 +710,15 @@ export class PenaltyRecordsService {
   }
 
   /**
-   * §3: only an active employee; §4, §7: only a usable violation; R5: only an employee the user's
+   * §3: only an active employee, or a leaver for a day on or before the day they were deactivated
+   * (gap 3, lead 2026-11-29); §4, §7: only a usable violation; R5: only an employee the user's
    * `hr.penalties.record` scope covers (else 404, edge case 3).
    */
-  private async assertRecordable(employeeId: Uuid, violationId: Uuid) {
+  private async assertRecordable(employeeId: Uuid, violationId: Uuid, date: IsoDate) {
     // Scope first (edge case 3): outside `hr.penalties.record` → 404, whatever else is wrong.
     await this.employees.assertScopeFirst('hr.penalties.record', [employeeId]);
-    // Unknown → 400 FOREIGN_KEY_VIOLATION; inactive → 409 EMPLOYEE_INACTIVE.
-    await this.employees.assertActive([employeeId]);
+    // Unknown → 400 FOREIGN_KEY_VIOLATION; inactive (or dated after they left) → 409 EMPLOYEE_INACTIVE.
+    await this.employees.assertRecordableOn(employeeId, date);
     return this.catalogue.getUsable(violationId);
   }
 

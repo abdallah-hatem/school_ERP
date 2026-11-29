@@ -26,7 +26,7 @@ import { BlockedIcon, ErrorIcon, LatenessIcon, RetryIcon, SearchIcon } from '@/s
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/components/ui/popover';
 import { Skeleton, SkeletonProse, SkeletonText } from '@/shared/components/ui/skeleton';
 import { StatusPill } from '@/shared/components/ui/status-pill';
-import { formatCount, formatDayCount, formatMonth } from '@/shared/lib/format';
+import { formatCount, formatDate, formatDayCount, formatMonth } from '@/shared/lib/format';
 import { nameIn } from '@/shared/lib/i18n';
 import { useTranslation } from '@/shared/providers/i18n-provider';
 import { PUT_LATENESS } from './apis';
@@ -211,6 +211,12 @@ export function LatenessBoard({
         <span className="flex min-w-0 flex-col items-start">
           <EmployeeLink employeeId={row.employee.id} name={nameIn(row.employee, locale)} className="font-bold" />
           <bdi className="tabular text-xs text-muted-foreground @min-[740px]:hidden">{row.employee.code}</bdi>
+          {/* §5 gap 3: a leaver stays on the months whose payroll they are in. */}
+          {row.leftOn ? (
+            <span className="text-xs text-muted-foreground">
+              {t('lateness.leftOn', { date: formatDate(row.leftOn, locale) })}
+            </span>
+          ) : null}
         </span>
       ),
     },

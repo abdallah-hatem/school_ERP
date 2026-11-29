@@ -257,10 +257,21 @@ describe('HR penalty catalogue and records (e2e)', () => {
 
   // ── Recording ─────────────────────────────────────────────────────────────
 
-  it('Penalty for an inactive employee → 409', async () => {
+  it('Penalty for an inactive employee dated after the day they were deactivated → 409; on or before it → recorded (gap 3)', async () => {
     const emp = await employee();
     await http(app).post(`/hr/employees/${emp}/deactivate`).expect(200);
+    await db.employee.update({ where: { id: emp }, data: { deactivatedOn: new Date('2025-09-30T00:00:00.000Z') } });
     const res = await record(emp, await violation(), '2025-10-01').expect(409);
+    expect(res.body.error).toBe(ErrorCode.EMPLOYEE_INACTIVE);
+    await record(emp, await violation(), '2025-09-30').expect(201);
+    await record(emp, await violation(), '2025-09-12').expect(201);
+  });
+
+  it('Penalty for an inactive employee with no deactivation day (deactivated before it was kept) → 409', async () => {
+    const emp = await employee();
+    await http(app).post(`/hr/employees/${emp}/deactivate`).expect(200);
+    await db.employee.update({ where: { id: emp }, data: { deactivatedOn: null } });
+    const res = await record(emp, await violation(), '2025-09-01').expect(409);
     expect(res.body.error).toBe(ErrorCode.EMPLOYEE_INACTIVE);
   });
 
@@ -336,6 +347,7 @@ describe('HR penalty catalogue and records (e2e)', () => {
     );
 
     await http(app).post(`/hr/employees/${emp}/deactivate`).expect(200);
+    await db.employee.update({ where: { id: emp }, data: { deactivatedOn: new Date('2025-09-30T00:00:00.000Z') } });
     expect((await preview(emp, v, '2025-10-01').expect(409)).body.error).toBe(
       ErrorCode.EMPLOYEE_INACTIVE,
     );

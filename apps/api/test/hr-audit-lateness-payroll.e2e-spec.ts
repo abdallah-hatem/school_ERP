@@ -88,7 +88,8 @@ describe('HR audit wiring — lateness and payroll (T29, e2e)', () => {
           gender: 'FEMALE',
           dateOfBirth: '1990-01-01',
           phone: '01000000000',
-          hireDate: '2010-09-01',
+          // Before this suite's months (2003…): a run has a line only from the hire date (§6, B2).
+          hireDate: '2000-09-01',
           stageId,
           departmentId,
           jobTitleId,

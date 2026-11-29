@@ -56,6 +56,25 @@ export type PayrollSnapshotRow = Prisma.EmployeeGetPayload<{
   select: typeof PAYROLL_SNAPSHOT_SELECT;
 }>;
 
+/** What the HR domain's employment rules read (§3, §6): hire date, status, last deactivation day. */
+const EMPLOYMENT_DAYS_SELECT = {
+  hireDate: true,
+  status: true,
+  deactivatedOn: true,
+} satisfies Prisma.EmployeeSelect;
+
+export type PayrollCandidateRow = Prisma.EmployeeGetPayload<{
+  select: typeof PAYROLL_SNAPSHOT_SELECT & typeof EMPLOYMENT_DAYS_SELECT;
+}>;
+
+/**
+ * Active now, or deactivated on or after `from` — a superset of a month's employees from its first
+ * day; the domain rule narrows it (an inactive employee with no day is left out by both).
+ */
+const activeOrLeftSince = (from: Date): Prisma.EmployeeWhereInput => ({
+  OR: [{ status: EmployeeStatus.ACTIVE }, { deactivatedOn: { gte: from } }],
+});
+
 export const EMPLOYEE_DETAIL_SELECT = {
   id: true,
   code: true,
@@ -316,44 +335,65 @@ export class EmployeesRepository extends BaseRepository<
     return rows.map((r) => r.id);
   }
 
-  /** Every active employee as a compact reference, by code (lateness and payroll lists). */
-  findActiveRefs(): Promise<{ id: string; code: string; nameEn: string; nameAr: string }[]> {
+  /** The employees `ids` as compact references, any status (lateness audit names). */
+  findRefs(ids: readonly string[]): Promise<{ id: string; code: string; nameEn: string; nameAr: string }[]> {
+    if (!ids.length) return Promise.resolve([]);
     return this.db.employee.findMany({
-      where: { status: EmployeeStatus.ACTIVE },
+      where: { id: { in: [...ids] } },
       select: { id: true, code: true, nameEn: true, nameAr: true },
-      orderBy: { code: 'asc' },
     });
   }
 
-  /** Every active employee (in `scope`) with their department, ordered by code. */
-  findActiveWithDepartments(scope: EmployeeScopeWhere = {}): Promise<
+  /**
+   * Every employee (in `scope`) active now or deactivated on or after `from`, with their department
+   * and employment days, by code — the candidates for a month's lateness list (§5); the HR domain's
+   * rule picks from them.
+   */
+  findWithDepartmentsSince(from: Date, scope: EmployeeScopeWhere = {}): Promise<
     {
       id: string;
       code: string;
       nameEn: string;
       nameAr: string;
+      hireDate: Date;
+      status: EmployeeStatus;
+      deactivatedOn: Date | null;
       department: { id: string; nameEn: string; nameAr: string };
     }[]
   > {
     return this.db.employee.findMany({
-      where: { AND: [{ status: EmployeeStatus.ACTIVE }, scope] },
+      where: { AND: [activeOrLeftSince(from), scope] },
       select: {
         id: true,
         code: true,
         nameEn: true,
         nameAr: true,
+        ...EMPLOYMENT_DAYS_SELECT,
         department: { select: { id: true, nameEn: true, nameAr: true } },
       },
       orderBy: { code: 'asc' },
     });
   }
 
-  /** Every active employee with the fields a payroll line snapshots (§6), by code. */
-  findActiveForPayroll(): Promise<PayrollSnapshotRow[]> {
+  /**
+   * Every employee hired on or before `last` and active now or deactivated on or after `first`,
+   * with the fields a payroll line snapshots (§6) and their employment days, by code — a month's
+   * payroll candidates (the HR domain's `inPayrollMonth` decides).
+   */
+  findForPayroll(first: Date, last: Date): Promise<PayrollCandidateRow[]> {
     return this.db.employee.findMany({
-      where: { status: EmployeeStatus.ACTIVE },
-      select: PAYROLL_SNAPSHOT_SELECT,
+      where: { AND: [activeOrLeftSince(first), { hireDate: { lte: last } }] },
+      select: { ...PAYROLL_SNAPSHOT_SELECT, ...EMPLOYMENT_DAYS_SELECT },
       orderBy: { code: 'asc' },
+    });
+  }
+
+  /** The school day each of `ids` was deactivated, for the inactive ones (a run's "Left" note). */
+  findLeftOn(ids: readonly string[]): Promise<{ id: string; deactivatedOn: Date | null }[]> {
+    if (!ids.length) return Promise.resolve([]);
+    return this.db.employee.findMany({
+      where: { id: { in: [...ids] }, status: EmployeeStatus.INACTIVE },
+      select: { id: true, deactivatedOn: true },
     });
   }
 
@@ -397,11 +437,13 @@ export class EmployeesRepository extends BaseRepository<
   }
 
   /** Id and status of each existing employee among `ids` (missing ids are simply absent). */
-  findStates(ids: string[]): Promise<{ id: string; status: EmployeeStatus }[]> {
+  findStates(
+    ids: string[],
+  ): Promise<{ id: string; status: EmployeeStatus; hireDate: Date; deactivatedOn: Date | null }[]> {
     if (!ids.length) return Promise.resolve([]);
     return this.db.employee.findMany({
       where: { id: { in: ids } },
-      select: { id: true, status: true },
+      select: { id: true, ...EMPLOYMENT_DAYS_SELECT },
     });
   }
 

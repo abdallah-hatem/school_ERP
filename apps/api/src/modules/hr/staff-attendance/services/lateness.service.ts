@@ -82,27 +82,28 @@ export class LatenessService {
   }
 
   /**
-   * Every ACTIVE employee with their department, stored minutes (0 when none) and the days they
-   * cost. With `scopeKey`, only the employees it covers for the user; without, all of them
+   * The month's employees — every active one, and every leaver in the month's payroll run (gap 3) —
+   * with their department, stored minutes (0 when none), the days they cost and, for a leaver, the
+   * day they left. With `scopeKey`, only the employees it covers for the user; without, all of them
    * (payroll's calculation is school-wide). `rule` is today's lateness rule, read when not given.
    */
   async list(month: Month, scopeKey?: PermissionKey, rule?: LatenessRule): Promise<LatenessRow[]> {
     const [employees, stored, lateness] = await Promise.all([
-      this.employees.listActiveWithDepartments(scopeKey),
+      this.employees.listWithDepartmentsForMonth(month, scopeKey),
       this.repository.findByMonth(month),
       rule ?? this.settings.get().then((s) => s.lateness),
     ]);
     const minutesOf = new Map(stored.map((e) => [e.employeeId, e.minutes]));
-    return employees.map(({ employee, department }) => {
+    return employees.map(({ employee, department, leftOn }) => {
       const minutes = minutesOf.get(employee.id) ?? 0;
-      return { employee, department, minutes, days: latenessDays(minutes, lateness) };
+      return { employee, department, minutes, days: latenessDays(minutes, lateness), ...(leftOn ? { leftOn } : {}) };
     });
   }
 
   /**
    * Upserts only the given entries; others keep their stored value. Refused once the month's
    * payroll is approved (409 `PAYROLL_APPROVED`), and for unknown (400) or inactive (409)
-   * employees — nothing is written unless every entry is valid.
+   * employees — a leaver is allowed for a month whose payroll run they are in (gap 3) — — nothing is written unless every entry is valid.
    */
   async put(month: Month, body: PutLatenessRequest, userId: string | null): Promise<LatenessSummary> {
     // The month's minutes and its audit entry commit together (audit D2).
@@ -111,7 +112,7 @@ export class LatenessService {
       const ids = body.entries.map((e) => e.employeeId);
       // Scope first (edge case 3): an employee outside `hr.lateness.edit` → 404, nothing written.
       await this.employees.assertScopeFirst('hr.lateness.edit', ids);
-      await this.employees.assertActive(ids);
+      await this.employees.assertLatenessEnterable(ids, month);
       const before = new Map(
         (await this.repository.findByMonth(month)).map((e) => [e.employeeId, e.minutes]),
       );
@@ -134,7 +135,7 @@ export class LatenessService {
       // empty save stores nothing, so it doesn't count.
       if (body.entries.length > 0) await this.reminders.latenessSaved(month, userId);
       // One entry for the month (spec edge case 7): a line per employee whose minutes changed.
-      const names = new Map((await this.employees.listActiveRefs()).map((e) => [e.id, e]));
+      const names = await this.employees.refsOf(ids);
       const changes: AuditChange[] = body.entries
         .filter(({ employeeId, minutes }) => (before.get(employeeId) ?? 0) !== minutes)
         .map(({ employeeId, minutes }) => {

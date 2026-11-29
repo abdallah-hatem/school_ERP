@@ -181,7 +181,7 @@
     "deactivate": "Deactivate",
     "reactivate": "Reactivate",
     "deactivateTitle": "Deactivate {name}?",
-    "deactivateBody": "Their record and history are kept. They won't be included in new payroll runs and can't get new penalties or lateness entries.",
+    "deactivateBody": "Their record and history are kept. They stay in the payroll of every month they worked at least a day of, then leave new runs. Penalties can still be recorded for days up to today, and lateness for those months only.",
     "reactivateTitle": "Reactivate {name}?",
     "reactivateBody": "They will be included in new payroll runs again and can get penalties and lateness entries.",
     "deactivated": "{name} was deactivated.",
