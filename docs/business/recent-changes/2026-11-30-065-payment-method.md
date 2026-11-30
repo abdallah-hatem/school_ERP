@@ -24,7 +24,13 @@ blind scenarios found were settled by the lead the same day (decisions 1–17).
   Signature and Received on, Total — to print (A4, phones too) or export (Excel), Arabic or English.
   0.00 lines are listed (decision 6). Same access as the bank sheet; beside it on the run page.
 - **Empty exports:** a month with no Bank (or no Cash) line has that button disabled and the page
-  says why — never an empty file (decision 7).
+  says why — never an empty file (decision 7). A month with nobody in it says so once, and an
+  approved run with no lines now gets "nothing to export" from the bank sheet instead of a sheet
+  holding only its 0.00 Total (GUESS). A draft says, in text, that both wait for approval. Someone
+  with the export permission but not every salary sees neither button (GUESS).
+- **Tiles:** a tile with several facts lists them one per bullet, never joined with "·" (owner,
+  review): the run's Employees and Deductions tiles, Accounting's Taxes tile and the contracts'
+  Decided and Notices tiles changed with the Net tile.
 - **Run page:** a "Bank" / "Cash" marker on each line, a **Paid by** filter (the API filters) and the
   **Net to pay** tile as bullets — additions, bank, cash — only for someone who sees every line's pay
   (decision 8: the principal sees the net, not its split). The payslip says **Paid by** (decision 14).

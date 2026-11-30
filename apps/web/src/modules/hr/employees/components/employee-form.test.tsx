@@ -528,9 +528,9 @@ describe('EmployeeForm', () => {
       expect(screen.queryByRole('combobox', { name: /Payment method/ })).toBeNull();
       const phone = screen.getByRole('textbox', { name: /^Phone/ });
       await user.clear(phone);
-      await user.type(phone, '01012345678');
+      await user.type(phone, '01099998888');
       await user.click(screen.getByRole('button', { name: 'Save changes' }));
-      await waitFor(() => expect(update).toHaveBeenCalledWith('e-mona', { phone: '01012345678' }));
+      await waitFor(() => expect(update).toHaveBeenCalledWith('e-mona', { phone: '01099998888' }));
     });
 
     it('Arabic: the field and its choices are translated', () => {

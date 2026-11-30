@@ -150,7 +150,8 @@ export function CashListView({ runId, month, data, query, basePath }: CashListVi
           </div>
           <div className="text-end">
             <p className="text-muted-foreground text-xs">{t('payroll.cashList.month')}</p>
-            <p className="font-display text-lg font-extrabold">{monthLabel}</p>
+            {/* Loading: the route knows only the run's id — the month is a bar, never a guess. */}
+            <p className="font-display text-lg font-extrabold">{loading ? <SkeletonProse>{monthLabel}</SkeletonProse> : monthLabel}</p>
           </div>
         </header>
 
@@ -168,9 +169,15 @@ export function CashListView({ runId, month, data, query, basePath }: CashListVi
         {!loading && data.total === 0 ? (
           <EmptyState icon={CashListIcon} title={t('payroll.cashList.empty')} />
         ) : (
-          // A phone scrolls the six columns sideways; print fits them on A4.
-          <div className={cn('scrollbar-clean overflow-x-auto print:overflow-visible', navigating && 'opacity-60')}>
-            <table className="w-full min-w-[36rem] border-collapse print:min-w-0">
+          <div className={cn('flex flex-col', navigating && 'opacity-60')}>
+            {/* Narrow (a phone, and a phone's print): one block per employee, the two blanks under it,
+                nothing scrolls sideways. From `sm` (and A4 print) up: the table. */}
+            <ul data-cash-list-stacked="" className="flex flex-col sm:hidden">
+              {rows === undefined
+                ? Array.from({ length: 3 }, (_, i) => <CashBlock key={i} line={undefined} />)
+                : rows.map((line) => <CashBlock key={line.employeeCode} line={line} />)}
+            </ul>
+            <table className="hidden w-full border-collapse sm:table">
               <thead>
                 <tr className="border-border text-muted-foreground border-b text-xs">
                   {COLUMNS.map((c) => (
@@ -197,6 +204,10 @@ export function CashListView({ runId, month, data, query, basePath }: CashListVi
                 </tr>
               </tfoot>
             </table>
+            <p data-cash-list-total="" className="border-border flex items-baseline justify-between gap-3 border-t-2 px-1 py-2.5 font-extrabold sm:hidden">
+              <span>{t('payroll.cashList.total')}</span>
+              {loading ? <SkeletonText figures width="w-20" /> : <Money value={data.totalNet} currency={false} />}
+            </p>
           </div>
         )}
       </article>
@@ -215,6 +226,37 @@ export function CashListView({ runId, month, data, query, basePath }: CashListVi
         />
       ) : null}
     </div>
+  );
+}
+
+/** One employee on a narrow screen or page: name and net, code and department, then the two blanks. */
+function CashBlock({ line }: { line: CashListLine | undefined }) {
+  const { t, locale } = useTranslation();
+  return (
+    <li className="border-border flex flex-col gap-2 border-b py-3 break-inside-avoid">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="min-w-0 font-semibold break-words">{line ? nameIn(line, locale) : <SkeletonText width="w-32" />}</span>
+        <span className="shrink-0 font-bold">{line ? <Money value={line.net} currency={false} /> : <SkeletonText figures width="w-16" />}</span>
+      </div>
+      <p className="text-muted-foreground text-xs">
+        {line ? (
+          <>
+            <bdi dir="ltr" className="tabular">
+              {line.employeeCode}
+            </bdi>
+            <span aria-hidden="true"> · </span>
+            {locale === 'ar' ? line.departmentNameAr : line.departmentNameEn}
+          </>
+        ) : (
+          <SkeletonText width="w-40" />
+        )}
+      </p>
+      {/* Filled on paper: the employee signs and dates on receipt. */}
+      <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-3 text-xs">
+        <span className="text-muted-foreground border-border flex h-12 items-end border-b pb-0.5">{t('payroll.cashList.columns.signature')}</span>
+        <span className="text-muted-foreground border-border flex h-12 items-end border-b pb-0.5">{t('payroll.cashList.columns.receivedOn')}</span>
+      </div>
+    </li>
   );
 }
 

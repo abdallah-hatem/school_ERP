@@ -34,7 +34,7 @@ import {
 } from '@/shared/components/ui/icons';
 import { SkeletonPill, SkeletonProse, SkeletonText } from '@/shared/components/ui/skeleton';
 import { SlotText, TEXT_SLOT } from '@/shared/components/ui/slot-text';
-import { StatTile } from '@/shared/components/ui/stat-tile';
+import { StatTile, TileFacts } from '@/shared/components/ui/stat-tile';
 import { StatusPill } from '@/shared/components/ui/status-pill';
 import { Switch } from '@/shared/components/ui/switch';
 import { formatCount, formatDate, formatMoney, formatMoneyText, formatMonth, sumMoney } from '@/shared/lib/format';
@@ -400,12 +400,9 @@ export function runColumn(id: RunColumnId, t: Translate) {
   };
 }
 
-/** The four figures (Net first on phones); `undefined` while the run loads. */
 /**
- * A month's totals as a school's usually read (the tiles' loading shape). The penalties figure has
- * three digits before the point: with four ("1,280.00") the deductions sentence sat on a line
- * break in a phone's half-width tile — 5 lines in the skeleton where a month of "1,786.67" took 4
- * (CI 2026-11-21); "950.00" keeps "Penalties EGP … ·" clearly on its first line.
+ * A month's totals as a school's usually read (the tiles' loading shape): each fact is drawn as bars
+ * of its own text with these figures, so a narrow tile wraps onto as many lines as the loaded one.
  */
 const TYPICAL_TOTALS: PayrollRun['totals'] = {
   employees: 40,
@@ -425,19 +422,21 @@ const TYPICAL_SPLIT: PaymentSplit = {
 };
 
 /**
- * `split`: the net by payment method (§6), present only for a viewer who sees every line's pay —
- * the Net tile then lists one fact per bullet (additions, bank, cash) instead of its sentence.
+ * The four figures (Net first on phones); `totals` undefined while the run loads. A tile with
+ * several facts lists them one per bullet (`TileFacts`, owner review of #335). `split`: the net by
+ * payment method (§6), present only for a viewer who sees every line's pay — the Net tile then
+ * lists additions, bank and cash instead of its sentence.
  */
 export function RunTiles({ totals, split }: { totals: PayrollRun['totals'] | undefined; split?: PaymentSplit }) {
   const { t, locale } = useTranslation();
-  // Loading: the split's bullets are drawn for whoever will see them (every salary).
+  // Loading: the split's bullets are drawn for whoever holds the salary key (the starting roles
+  // that do hold it at the whole school's scope; the session carries no scopes).
   const canSeeSalary = useCan()('hr.employees.view_salary');
   const money = (value: number | undefined) => formatMoneyText(value, locale, t('ui.units.currency'));
   const loading = totals === undefined;
-  // While loading: each sub line is its own sentence worded with typical figures, drawn as bars,
-  // so it wraps onto as many lines as the loaded one in every tile width and language.
-  const sub = (text: (x: PayrollRun['totals']) => string, feature = false) =>
-    totals ? text(totals) : <SkeletonProse className={feature ? 'bg-primary-foreground/20' : undefined}>{text(TYPICAL_TOTALS)}</SkeletonProse>;
+  const x = totals ?? TYPICAL_TOTALS;
+  const showSplit = totals ? split !== undefined : canSeeSalary;
+  const s = split ?? TYPICAL_SPLIT;
   return (
     // Two by two from phone width (Net first), four across on wide screens — like the dashboard.
     <div data-skeleton-block="tiles" className="grid grid-cols-1 gap-3 @min-[320px]:grid-cols-2 @min-[520px]:gap-4 @min-[1080px]:grid-cols-4">
@@ -447,12 +446,15 @@ export function RunTiles({ totals, split }: { totals: PayrollRun['totals'] | und
         label={t('payroll.tiles.employees')}
         value={totals ? formatCount(totals.employees) : null}
         placeholder={formatCount(TYPICAL_TOTALS.employees)}
-        sub={sub((x) =>
-          t('payroll.tiles.employeesSub', {
-            ready: formatCount(x.employees - x.flagged),
-            review: formatCount(x.flagged),
-          }),
-        )}
+        sub={
+          <TileFacts
+            loading={loading}
+            facts={[
+              t('payroll.tiles.employeesFacts.ready', { ready: formatCount(x.employees - x.flagged) }),
+              t('payroll.tiles.employeesFacts.review', { review: formatCount(x.flagged) }),
+            ]}
+          />
+        }
         loading={loading}
       />
       <StatTile
@@ -462,7 +464,7 @@ export function RunTiles({ totals, split }: { totals: PayrollRun['totals'] | und
         unit={t('ui.units.currency')}
         value={totals ? formatMoney(totals.monthSalary) : null}
         placeholder={formatMoney(TYPICAL_TOTALS.monthSalary)}
-        sub={sub(() => t('payroll.tiles.grossSub'))}
+        sub={totals ? t('payroll.tiles.grossSub') : <SkeletonProse>{t('payroll.tiles.grossSub')}</SkeletonProse>}
         loading={loading}
       />
       <StatTile
@@ -472,14 +474,16 @@ export function RunTiles({ totals, split }: { totals: PayrollRun['totals'] | und
         unit={t('ui.units.currency')}
         value={totals ? formatMoney(sumMoney(totals.penaltyAmount, totals.latenessAmount, totals.adjustmentDeductions)) : null}
         placeholder={formatMoney(sumMoney(TYPICAL_TOTALS.penaltyAmount, TYPICAL_TOTALS.latenessAmount, TYPICAL_TOTALS.adjustmentDeductions))}
-        sub={sub(
-          (x) =>
-            t('payroll.tiles.deductionsSub', {
-              penalties: money(x.penaltyAmount),
-              lateness: money(x.latenessAmount),
-              adjustments: money(x.adjustmentDeductions),
-            }),
-        )}
+        sub={
+          <TileFacts
+            loading={loading}
+            facts={[
+              t('payroll.tiles.deductionsFacts.penalties', { amount: money(x.penaltyAmount) }),
+              t('payroll.tiles.deductionsFacts.lateness', { amount: money(x.latenessAmount) }),
+              t('payroll.tiles.deductionsFacts.adjustments', { amount: money(x.adjustmentDeductions) }),
+            ]}
+          />
+        }
         loading={loading}
       />
       <StatTile
@@ -491,46 +495,24 @@ export function RunTiles({ totals, split }: { totals: PayrollRun['totals'] | und
         value={totals ? formatMoney(totals.net) : null}
         placeholder={formatMoney(TYPICAL_TOTALS.net)}
         sub={
-          (totals ? split : canSeeSalary) ? (
-            <NetSplit
-              items={(x, s) => [
+          showSplit ? (
+            <TileFacts
+              loading={loading}
+              feature
+              facts={[
                 t('payroll.tiles.netSplit.additions', { amount: money(x.adjustmentAdditions) }),
                 ...PAYMENT_METHODS.map((m) => t(`payroll.tiles.netSplit.${m.toLowerCase()}`, { amount: money(s[m].net) })),
               ]}
-              totals={totals}
-              split={split}
             />
+          ) : totals ? (
+            t('payroll.tiles.netSub', { additions: money(x.adjustmentAdditions) })
           ) : (
-            sub((x) => t('payroll.tiles.netSub', { additions: money(x.adjustmentAdditions) }), true)
+            <SkeletonProse className="bg-primary-foreground/20">{t('payroll.tiles.netSub', { additions: money(x.adjustmentAdditions) })}</SkeletonProse>
           )
         }
         loading={loading}
       />
     </div>
-  );
-}
-
-/** The Net tile's facts, one per bullet (§6: additions, then the net paid by bank and in cash). */
-function NetSplit({
-  items,
-  totals,
-  split,
-}: {
-  items: (totals: PayrollRun['totals'], split: PaymentSplit) => string[];
-  totals: PayrollRun['totals'] | undefined;
-  split: PaymentSplit | undefined;
-}) {
-  const loaded = totals && split;
-  const texts = loaded ? items(totals, split) : items(TYPICAL_TOTALS, TYPICAL_SPLIT);
-  return (
-    <ul data-testid="net-split" className="flex flex-col gap-0.5">
-      {texts.map((text) => (
-        <li key={text} className="flex gap-1.5">
-          <span aria-hidden="true">•</span>
-          {loaded ? <span>{text}</span> : <SkeletonProse className="bg-primary-foreground/20">{text}</SkeletonProse>}
-        </li>
-      ))}
-    </ul>
   );
 }
 

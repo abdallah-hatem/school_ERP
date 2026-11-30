@@ -79,7 +79,7 @@ describe('profile Details (R7)', () => {
     renderEmployees(<EmployeeDetails employee={withoutSalary} />, 'en', STAGE_HEAD);
     expect(screen.queryByText('Basic monthly salary (net)')).toBeNull();
     expect(screen.queryByText('Insured salary')).toBeNull();
-    expect(screen.queryByRole('heading', { name: 'Bank account' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Salary payment' })).toBeNull();
     // The rest of the record is there, contract dates included.
     expect(screen.getByRole('heading', { name: 'Pay and contract' })).toBeTruthy();
     expect(screen.getByText('123')).toBeTruthy();
@@ -106,23 +106,23 @@ describe('profile Details (R7)', () => {
     renderEmployees(<EmployeeDetails employee={withSalary} />);
     expect(screen.getByText('Basic monthly salary (net)')).toBeTruthy();
     expect(screen.getByText('Insured salary')).toBeTruthy();
-    const bank = screen.getByRole('heading', { name: 'Bank account' }).closest('section')!;
+    const bank = screen.getByRole('heading', { name: 'Salary payment' }).closest('section')!;
     expect(within(bank).getByText('National Bank')).toBeTruthy();
   });
 
   it('Arabic: the same sections are gone', () => {
     renderEmployees(<EmployeeDetails employee={withoutSalary} />, 'ar', STAGE_HEAD);
-    expect(screen.queryByRole('heading', { name: 'الحساب البنكي' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'صرف الراتب' })).toBeNull();
   });
 
   it('the skeleton matches: no salary line and no bank card without the key', () => {
     renderEmployees(<EmployeeDetailsSkeleton />, 'en', STAGE_HEAD);
     expect(screen.queryByText('Basic monthly salary (net)')).toBeNull();
-    expect(screen.queryByRole('heading', { name: 'Bank account' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Salary payment' })).toBeNull();
     cleanup();
     renderEmployees(<EmployeeDetailsSkeleton />);
     expect(screen.getByText('Basic monthly salary (net)')).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Bank account' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Salary payment' })).toBeTruthy();
   });
 });
 
@@ -165,14 +165,14 @@ describe('employee form (R7)', () => {
     renderForm(withoutSalary, sessionWith('hr.employees.view', 'hr.employees.edit'));
     expect(screen.queryByLabelText(/Basic monthly salary/)).toBeNull();
     expect(screen.queryByLabelText(/Insured salary/)).toBeNull();
-    expect(screen.queryByRole('heading', { name: 'Bank account' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Salary payment' })).toBeNull();
     expect(screen.getByRole('heading', { name: 'Pay and contract' })).toBeTruthy();
   });
 
   it('with the salary: the fields are there', () => {
     renderForm(withSalary);
     expect(screen.getByLabelText(/Basic monthly salary/)).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Bank account' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Salary payment' })).toBeTruthy();
   });
 });
 

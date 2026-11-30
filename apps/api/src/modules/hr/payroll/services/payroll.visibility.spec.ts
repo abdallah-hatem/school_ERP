@@ -272,15 +272,28 @@ describe('payroll — payment method (§6, 2026-11-30)', () => {
     expect(run).not.toHaveProperty('paymentSplit');
   });
 
-  it('with_every_salary_the_line_carries_its_method_and_the_run_its_split (bank + cash = net)', async () => {
+  it('the_split_is_the_sum_of_the_lines_nets_by_method_and_bank_plus_cash_is_the_run_net', async () => {
     const { service, repository } = makeService(ACCOUNTANT);
-    repository.netByPaymentMethod.mockResolvedValue([
-      { paymentMethod: 'BANK', employees: 1, net: 1_000_000 },
-      { paymentMethod: 'CASH', employees: 1, net: 770_000 },
-    ]);
+    // Three real lines — two Bank, one Cash — and the repository's two aggregates worked out from
+    // them the way the database does (sum of nets; per method, sum and count).
+    const lines: LineRow[] = [
+      { ...line('e1'), net: 870_000, paymentMethod: 'BANK' },
+      { ...line('e2'), net: 1_234_567, paymentMethod: 'BANK' },
+      { ...line('e3'), net: 450_001, paymentMethod: 'CASH' },
+    ];
+    repository.findLinesPage.mockResolvedValue({ rows: lines, total: 3, page: 1, limit: 10 });
+    repository.totalsFor.mockResolvedValue(new Map([['r1', { ...TOTALS, employees: 3, net: lines.reduce((n, l) => n + l.net, 0) }]]));
+    repository.netByPaymentMethod.mockImplementation(() =>
+      Promise.resolve(
+        (['BANK', 'CASH'] as const).map((paymentMethod) => {
+          const of = lines.filter((l) => l.paymentMethod === paymentMethod);
+          return { paymentMethod, employees: of.length, net: of.reduce((n, l) => n + l.net, 0) };
+        }),
+      ),
+    );
     const run = await service.get('r1');
-    expect(run.lines[0]).toMatchObject({ paymentMethod: 'BANK' });
-    expect(run.paymentSplit).toEqual({ BANK: { employees: 1, net: 1_000_000 }, CASH: { employees: 1, net: 770_000 } });
+    expect(run.lines.map((l) => l.paymentMethod)).toEqual(['BANK', 'BANK', 'CASH']);
+    expect(run.paymentSplit).toEqual({ BANK: { employees: 2, net: 2_104_567 }, CASH: { employees: 1, net: 450_001 } });
     expect(run.paymentSplit!.BANK.net + run.paymentSplit!.CASH.net).toBe(run.totals.net);
   });
 

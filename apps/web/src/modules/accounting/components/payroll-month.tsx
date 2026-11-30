@@ -36,7 +36,7 @@ import {
   SearchIcon,
 } from '@/shared/components/ui/icons';
 import { SkeletonButton, SkeletonPill, SkeletonProse, SkeletonText } from '@/shared/components/ui/skeleton';
-import { StatTile } from '@/shared/components/ui/stat-tile';
+import { StatTile, TileFacts } from '@/shared/components/ui/stat-tile';
 import { StatusPill } from '@/shared/components/ui/status-pill';
 import { saveDownloadedFile } from '@/shared/lib/download';
 import { formatCount, formatDate, formatMoney, formatMoneyText, formatMonth } from '@/shared/lib/format';
@@ -467,12 +467,16 @@ function MonthTiles({ month }: { month: AccountingPayrollMonth | undefined }) {
         unit={unit}
         value={totals ? formatMoney(taxesOf(totals)) : null}
         placeholder={formatMoney(taxesOf(TYPICAL))}
-        sub={sub(
-          t('accounting.payroll.month.tiles.taxesSub', {
-            incomeTax: formatMoneyText(taxes.incomeTax, locale, unit),
-            martyrTax: formatMoneyText(taxes.martyrTax, locale, unit),
-          }),
-        )}
+        // Two facts, one bullet each (owner review of #335).
+        sub={
+          <TileFacts
+            loading={loading}
+            facts={[
+              t('accounting.payroll.month.tiles.taxesFacts.incomeTax', { amount: formatMoneyText(taxes.incomeTax, locale, unit) }),
+              t('accounting.payroll.month.tiles.taxesFacts.martyrTax', { amount: formatMoneyText(taxes.martyrTax, locale, unit) }),
+            ]}
+          />
+        }
         loading={loading}
       />
       <StatTile

@@ -202,13 +202,21 @@ export function RunShell({ basePath, penaltiesHref, run: serverRun, asOf: server
 
   const draft = run.status === PayrollStatus.DRAFT;
   const monthLabel = formatMonth(run.month, locale);
-  // §6 (lead decision 7): an approved run with no Bank (or no Cash) line has nothing for that
-  // export — its button is disabled and the reason is said, never an empty file. The split comes
-  // only to a viewer with every salary, who is also the only one the exports serve.
+  // §6: the exports list salaries, so they serve only a viewer with every salary — the one the API
+  // sends the Bank / Cash split to. Without it (the export key but not every salary), no buttons:
+  // they would only be refused (review of #335).
+  const exportsShown = run.paymentSplit !== undefined;
+  // Lead decision 7: an approved run with no Bank (or no Cash) line has nothing for that export —
+  // its button is disabled and the page says why, never an empty file. A draft says both wait.
   const noBankLines = !draft && run.paymentSplit?.BANK.employees === 0;
   const noCashLines = !draft && run.paymentSplit?.CASH.employees === 0;
   const bankSheetBlocked = draft ? t('payroll.actions.bankSheetAfterApproval') : noBankLines ? t('payroll.actions.noBankLines') : null;
   const cashListBlocked = draft ? t('payroll.actions.cashListAfterApproval') : noCashLines ? t('payroll.actions.noCashLines') : null;
+  const exportNote = draft
+    ? t('payroll.actions.exportsAfterApproval')
+    : noBankLines && noCashLines
+      ? t('payroll.actions.nothingToExport')
+      : (bankSheetBlocked ?? cashListBlocked);
   const exportNoteId = useId();
   // The live count comes from the server; the lines' flags only reflect the last calculation
   // (how many lines still carry the flag is counted by the API over every line, not this page).
@@ -262,12 +270,13 @@ export function RunShell({ basePath, penaltiesHref, run: serverRun, asOf: server
                   </Button>
                 </Can>
               ) : null}
+              {exportsShown ? (
               <Can permission="hr.payroll.export_bank_sheet">
                 <Button
                   className={bankSheetBlocked ? 'cursor-not-allowed' : 'cursor-pointer'}
                   disabled={bankSheetBlocked !== null}
                   title={bankSheetBlocked ?? undefined}
-                  aria-describedby={!draft && bankSheetBlocked ? exportNoteId : undefined}
+                  aria-describedby={bankSheetBlocked ? exportNoteId : undefined}
                   loading={exporting}
                   onClick={() => void exportBankSheet()}
                 >
@@ -280,7 +289,7 @@ export function RunShell({ basePath, penaltiesHref, run: serverRun, asOf: server
                     className="cursor-not-allowed"
                     disabled
                     title={cashListBlocked}
-                    aria-describedby={!draft ? exportNoteId : undefined}
+                    aria-describedby={exportNoteId}
                   >
                     <CashListIcon />
                     {t('payroll.actions.cashList')}
@@ -294,6 +303,7 @@ export function RunShell({ basePath, penaltiesHref, run: serverRun, asOf: server
                   </Button>
                 )}
               </Can>
+              ) : null}
               {draft ? (
                 <Can permission="hr.payroll.approve">
                   <Button variant="primary" className="cursor-pointer" onClick={() => setApproveOpen(true)}>
@@ -306,12 +316,16 @@ export function RunShell({ basePath, penaltiesHref, run: serverRun, asOf: server
           }
         />
 
-        {!draft && (noBankLines || noCashLines) ? (
+        {exportsShown && exportNote ? (
           // Why an export is disabled, said on the page (a title alone never shows on a phone).
           <Can permission="hr.payroll.export_bank_sheet">
-            <p id={exportNoteId} role="note" className="bg-info-soft text-info-ink flex items-start gap-3 rounded-2xl px-4 py-3.5 text-sm">
+            <p
+              id={exportNoteId}
+              data-testid="exports-note"
+              className="bg-info-soft text-info-ink flex items-start gap-3 rounded-2xl px-4 py-3.5 text-sm"
+            >
               <CashListIcon className="mt-0.5 size-5 shrink-0" />
-              <span>{noBankLines ? t('payroll.actions.noBankLines') : t('payroll.actions.noCashLines')}</span>
+              <span>{exportNote}</span>
             </p>
           </Can>
         ) : null}

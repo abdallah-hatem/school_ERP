@@ -1,4 +1,5 @@
 import {
+  paymentSplit,
   SETTING_DEFAULTS,
   type PayrollRunRules,
   type PayrollAdjustment,
@@ -107,6 +108,10 @@ export function run(overrides: Partial<PayrollRun> = {}): PayrollRun {
     rules: SETTINGS,
     linesPage: { total: lines.length, page: 1, limit: 10 },
     pendingPenaltyLines: lines.filter((l) => l.flags.includes('PENDING_PENALTIES')).length,
+    // A viewer with every salary gets the split (§6): from the lines' methods (none given: Bank).
+    paymentSplit: paymentSplit(
+      lines.map((l) => ({ paymentMethod: l.paymentMethod ?? 'BANK', employees: 1, net: l.net ?? 0 })),
+    ),
     ...overrides,
     lines,
   };

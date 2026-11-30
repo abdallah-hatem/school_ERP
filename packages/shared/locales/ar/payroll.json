@@ -41,7 +41,9 @@
     "cashListAfterApproval": "كشف الصرف النقدي متاح بعد اعتماد الرواتب.",
     "noBankLines": "لا يوجد موظفون يُصرف راتبهم بالبنك هذا الشهر.",
     "noCashLines": "لا يوجد موظفون يُصرف راتبهم نقدًا هذا الشهر.",
-    "exportCashList": "تصدير Excel"
+    "exportCashList": "تصدير Excel",
+    "nothingToExport": "لا يوجد أحد في هذا الشهر، فلا كشف بنك ولا كشف صرف نقدي.",
+    "exportsAfterApproval": "كشف البنك وكشف الصرف النقدي متاحان بعد اعتماد الرواتب."
   },
   "rulesChanged": {
     "title": "تغيّرت قواعد الموارد البشرية منذ آخر حساب",
@@ -62,11 +64,18 @@
   },
   "tiles": {
     "employees": "الموظفون",
-    "employeesSub": "{ready} جاهز · {review} للمراجعة",
+    "employeesFacts": {
+      "ready": "جاهز {ready}",
+      "review": "للمراجعة {review}"
+    },
     "gross": "الرواتب",
     "grossSub": "الراتب الأساسي × نظام العمل",
     "deductions": "الخصومات والجزاءات",
-    "deductionsSub": "الجزاءات {penalties} · التأخير {lateness} · التسويات {adjustments}",
+    "deductionsFacts": {
+      "penalties": "الجزاءات {amount}",
+      "lateness": "التأخير {amount}",
+      "adjustments": "التسويات {amount}"
+    },
     "net": "الصافي المستحق",
     "netSub": "الرواتب ناقص الخصومات، زائد الإضافات {additions}",
     "netSplit": {

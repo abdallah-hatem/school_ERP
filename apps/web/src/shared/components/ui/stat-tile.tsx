@@ -2,7 +2,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { cn } from '@/shared/lib/utils';
 import type { AppIcon } from './icons';
-import { Skeleton, SkeletonText } from './skeleton';
+import { Skeleton, SkeletonProse, SkeletonText } from './skeleton';
 
 /*
  * A headline figure with its label. `feature` is the one teal tile per screen that carries the
@@ -56,6 +56,7 @@ export function StatTile({
   pressed?: boolean;
   className?: string;
 }) {
+  assertOneFactPerLine(sub);
   const feature = tone === 'feature';
   const classes = cn(
     // A size container, so the figure shrinks in a half-width phone tile instead of overflowing.
@@ -159,5 +160,42 @@ export function StatTileSubSkeleton({
         />
       ))}
     </span>
+  );
+}
+
+/** Facts joined into one line ("Penalties EGP 10 · Lateness EGP 5"): a tile lists them as `TileFacts`. */
+export const JOINED_FACTS = /\s[·;]\s/;
+
+/**
+ * A tile's sub line is one fact; several are `TileFacts`, one bullet each (owner, review of #335).
+ * Throws outside production when a plain-text sub joins facts with "·" or ";", so a new tile can't
+ * slip back into a joined line.
+ */
+export function assertOneFactPerLine(sub: ReactNode): void {
+  if (process.env.NODE_ENV === 'production') return;
+  if (typeof sub === 'string' && JOINED_FACTS.test(sub)) {
+    throw new Error(`StatTile: "${sub}" joins several facts; list them with <TileFacts> (one bullet each).`);
+  }
+}
+
+/**
+ * Several facts under a tile's figure, one bullet each (e.g. penalties, lateness and adjustments
+ * under "Deductions"). `loading`: each fact drawn as bars of its own typical text, so a narrow tile
+ * wraps onto as many lines as the loaded one; `feature` lightens the bars on the teal tile.
+ */
+export function TileFacts({ facts, loading = false, feature = false }: { facts: string[]; loading?: boolean; feature?: boolean }) {
+  return (
+    <ul data-tile-facts="" className="flex flex-col gap-0.5">
+      {facts.map((fact, i) => (
+        <li key={`${i}-${fact}`} className="flex gap-1.5">
+          <span aria-hidden="true">•</span>
+          {loading ? (
+            <SkeletonProse className={feature ? 'bg-primary-foreground/20' : undefined}>{fact}</SkeletonProse>
+          ) : (
+            <span className="min-w-0">{fact}</span>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }

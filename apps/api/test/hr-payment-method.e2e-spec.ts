@@ -179,13 +179,18 @@ describe('HR payroll — payment method, Bank or Cash (blind scenarios, e2e)', (
     await giveRoles(db, row.id, roles);
     return row.id;
   };
-  const customRole = async (permissions: string[]) => {
+  /** A custom role: each key at scope `all`, or `[key, scope]`. */
+  const customRole = async (permissions: (string | [string, 'all' | 'own_stage'])[]) => {
     const role = await db.role.create({
       data: {
         key: unique('custom_pm'),
         nameEn: 'Custom',
         nameAr: 'مخصص',
-        permissions: { create: permissions.map((permissionKey) => ({ permissionKey, scope: 'all' as const })) },
+        permissions: {
+          create: permissions.map((p) =>
+            typeof p === 'string' ? { permissionKey: p, scope: 'all' as const } : { permissionKey: p[0], scope: p[1] },
+          ),
+        },
       },
       select: { id: true, key: true },
     });
@@ -488,6 +493,33 @@ describe('HR payroll — payment method, Bank or Cash (blind scenarios, e2e)', (
       await patch(p.dina, { paymentMethod: 'BANK' }).expect(403);
     });
     expect(await getEmployee(p.dina)).toMatchObject({ phone: '01011111111', paymentMethod: 'CASH' });
+  });
+
+  it('a_stage_head_whose_salary_scope_is_their_stage_filters_by_cash_and_sees_only_their_stage_cash_lines_and_no_split', async () => {
+    const m = nextYear();
+    const p = await fixture();
+    // Another stage, with its own cash-paid employee.
+    const otherStage = (await db.stage.create({ data: { nameEn: unique('Prep'), nameAr: unique('إعدادي') } })).id;
+    const elsewhere = await employee({ stageId: otherStage, paymentMethod: 'CASH', basicSalary: 300_000 });
+    const run = await createRun(m(3));
+    expect(lineOf(run, elsewhere.id).paymentMethod).toBe('CASH');
+    // Every run line, but salaries (and so the method) only of their own stage.
+    const head = await newUser('stage-head-pm', p.amira, [
+      await customRole([
+        ['hr.employees.view', 'own_stage'],
+        ['hr.employees.view_salary', 'own_stage'],
+        'hr.payroll.view',
+      ]),
+    ]);
+    await asUser(head, async () => {
+      const cash = await getRun(run.id, { paymentMethod: 'CASH' });
+      expect(cash.lines.map((l) => l.employeeId).sort()).toEqual([p.bassem, p.dina].sort());
+      for (const line of cash.lines) expect(line.paymentMethod).toBe('CASH');
+      expect(cash).not.toHaveProperty('paymentSplit');
+      // The other stage's cash line is in the run, but without its method.
+      const all = await getRun(run.id);
+      expect(lineOf(all, elsewhere.id)).not.toHaveProperty('paymentMethod');
+    });
   });
 
   it('bank_plus_cash_always_equals_run_net (scenario 16)', async () => {

@@ -41,7 +41,9 @@
     "cashListAfterApproval": "The cash list is available once the run is approved.",
     "noBankLines": "No bank-paid employees this month.",
     "noCashLines": "No cash-paid employees this month.",
-    "exportCashList": "Export Excel"
+    "exportCashList": "Export Excel",
+    "nothingToExport": "Nobody is in this month, so there is no bank sheet and no cash list.",
+    "exportsAfterApproval": "The bank sheet and the cash list are available once the run is approved."
   },
   "rulesChanged": {
     "title": "HR rules changed since the last calculation",
@@ -62,11 +64,18 @@
   },
   "tiles": {
     "employees": "Employees",
-    "employeesSub": "{ready} ready · {review} need review",
+    "employeesFacts": {
+      "ready": "{ready} ready",
+      "review": "{review} need review"
+    },
     "gross": "Salaries",
     "grossSub": "Basic salary × work system",
     "deductions": "Deductions & penalties",
-    "deductionsSub": "Penalties {penalties} · Lateness {lateness} · Adjustments {adjustments}",
+    "deductionsFacts": {
+      "penalties": "Penalties {amount}",
+      "lateness": "Lateness {amount}",
+      "adjustments": "Adjustments {amount}"
+    },
     "net": "Net to pay",
     "netSub": "Salaries minus deductions, plus additions {additions}",
     "netSplit": {

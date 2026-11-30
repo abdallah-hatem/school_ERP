@@ -410,7 +410,9 @@ describe('RunPage — draft', () => {
     renderRun();
     expect(screen.getByText('27,533.33')).toBeTruthy(); // net = 14,000.00 + 13,533.33
     expect(screen.getByText('28,000.00')).toBeTruthy(); // salaries 2 × 14,000
-    expect(screen.getByText('1 ready · 1 need review')).toBeTruthy();
+    // One fact per bullet (owner review of #335).
+    expect(screen.getByText('1 ready')).toBeTruthy();
+    expect(screen.getByText('1 need review')).toBeTruthy();
     const salmaRow = table().getByText('Salma Adel').closest('tr') as HTMLElement;
     expect(within(salmaRow).getByText('Needs review')).toBeTruthy();
     expect(within(salmaRow).getByText('Pending penalties')).toBeTruthy();
@@ -725,19 +727,23 @@ describe('RunPage — payment method (§6, 2026-11-30)', () => {
   it('without salary access: no filter, no marker, no split (scenario 14)', () => {
     const hidden = run({
       lines: [{ ...MONA, salaryVisible: false }, { ...SALMA, salaryVisible: false }],
+      paymentSplit: undefined,
     });
     renderRun({ run: hidden }, 'en', sessionWithout('hr.employees.view_salary'));
     expect(screen.queryByRole('combobox', { name: 'Paid by' })).toBeNull();
     expect(screen.queryAllByTestId('line-payment-method')).toHaveLength(0);
-    expect(screen.queryByTestId('net-split')).toBeNull();
+    const net = screen.getByText('27,533.33').closest('[data-skeleton-block="tile"]') as HTMLElement;
+    expect(within(net).queryByText(/^Bank /)).toBeNull();
+    expect(within(net).queryByText(/^Cash /)).toBeNull();
   });
 
   it('the Net tile lists one fact per bullet: additions, bank and cash', () => {
     renderRun({ run: withMethods() });
-    const items = within(screen.getByTestId('net-split'))
+    const net = screen.getByText('27,533.33').closest('[data-skeleton-block="tile"]') as HTMLElement;
+    const items = within(net)
       .getAllByRole('listitem')
       .map((li) => li.textContent?.replace(/\s/g, ' '));
-    expect(items).toEqual(['• Additions EGP 0.00', '• Bank EGP 14,000.00', '• Cash EGP 13,533.33']);
+    expect(items).toEqual(['•Additions EGP 0.00', '•Bank EGP 14,000.00', '•Cash EGP 13,533.33']);
   });
 
   it('an approved run offers the cash list beside the bank sheet', () => {
@@ -746,12 +752,40 @@ describe('RunPage — payment method (§6, 2026-11-30)', () => {
     expect(screen.getByRole('link', { name: 'Cash list' }).getAttribute('href')).toBe(`/en/payroll/${RUN_ID}/cash-list`);
   });
 
-  it('a draft offers neither: both wait for approval', () => {
+  it('a draft offers neither: both wait for approval, and the page says so in text (phones show no title)', () => {
     renderRun({ run: withMethods() });
     expect((screen.getByRole('button', { name: 'Export bank sheet' }) as HTMLButtonElement).disabled).toBe(true);
     const cash = screen.getByRole('button', { name: 'Cash list' }) as HTMLButtonElement;
     expect(cash.disabled).toBe(true);
-    expect(cash.title).toBe('The cash list is available once the run is approved.');
+    expect(screen.getByTestId('exports-note').textContent).toBe(
+      'The bank sheet and the cash list are available once the run is approved.',
+    );
+  });
+
+  it('an approved run with no lines says once that there is nothing to export', () => {
+    renderRun({
+      run: run({
+        status: 'APPROVED',
+        approvedAt: '2026-11-30T10:00:00.000Z',
+        lines: [],
+        paymentSplit: { BANK: { employees: 0, net: 0 }, CASH: { employees: 0, net: 0 } },
+      }),
+    });
+    expect(screen.getByTestId('exports-note').textContent).toBe(
+      'Nobody is in this month, so there is no bank sheet and no cash list.',
+    );
+  });
+
+  it('the export key without every salary (no split from the API): no bank sheet and no cash list buttons', () => {
+    renderRun(
+      { run: withMethods({ status: 'APPROVED', approvedAt: '2026-11-30T10:00:00.000Z', paymentSplit: undefined }) },
+      'en',
+      sessionWithout('hr.employees.view_salary'),
+    );
+    expect(screen.queryByRole('button', { name: 'Export bank sheet' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Cash list' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Cash list' })).toBeNull();
+    expect(screen.queryByTestId('exports-note')).toBeNull();
   });
 
   it('all_bank_month_gives_empty_cash_list: the cash list is disabled and the page says why (scenario 13, decision 7)', () => {
@@ -763,7 +797,7 @@ describe('RunPage — payment method (§6, 2026-11-30)', () => {
       }),
     });
     expect((screen.getByRole('button', { name: 'Cash list' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getAllByRole('note').map((n) => n.textContent).join(' ')).toContain('No cash-paid employees this month.');
+    expect(screen.getByTestId('exports-note').textContent).toBe('No cash-paid employees this month.');
   });
 
   it('all_cash_month_gives_empty_bank_sheet: the bank sheet is disabled and the page says why (scenario 12)', () => {
@@ -775,7 +809,7 @@ describe('RunPage — payment method (§6, 2026-11-30)', () => {
       }),
     });
     expect((screen.getByRole('button', { name: 'Export bank sheet' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getAllByRole('note').map((n) => n.textContent).join(' ')).toContain('No bank-paid employees this month.');
+    expect(screen.getByTestId('exports-note').textContent).toBe('No bank-paid employees this month.');
   });
 });
 
@@ -795,20 +829,28 @@ describe('RunTiles — worst-case amounts (break-ui)', () => {
   const NBSP = ' ';
 
   it('each tile shows its whole figure; a sub line never leaves "EGP" apart from its amount', () => {
-    const { container } = renderPayroll(<RunTiles totals={WORST} />);
+    const { container } = renderPayroll(<RunTiles totals={WORST} />, 'en', sessionWithout('hr.employees.view_salary'));
     expect(screen.getByText('10,737,418,235.00')).toBeTruthy();
     expect(screen.getByText('1,009,999,999.99')).toBeTruthy(); // 9,999,999.99 + 0.01 + 999,999,999.99
     expect(screen.getByText('0.00')).toBeTruthy();
     // Exact text (the matchers would fold the no-break space into a plain one).
     const text = container.textContent ?? '';
-    expect(text).toContain(`Penalties EGP${NBSP}9,999,999.99 · Lateness EGP${NBSP}0.01 · Adjustments EGP${NBSP}999,999,999.99`);
+    // The deductions as three facts, one bullet each.
+    const facts = (li: HTMLElement) => li.textContent?.replace(/^•/, '');
+    const deductions = [...container.querySelectorAll<HTMLElement>('[data-tile-facts] li')].map(facts);
+    expect(deductions).toEqual(
+      expect.arrayContaining([`Penalties EGP${NBSP}9,999,999.99`, `Lateness EGP${NBSP}0.01`, `Adjustments EGP${NBSP}999,999,999.99`]),
+    );
     expect(text).toContain(`Salaries minus deductions, plus additions EGP${NBSP}10,000,000.00`);
   });
 
   it('in Arabic the label sits left of each amount (figure first in the text), Latin digits', () => {
-    const { container } = renderPayroll(<RunTiles totals={WORST} />, 'ar');
+    const { container } = renderPayroll(<RunTiles totals={WORST} />, 'ar', sessionWithout('hr.employees.view_salary'));
     const text = container.textContent ?? '';
-    expect(text).toContain(`الجزاءات 9,999,999.99${NBSP}ج.م · التأخير 0.01${NBSP}ج.م · التسويات 999,999,999.99${NBSP}ج.م`);
+    const facts = [...container.querySelectorAll<HTMLElement>('[data-tile-facts] li')].map((li) => li.textContent?.replace(/^•/, ''));
+    expect(facts).toEqual(
+      expect.arrayContaining([`الجزاءات 9,999,999.99${NBSP}ج.م`, `التأخير 0.01${NBSP}ج.م`, `التسويات 999,999,999.99${NBSP}ج.م`]),
+    );
     expect(text).toContain(`الرواتب ناقص الخصومات، زائد الإضافات 10,000,000.00${NBSP}ج.م`);
   });
 });

@@ -195,6 +195,15 @@
     scrollbar-gutter: stable;
     -webkit-text-size-adjust: 100%;
   }
+  /*
+   * A page form's sticky Save bar (FormActionBar) covers the bottom of the viewport. A field brought
+   * into view — focused on a refused save, or by Tab — stops this far above the bottom, so the
+   * field, its message and hint show above the bar (review of #335: the bank-details error sat
+   * under it on a phone). The document is the app's scroller.
+   */
+  html:has([data-slot='form-action-bar'][data-sticky]) {
+    scroll-padding-bottom: 11rem;
+  }
   body {
     @apply bg-background font-sans text-foreground;
     -webkit-tap-highlight-color: transparent;

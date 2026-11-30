@@ -195,10 +195,18 @@ lines each role sees: §2 Roles (enforced, P4).
   total = the run's net, to the piastre.
 - **DECIDED** (lead decision 7) — An approved run with no Bank line (or no Cash line) offers no bank
   sheet (or cash list): the button is disabled and the page says why ("No cash-paid employees this
-  month."); never an empty file.
+  month."); never an empty file. A run with no line at all says it once ("Nobody is in this month,
+  so there is no bank sheet and no cash list."); a draft says both wait for approval, in text on
+  the page (a phone shows no tooltip). **GUESS** (review of #335) — so an approved run with **no
+  lines** now gets "nothing to export" from the bank sheet, where it used to give a sheet with only
+  its Total row (0.00).
+- **GUESS** (review of #335) — Someone who holds the export permission but not every salary sees no
+  bank sheet or cash list buttons: both exports list salaries, and the API would refuse them.
 - **DECIDED** (owner, 2026-11-30) — The run page shows each line's method (a small "Bank" / "Cash"
   beside the department), filters the lines by it (the API filters), and splits the **Net to pay**
-  tile into one fact per bullet: additions, the bank total, the cash total. **DECIDED** (lead
+  tile into one fact per bullet: additions, the bank total, the cash total. (Every tile with
+  several facts lists them one per bullet — Employees, Deductions & penalties too; owner, review of
+  #335.) **DECIDED** (lead
   decision 8) — all three only for someone who sees the pay of every line they see: with few cash
   employees the cash total gives their pay away, so the principal sees the run's net, not its split.
   The approval announcement, the dashboard and accounting don't carry the split (lead decision 13).
