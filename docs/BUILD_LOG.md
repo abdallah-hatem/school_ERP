@@ -792,6 +792,9 @@ phase live in `docs/build-log/`.
   blind scenarios as tests; independent review fixes in. **Release: re-run the seed on dev, testing and
   demo after deploy** (old backfilled deactivation days would pull inactive employees into November).
 
+- 2026-11-30 — Owner: the load check waits until we sit with the school's HR department and confirm
+  the full flow and features; so far the rules follow our own reading (GUESS). Queued both.
+
 ## Next up
 
 - **Contracts round 3** (owner, 2026-11-24): fix the rest of the time-walk review's findings (B1 done in
@@ -803,7 +806,12 @@ phase live in `docs/build-log/`.
   month for a leaver (no next-month line to adjust).
   mid-year hires' first contract ends 31 May (one season for everyone, GUESS).
 
-- **Load check at the school's size** (2026-11-28): on a throwaway database seed 700 employees and
+- **Sit with the school's HR department** (owner, 2026-11-30): walk the whole approved flow and
+  features with the people who will use it. Everything built so far follows our own reading of the
+  rules (the GUESS items in docs/business); the session turns them into DECIDED or changes. Before it:
+  a plain-words list of every GUESS to go through. Not scheduled yet.
+- **Load check at the school's size** (2026-11-28; owner 2026-11-30: after the HR session, once the
+  flows are confirmed): on a throwaway database seed 700 employees and
   ~5,000 students; time payroll month generation and approval, printing a whole payroll month (every
   line), bulk contract renewal, and the employees, contracts and payroll month pages; anything slow
   moves to a background job. Not started.
