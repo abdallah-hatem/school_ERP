@@ -270,7 +270,14 @@
     "description": "Employees paid in cash this month: each signs on receipt.",
     "label": "Cash list for {month}",
     "month": "Month",
-    "count": "{count} employees",
+    "count": {
+      "zero": "{count} employees",
+      "one": "{count} employee",
+      "two": "{count} employees",
+      "few": "{count} employees",
+      "many": "{count} employees",
+      "other": "{count} employees"
+    },
     "empty": "No employee is paid in cash this month.",
     "columns": {
       "code": "Employee code",
