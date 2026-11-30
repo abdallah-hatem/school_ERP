@@ -268,6 +268,9 @@ export function EmployeeDetails({ employee }: { employee: Employee }) {
       </DetailsCard>
       {salary ? (
         <DetailsCard title={t('employees.sections.bank')}>
+          <DetailsItem label={t('employees.fields.paymentMethod')} wide>
+            {employee.paymentMethod ? t(`common.enums.paymentMethod.${employee.paymentMethod}`) : notSet}
+          </DetailsItem>
           <DetailsItem label={t('employees.fields.bankName')}>{text(employee.bankName ?? null)}</DetailsItem>
           <DetailsItem label={t('employees.fields.bankAccountNumber')}>{ltr(employee.bankAccountNumber ?? null)}</DetailsItem>
           <DetailsItem label={t('employees.fields.iban')} wide>

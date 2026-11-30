@@ -63,6 +63,7 @@ export const employee: Employee = {
   bankName: null,
   bankAccountNumber: null,
   iban: null,
+  paymentMethod: 'CASH',
   emergencyContactName: null,
   emergencyContactRelationship: null,
   emergencyContactPhone: null,

@@ -103,6 +103,8 @@ export const ErrorCode = {
   EMPLOYEE_INACTIVE: 'EMPLOYEE_INACTIVE',
   /** A deactivation's last working day must be on or before today and on or after the hire date (§3). */
   LAST_WORKING_DAY_INVALID: 'LAST_WORKING_DAY_INVALID',
+  /** §3 (owner 2026-11-30): a Bank-paid employee needs an account number or an IBAN on file. */
+  BANK_DETAILS_REQUIRED: 'BANK_DETAILS_REQUIRED',
   DUPLICATE_NATIONAL_ID: 'DUPLICATE_NATIONAL_ID',
   DUPLICATE_FINGERPRINT_ID: 'DUPLICATE_FINGERPRINT_ID',
   DUPLICATE_INSURANCE_NUMBER: 'DUPLICATE_INSURANCE_NUMBER',
@@ -170,6 +172,8 @@ export const ErrorCode = {
   // payroll
   PAYROLL_APPROVED: 'PAYROLL_APPROVED',
   PAYROLL_NOT_APPROVED: 'PAYROLL_NOT_APPROVED',
+  /** §6 (2026-11-30): the bank sheet or cash list of an approved run has no line to list. */
+  NOTHING_TO_EXPORT: 'NOTHING_TO_EXPORT',
   /** The month's salaries were transferred (Accounting finalized it): it can't go back to HR. */
   PAYROLL_FINALIZED: 'PAYROLL_FINALIZED',
   PAYROLL_RUN_EXISTS: 'PAYROLL_RUN_EXISTS',

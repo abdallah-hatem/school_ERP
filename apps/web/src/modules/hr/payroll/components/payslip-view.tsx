@@ -142,6 +142,10 @@ export function PayslipView({ payslip, backHref }: { payslip: Payslip; backHref:
             <Field label={t('payroll.payslip.dayValue')}>
               <Money value={payslip.dayValue} />
             </Field>
+            {/* §6 (decision 14): how this month was paid — salary viewers only, like the amounts. */}
+            {payslip.paymentMethod ? (
+              <Field label={t('payroll.payslip.paidBy')}>{t(`common.enums.paymentMethod.${payslip.paymentMethod}`)}</Field>
+            ) : null}
           </dl>
         </section>
 
@@ -348,7 +352,7 @@ export function PayslipSkeleton() {
         <section data-skeleton-block="payslip-employee" className="flex flex-col gap-2">
           <SkeletonText className="font-display text-xl leading-tight font-extrabold" width="w-56" />
           <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {(['code', 'nationalId', 'department', 'workSystem', 'basicSalary', 'dayValue'] as const).map((key) => (
+            {(['code', 'nationalId', 'department', 'workSystem', 'basicSalary', 'dayValue', 'paidBy'] as const).map((key) => (
               <Field key={key} label={t(`payroll.payslip.${key}`)}>
                 <SkeletonText width="w-24" />
               </Field>

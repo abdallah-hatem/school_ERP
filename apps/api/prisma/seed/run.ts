@@ -141,6 +141,10 @@ async function seedAll(app: INestApplicationContext): Promise<SeedSummary> {
   let created = 0;
   // Demo grades go on employees the seed creates; existing ones get them only once (below).
   const gradeBackfill = (await db.employee.count({ where: { employeeGradeId: { not: null } } })) === 0;
+  // §3 (2026-11-30): a database seeded before the demo staff had bank details gets them (and their
+  // payment method) once — only while no employee has an account on file.
+  const bankBackfill =
+    (await db.employee.count({ where: { OR: [{ bankAccountNumber: { not: null } }, { iban: { not: null } }] } })) === 0;
   for (const e of EMPLOYEES) {
     const fields = generatedFields(e);
     const existing = await db.employee.findUnique({
@@ -173,6 +177,9 @@ async function seedAll(app: INestApplicationContext): Promise<SeedSummary> {
           contractStart: CONTRACT.start,
           contractEnd: CONTRACT.end,
           usesBus: e.n % 4 === 0,
+          paymentMethod: fields.paymentMethod,
+          bankName: fields.bankName,
+          bankAccountNumber: fields.bankAccountNumber,
           otherStageIds: (e.otherStages ?? []).map((k) => stages.get(k)!),
         })
       ).id;
@@ -185,6 +192,13 @@ async function seedAll(app: INestApplicationContext): Promise<SeedSummary> {
     // A database seeded before grades were a list gets the demo grades once — only while no employee
     // has any grade — so a later run never re-grades someone the school changed or cleared.
     if (existing && gradeBackfill && !existing.employeeGradeId) await employees.update(id, { employeeGradeId });
+    if (existing && bankBackfill && fields.bankAccountNumber) {
+      await employees.update(id, {
+        paymentMethod: fields.paymentMethod,
+        bankName: fields.bankName,
+        bankAccountNumber: fields.bankAccountNumber,
+      });
+    }
     employeeIds.set(e.n, id);
     // Their last working day is before the seeded months (§6, B2: a leaver is in every run of a
     // month they worked a day of), so the history and the demo month have the same lines as before.

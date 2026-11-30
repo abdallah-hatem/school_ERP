@@ -211,6 +211,7 @@
     "bankName": "Bank name",
     "bankAccountNumber": "Bank account number",
     "iban": "IBAN",
+    "paymentMethod": "Payment method",
     "emergencyContactName": "Emergency contact name",
     "emergencyContactRelationship": "Emergency contact relationship",
     "emergencyContactPhone": "Emergency contact phone",

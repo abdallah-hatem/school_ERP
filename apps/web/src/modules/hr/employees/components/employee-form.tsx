@@ -8,6 +8,8 @@ import {
   INSURANCE_STATUSES,
   InsuranceStatus,
   oneYearContractEnd,
+  PAYMENT_METHODS,
+  PaymentMethod,
   WORK_SYSTEMS,
   type Employee,
   type EmployeeSummary,
@@ -141,6 +143,9 @@ export function EmployeeForm({
     }
     clearErrors(Object.keys(CLEARED_INSURANCE) as (keyof typeof CLEARED_INSURANCE)[]);
   }, [insuranceStatus, setValue, clearErrors]);
+
+  // §3: Bank needs an account number or an IBAN — said under the account while Bank is chosen.
+  const paidByBank = useWatch({ control, name: 'paymentMethod' }) === PaymentMethod.BANK;
 
   // The choices are visible items only, searched by the API; the employee's own (even hidden) item
   // stays the choice until changed.
@@ -370,8 +375,27 @@ export function EmployeeForm({
 
         {salary ? (
         <Section title={t('employees.sections.bank')}>
+          {/* §3 (owner 2026-11-30): Bank or Cash. Cash keeps any bank details on file (lead decision 2). */}
+          <SelectField
+            control={control}
+            name="paymentMethod"
+            label={t('employees.fields.paymentMethod')}
+            placeholder={t('employees.placeholders.paymentMethod')}
+            options={PAYMENT_METHODS.map((m) => ({ value: m, label: t(`common.enums.paymentMethod.${m}`) }))}
+            required
+            className="sm:col-span-2"
+          />
           <TextField control={control} name="bankName" label={t('employees.fields.bankName')} placeholder={t('employees.placeholders.bankName')} maxLength={100} />
-          <TextField control={control} name="bankAccountNumber" label={t('employees.fields.bankAccountNumber')} placeholder={t('employees.placeholders.bankAccountNumber')} inputMode="numeric" dir="ltr" maxLength={50} />
+          <TextField
+            control={control}
+            name="bankAccountNumber"
+            label={t('employees.fields.bankAccountNumber')}
+            placeholder={t('employees.placeholders.bankAccountNumber')}
+            hint={paidByBank ? t('employees.hints.bankDetails') : undefined}
+            inputMode="numeric"
+            dir="ltr"
+            maxLength={50}
+          />
           <TextField
             control={control}
             name="iban"

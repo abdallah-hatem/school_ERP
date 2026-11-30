@@ -36,7 +36,14 @@
     "approve": "Approve payroll",
     "approved": "Payroll approved.",
     "print": "Print",
-    "backToRun": "Back to the run"
+    "backToRun": "Back to the run",
+    "cashList": "Cash list",
+    "cashListAfterApproval": "The cash list is available once the run is approved.",
+    "noBankLines": "No bank-paid employees this month.",
+    "noCashLines": "No cash-paid employees this month.",
+    "exportCashList": "Export Excel",
+    "nothingToExport": "Nobody is in this month, so there is no bank sheet and no cash list.",
+    "exportsAfterApproval": "The bank sheet and the cash list are available once the run is approved."
   },
   "rulesChanged": {
     "title": "HR rules changed since the last calculation",
@@ -57,13 +64,25 @@
   },
   "tiles": {
     "employees": "Employees",
-    "employeesSub": "{ready} ready · {review} need review",
+    "employeesFacts": {
+      "ready": "{ready} ready",
+      "review": "{review} need review"
+    },
     "gross": "Salaries",
     "grossSub": "Basic salary × work system",
     "deductions": "Deductions & penalties",
-    "deductionsSub": "Penalties {penalties} · Lateness {lateness} · Adjustments {adjustments}",
+    "deductionsFacts": {
+      "penalties": "Penalties",
+      "lateness": "Lateness",
+      "adjustments": "Adjustments"
+    },
     "net": "Net to pay",
-    "netSub": "Salaries minus deductions, plus additions {additions}"
+    "netSub": "Salaries minus deductions, plus additions {additions}",
+    "netSplit": {
+      "additions": "Additions",
+      "bank": "Bank",
+      "cash": "Cash"
+    }
   },
   "table": {
     "label": "Employees in {month}",
@@ -100,7 +119,9 @@
     "searchPlaceholder": "Name, code or national ID",
     "department": "Department",
     "allDepartments": "All departments",
-    "needsReview": "Needs review only"
+    "needsReview": "Needs review only",
+    "paymentMethod": "Paid by",
+    "allPaymentMethods": "Bank and cash"
   },
   "empty": {
     "title": "No employees in this run",
@@ -218,7 +239,8 @@
     "level": "Level {level}",
     "draftTitle": "No payslip yet",
     "printNote": "Printed from the payroll system.",
-    "notDeducted": "Not deducted (pay too low)"
+    "notDeducted": "Not deducted (pay too low)",
+    "paidBy": "Paid by"
   },
   "profile": {
     "tableLabel": "Payroll lines",
@@ -250,5 +272,30 @@
     "few": "{count} penalties: {kinds}",
     "many": "{count} penalties: {kinds}",
     "other": "{count} penalties: {kinds}"
+  },
+  "cashList": {
+    "title": "Cash list — {month}",
+    "heading": "Cash list",
+    "description": "Employees paid in cash this month: each signs on receipt.",
+    "label": "Cash list for {month}",
+    "month": "Month",
+    "count": {
+      "zero": "{count} employees",
+      "one": "{count} employee",
+      "two": "{count} employees",
+      "few": "{count} employees",
+      "many": "{count} employees",
+      "other": "{count} employees"
+    },
+    "empty": "No employee is paid in cash this month.",
+    "columns": {
+      "code": "Employee code",
+      "name": "Name",
+      "department": "Department",
+      "net": "Net (EGP)",
+      "signature": "Signature",
+      "receivedOn": "Received on"
+    },
+    "total": "Total"
   }
 }

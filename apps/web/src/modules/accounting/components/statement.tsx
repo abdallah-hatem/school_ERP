@@ -44,7 +44,7 @@ import { GET_PAYROLL_TAXES_EXCEL } from '../apis';
 import { statementQueryString, type StatementQuery, type TablePage } from '../lib/lines-query';
 import { formatPercent, ruleSlices, sameRule, SUBTOTAL_FIELDS, type SubtotalField } from '../lib/payroll-taxes';
 import { loadEveryLine } from '../lib/print-lines';
-import { usePrintEveryLine } from '../lib/use-print-every-line';
+import { usePrintEveryLine } from '@/shared/hooks/use-print-every-line';
 
 const SEARCH_DEBOUNCE_MS = 300;
 const DEFAULT_QUERY: StatementQuery = {

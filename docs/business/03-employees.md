@@ -67,8 +67,8 @@
 
 **DECIDED** (owner, 2026-11-18) — four more groups on the employee record. Accounting takes the
 employee's insurance share from the insurance status and insured salary as the approved payroll
-line recorded them (§6, §10). The bank sheet of an approved run lists the bank details (§6);
-paying by bank transfer is Planned.
+line recorded them (§6, §10). The bank sheet of an approved run lists the bank details of the
+employees paid by bank, the cash list those paid in cash (§6); paying by bank transfer is Planned.
 
 | Group | Field | Rule |
 |---|---|---|
@@ -76,7 +76,8 @@ paying by bank transfer is Planned.
 | | Insurance number | Digits only (up to 20); unique across employees; required when insured |
 | | Registration date | Required when insured; not in the future |
 | | Insured salary | Monthly, in EGP, kept to the piastre; required when insured, greater than 0 |
-| Bank account | Bank name, account number | Optional |
+| Salary payment | Payment method | **Bank** or **Cash**; required, **Bank** by default on a new employee. Bank needs bank details: an account number or an IBAN (DECIDED, owner 2026-11-30; "an account number or an IBAN": lead decision 1, 2026-11-30) |
+| | Bank name, account number | Optional (an account number or an IBAN is required while the method is Bank) |
 | | IBAN | Optional; if given, an Egyptian IBAN: `EG` followed by 27 digits (spaces are ignored) |
 | Emergency contact | Name, relationship | Optional |
 | | Phone | Optional; same rules as the employee's phone |
@@ -87,8 +88,24 @@ paying by bank transfer is Planned.
 - **DECIDED** — Choosing **not insured** clears the insurance number, registration date and insured
   salary; they are not kept for later.
 - **DECIDED** — The employee's address (above) is the only address; the emergency contact has none.
-- **DECIDED** — The insured salary and the bank details are salary-type data: they follow the same
-  visibility rule as the basic salary (§2).
+- **DECIDED** — The insured salary, the bank details and the payment method are salary-type data:
+  they follow the same visibility rule as the basic salary (§2) — whoever can't see an employee's
+  salary neither sees nor changes how they are paid, and the activity log says the method changed
+  without the values.
+- **DECIDED** (owner, 2026-11-30) — An employee is paid by **Bank** or in **Cash** (Cheque may be
+  added later). A Bank employee must have an account number or an IBAN: saving without one is
+  refused ("An employee paid by bank needs an account number or an IBAN. Add one, or choose
+  Cash."), and so is clearing the last one while the method stays Bank. **GUESS** (lead decision 2)
+  — choosing Cash keeps the bank details on file; nothing is cleared. **GUESS** — a bank name alone
+  is not bank details (nobody can be paid into a bank without an account).
+- **DECIDED** (2026-11-30) — Employees who existed before the payment method were set to **Bank**
+  when an account number or an IBAN was on file, **Cash** otherwise (lead decision 15: silently, no
+  activity-log entry). **GUESS** — an employee added without a method by anything but the form (an
+  import) gets the same rule; the form always sends one.
+- **DECIDED** (lead decision 10) — Nobody changes their own payment method ("You can't change your
+  own pay, insurance or lateness."), like their own bank details (§6). A change is in the activity
+  log with the employee's other edits (field "Payment method"). Changing an inactive employee's
+  method follows the rule for editing an inactive employee; nothing is added (lead decision 9).
 - **DECIDED** (enforced, P4) — Who sees the basic salary, insured salary and bank details, and
   which employees each role sees at all: §2 Roles.
 

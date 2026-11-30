@@ -36,7 +36,14 @@
     "approve": "اعتماد الرواتب",
     "approved": "تم اعتماد الرواتب.",
     "print": "طباعة",
-    "backToRun": "العودة إلى المسيّر"
+    "backToRun": "العودة إلى المسيّر",
+    "cashList": "كشف الصرف النقدي",
+    "cashListAfterApproval": "كشف الصرف النقدي متاح بعد اعتماد الرواتب.",
+    "noBankLines": "لا يوجد موظفون يُصرف راتبهم بالبنك هذا الشهر.",
+    "noCashLines": "لا يوجد موظفون يُصرف راتبهم نقدًا هذا الشهر.",
+    "exportCashList": "تصدير Excel",
+    "nothingToExport": "لا يوجد أحد في هذا الشهر، فلا كشف بنك ولا كشف صرف نقدي.",
+    "exportsAfterApproval": "كشف البنك وكشف الصرف النقدي متاحان بعد اعتماد الرواتب."
   },
   "rulesChanged": {
     "title": "تغيّرت قواعد الموارد البشرية منذ آخر حساب",
@@ -57,13 +64,25 @@
   },
   "tiles": {
     "employees": "الموظفون",
-    "employeesSub": "{ready} جاهز · {review} للمراجعة",
+    "employeesFacts": {
+      "ready": "{ready} جاهز",
+      "review": "{review} للمراجعة"
+    },
     "gross": "الرواتب",
     "grossSub": "الراتب الأساسي × نظام العمل",
     "deductions": "الخصومات والجزاءات",
-    "deductionsSub": "الجزاءات {penalties} · التأخير {lateness} · التسويات {adjustments}",
+    "deductionsFacts": {
+      "penalties": "الجزاءات",
+      "lateness": "التأخير",
+      "adjustments": "التسويات"
+    },
     "net": "الصافي المستحق",
-    "netSub": "الرواتب ناقص الخصومات، زائد الإضافات {additions}"
+    "netSub": "الرواتب ناقص الخصومات، زائد الإضافات {additions}",
+    "netSplit": {
+      "additions": "الإضافات",
+      "bank": "بنك",
+      "cash": "نقدًا"
+    }
   },
   "table": {
     "label": "موظفو {month}",
@@ -100,7 +119,9 @@
     "searchPlaceholder": "الاسم أو الكود أو الرقم القومي",
     "department": "القسم",
     "allDepartments": "كل الأقسام",
-    "needsReview": "ما يحتاج مراجعة فقط"
+    "needsReview": "ما يحتاج مراجعة فقط",
+    "paymentMethod": "طريقة الصرف",
+    "allPaymentMethods": "البنك والنقدي"
   },
   "empty": {
     "title": "لا يوجد موظفون في هذا المسيّر",
@@ -218,7 +239,8 @@
     "level": "المرة {level}",
     "draftTitle": "لا توجد قسيمة بعد",
     "printNote": "طُبعت من نظام الرواتب.",
-    "notDeducted": "لم يُخصم (الأجر لا يكفي)"
+    "notDeducted": "لم يُخصم (الأجر لا يكفي)",
+    "paidBy": "طريقة الصرف"
   },
   "profile": {
     "tableLabel": "سطور الرواتب",
@@ -250,5 +272,30 @@
     "few": "{count} جزاءات: {kinds}",
     "many": "{count} جزاءً: {kinds}",
     "other": "{count} جزاء: {kinds}"
+  },
+  "cashList": {
+    "title": "كشف الصرف النقدي — {month}",
+    "heading": "كشف الصرف النقدي",
+    "description": "الموظفون الذين يُصرف راتبهم نقدًا هذا الشهر: يوقّع كلٌّ منهم عند الاستلام.",
+    "label": "كشف الصرف النقدي لشهر {month}",
+    "month": "الشهر",
+    "count": {
+      "zero": "{count} موظف",
+      "one": "موظف واحد",
+      "two": "موظفان",
+      "few": "{count} موظفين",
+      "many": "{count} موظفًا",
+      "other": "{count} موظف"
+    },
+    "empty": "لا يوجد موظف يُصرف راتبه نقدًا هذا الشهر.",
+    "columns": {
+      "code": "كود الموظف",
+      "name": "الاسم",
+      "department": "القسم",
+      "net": "الصافي (ج.م)",
+      "signature": "التوقيع",
+      "receivedOn": "تاريخ الاستلام"
+    },
+    "total": "الإجمالي"
   }
 }

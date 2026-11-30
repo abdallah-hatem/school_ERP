@@ -211,6 +211,7 @@
     "bankName": "اسم البنك",
     "bankAccountNumber": "رقم الحساب البنكي",
     "iban": "رقم الآيبان",
+    "paymentMethod": "طريقة صرف الراتب",
     "emergencyContactName": "اسم جهة الاتصال للطوارئ",
     "emergencyContactRelationship": "صلة القرابة لجهة الاتصال",
     "emergencyContactPhone": "هاتف جهة الاتصال للطوارئ",

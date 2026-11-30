@@ -9,6 +9,7 @@ import {
   type AdjustmentType,
   type InsuranceStatus,
   type Paginated,
+  type PaymentMethod,
   type PayrollTotals,
   type WorkSystem,
 } from '@school-erp/shared';
@@ -55,6 +56,7 @@ export const LINE_SELECT = {
   adjustmentAdditions: true,
   adjustmentDeductions: true,
   net: true,
+  paymentMethod: true,
   flags: true,
 } satisfies Prisma.PayrollLineSelect;
 
@@ -114,7 +116,21 @@ export interface LineData {
   /** The employee's social insurance (§3), retaken at approval; accounting's taxes use it (§10). */
   insuranceStatus: InsuranceStatus;
   insuredSalary: number | null;
+  /** The employee's payment method at this calculation (§6): which export lists the line. */
+  paymentMethod: PaymentMethod;
 }
+
+/** A cash list row (§6): the line's snapshot and net. */
+export const CASH_LIST_SELECT = {
+  employeeCode: true,
+  nameEn: true,
+  nameAr: true,
+  departmentNameEn: true,
+  departmentNameAr: true,
+  net: true,
+} satisfies Prisma.PayrollLineSelect;
+
+export type CashListRow = Prisma.PayrollLineGetPayload<{ select: typeof CASH_LIST_SELECT }>;
 
 /**
  * What accounting reads of an approved line (§10). Kept apart from `LINE_SELECT`: HR's own
@@ -152,6 +168,8 @@ export interface LineFilter {
   search?: string;
   departmentId?: string;
   flagged?: boolean;
+  /** Lines paid this way — among those whose pay the viewer sees (the method is salary data). */
+  paymentMethod?: PaymentMethod;
 }
 
 /**
@@ -176,6 +194,11 @@ function lineWhere(
   const where: Prisma.PayrollLineWhereInput = { runId, employee: scope };
   if (filter.departmentId) where.departmentId = filter.departmentId;
   const and: Prisma.PayrollLineWhereInput[] = [];
+  // §6: the method is salary-type (§3) — a line whose pay the viewer can't see never matches, so the
+  // filter can't tell them how anyone is paid.
+  if (filter.paymentMethod) {
+    and.push(salaryScope ? { paymentMethod: filter.paymentMethod, employee: salaryScope } : { paymentMethod: filter.paymentMethod });
+  }
   if (filter.flagged !== undefined) {
     const flagged = flaggedWhere(salaryScope);
     and.push(filter.flagged ? flagged : { NOT: flagged });
@@ -338,6 +361,51 @@ export class PayrollRunsRepository extends BaseRepository<
       this.db.payrollLine.count({ where }),
     ]);
     return { rows, total, page: current, limit: take };
+  }
+
+  /** The net and line count of the run's lines in `scope`, per payment method (§6 split). */
+  async netByPaymentMethod(
+    runId: string,
+    scope: Prisma.EmployeeWhereInput = {},
+  ): Promise<{ paymentMethod: PaymentMethod; employees: number; net: number }[]> {
+    const groups = await this.db.payrollLine.groupBy({
+      by: ['paymentMethod'],
+      where: { runId, employee: scope },
+      _count: { _all: true },
+      _sum: { net: true },
+    });
+    return groups.map((g) => ({ paymentMethod: g.paymentMethod, employees: g._count._all, net: g._sum.net ?? 0 }));
+  }
+
+  /** One page of the run's Cash lines (by code, `limit` ≤ 500), how many there are and their total net. */
+  async findCashListPage(
+    runId: string,
+    page: number = PAGINATION.defaultPage,
+    limit: number = PAYROLL_PAGINATION.maxLimit,
+  ): Promise<{ rows: CashListRow[]; total: number; page: number; limit: number; totalNet: number }> {
+    const take = Math.min(Math.max(1, limit), PAYROLL_PAGINATION.maxLimit);
+    const current = Math.max(1, page);
+    const where: Prisma.PayrollLineWhereInput = { runId, paymentMethod: 'CASH' };
+    const [rows, sum] = await Promise.all([
+      this.db.payrollLine.findMany({
+        where,
+        select: CASH_LIST_SELECT,
+        orderBy: { employeeCode: 'asc' },
+        skip: (current - 1) * take,
+        take,
+      }),
+      this.db.payrollLine.aggregate({ where, _count: { _all: true }, _sum: { net: true } }),
+    ]);
+    return { rows, total: sum._count._all, page: current, limit: take, totalNet: sum._sum.net ?? 0 };
+  }
+
+  /** Every Cash line of the run, by code (the cash list's Excel export). */
+  findCashList(runId: string): Promise<CashListRow[]> {
+    return this.db.payrollLine.findMany({
+      where: { runId, paymentMethod: 'CASH' },
+      select: CASH_LIST_SELECT,
+      orderBy: { employeeCode: 'asc' },
+    });
   }
 
   /** Lines in `scope` whose last calculation flagged PENDING penalties. */

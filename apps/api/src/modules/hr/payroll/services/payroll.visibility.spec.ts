@@ -45,6 +45,7 @@ const line = (employeeId: string): LineRow => ({
   adjustmentAdditions: 0,
   adjustmentDeductions: 0,
   net: 870000,
+  paymentMethod: 'BANK',
   flags: [],
 });
 
@@ -90,6 +91,7 @@ function makeService(scopes: Parameters<typeof fakeAccess>[0], salaryIds: string
     findLines: jest.fn().mockResolvedValue([line('e1')]),
     findLinesPage: jest.fn().mockResolvedValue({ rows: [line('e1')], total: 1, page: 1, limit: 10 }),
     countPendingPenaltyLines: jest.fn().mockResolvedValue(0),
+    netByPaymentMethod: jest.fn().mockResolvedValue([{ paymentMethod: 'BANK', employees: 2, net: 1770000 }]),
     findLine: jest.fn().mockResolvedValue(line('e1')),
     findAdjustments: jest.fn().mockResolvedValue([
       {
@@ -253,6 +255,70 @@ describe('payroll — salary (R7)', () => {
   it('the bank sheet lists every net, so it needs every salary → 403 without it', async () => {
     const { service } = makeService({ 'hr.employees.view_salary': PRIMARY });
     await expect(service.bankSheet('r1', 'en')).rejects.toMatchObject({ status: 403 });
+  });
+});
+
+describe('payroll — payment method (§6, 2026-11-30)', () => {
+  it('principal_without_salary_access_sees_no_method_on_lines_and_no_split (scenario 14, decision 8)', async () => {
+    const run = await makeService(PRINCIPAL).service.get('r1');
+    expect('paymentMethod' in run.lines[0]).toBe(false);
+    expect(run).not.toHaveProperty('paymentSplit');
+    // The run's net still shows (the principal's payroll totals).
+    expect(run.totals.net).toBe(1770000);
+  });
+
+  it('a_stage_head_whose_salary_scope_covers_only_part_of_the_lines_sees_no_split', async () => {
+    const run = await makeService({ 'hr.employees.view_salary': PRIMARY }).service.get('r1');
+    expect(run).not.toHaveProperty('paymentSplit');
+  });
+
+  it('the_split_is_the_sum_of_the_lines_nets_by_method_and_bank_plus_cash_is_the_run_net', async () => {
+    const { service, repository } = makeService(ACCOUNTANT);
+    // Three real lines — two Bank, one Cash — and the repository's two aggregates worked out from
+    // them the way the database does (sum of nets; per method, sum and count).
+    const lines: LineRow[] = [
+      { ...line('e1'), net: 870_000, paymentMethod: 'BANK' },
+      { ...line('e2'), net: 1_234_567, paymentMethod: 'BANK' },
+      { ...line('e3'), net: 450_001, paymentMethod: 'CASH' },
+    ];
+    repository.findLinesPage.mockResolvedValue({ rows: lines, total: 3, page: 1, limit: 10 });
+    repository.totalsFor.mockResolvedValue(new Map([['r1', { ...TOTALS, employees: 3, net: lines.reduce((n, l) => n + l.net, 0) }]]));
+    repository.netByPaymentMethod.mockImplementation(() =>
+      Promise.resolve(
+        (['BANK', 'CASH'] as const).map((paymentMethod) => {
+          const of = lines.filter((l) => l.paymentMethod === paymentMethod);
+          return { paymentMethod, employees: of.length, net: of.reduce((n, l) => n + l.net, 0) };
+        }),
+      ),
+    );
+    const run = await service.get('r1');
+    expect(run.lines.map((l) => l.paymentMethod)).toEqual(['BANK', 'BANK', 'CASH']);
+    expect(run.paymentSplit).toEqual({ BANK: { employees: 2, net: 2_104_567 }, CASH: { employees: 1, net: 450_001 } });
+    expect(run.paymentSplit!.BANK.net + run.paymentSplit!.CASH.net).toBe(run.totals.net);
+  });
+
+  it('the_payslip_says_paid_by_only_with_salary_access (decision 14)', async () => {
+    expect((await makeService({}).service.payslip('r1', 'l-e1')).paymentMethod).toBe('BANK');
+    expect('paymentMethod' in (await makeService(PRINCIPAL).service.payslip('r1', 'l-e1'))).toBe(false);
+  });
+
+  it('the_bank_sheet_reads_only_the_bank_lines; none → 409 NOTHING_TO_EXPORT', async () => {
+    const { service, repository } = makeService(ACCOUNTANT);
+    repository.findLines.mockResolvedValue([]);
+    await expect(service.bankSheet('r1', 'en')).rejects.toMatchObject({ code: 'NOTHING_TO_EXPORT' });
+    expect(repository.findLines).toHaveBeenCalledWith('r1', { paymentMethod: 'BANK' });
+  });
+
+  it('the_cash_list_needs_every_salary_like_the_bank_sheet (403 without it)', async () => {
+    const { service } = makeService({ 'hr.employees.view_salary': PRIMARY });
+    await expect(service.cashListPage('r1')).rejects.toMatchObject({ status: 403 });
+    await expect(service.cashList('r1', 'en')).rejects.toMatchObject({ status: 403 });
+  });
+
+  it('an_empty_cash_list_export_is_409_NOTHING_TO_EXPORT', async () => {
+    const { service, repository } = makeService(ACCOUNTANT);
+    Object.assign(repository, { findCashList: jest.fn().mockResolvedValue([]) });
+    await expect(service.cashList('r1', 'en')).rejects.toMatchObject({ code: 'NOTHING_TO_EXPORT' });
   });
 });
 

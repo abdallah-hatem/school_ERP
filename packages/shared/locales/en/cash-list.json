@@ -1,0 +1,10 @@
+{
+  "sheetName": "Cash list",
+  "code": "Employee code",
+  "name": "Name",
+  "department": "Department",
+  "net": "Net (EGP)",
+  "receivedOn": "Received on",
+  "signature": "Signature",
+  "total": "Total"
+}

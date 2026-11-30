@@ -3,9 +3,11 @@
 import {
   AdjustmentType,
   PAGINATION,
+  PAYMENT_METHODS,
   PAYROLL_PAGINATION,
   PayrollStatus,
   type ListItem,
+  type PaymentSplit,
   type PayrollLine,
   type PayrollRun,
   type PayrollRunQuery,
@@ -32,7 +34,7 @@ import {
 } from '@/shared/components/ui/icons';
 import { SkeletonPill, SkeletonProse, SkeletonText } from '@/shared/components/ui/skeleton';
 import { SlotText, TEXT_SLOT } from '@/shared/components/ui/slot-text';
-import { StatTile } from '@/shared/components/ui/stat-tile';
+import { StatTile, TileFacts } from '@/shared/components/ui/stat-tile';
 import { StatusPill } from '@/shared/components/ui/status-pill';
 import { Switch } from '@/shared/components/ui/switch';
 import { formatCount, formatDate, formatMoney, formatMoneyText, formatMonth, sumMoney } from '@/shared/lib/format';
@@ -149,6 +151,13 @@ export function RunLines({ basePath, filtered: filteredRead, selectedDepartment 
           detail={
             <>
               {locale === 'ar' ? line.departmentNameAr : line.departmentNameEn}
+              {/* §6 (2026-11-30): how the line is paid — only with the employee's salary (R7). */}
+              {line.paymentMethod ? (
+                <>
+                  <span aria-hidden="true"> · </span>
+                  <span data-testid="line-payment-method">{t(`common.enums.paymentMethod.${line.paymentMethod}`)}</span>
+                </>
+              ) : null}
               {/* §6 B2: a leaver is paid for the month they still worked in; say when they left. */}
               {line.leftOn ? (
                 <>
@@ -229,7 +238,7 @@ export function RunLines({ basePath, filtered: filteredRead, selectedDepartment 
 
   return (
     <>
-      <RunTiles totals={totals} />
+      <RunTiles totals={totals} split={run.paymentSplit} />
 
       {/* Rules panel beside the table only when all eight columns still fit next to it; below it otherwise. */}
       <div className="grid items-start gap-5 @min-[1380px]:grid-cols-[minmax(0,1fr)_20rem]">
@@ -391,12 +400,9 @@ export function runColumn(id: RunColumnId, t: Translate) {
   };
 }
 
-/** The four figures (Net first on phones); `undefined` while the run loads. */
 /**
- * A month's totals as a school's usually read (the tiles' loading shape). The penalties figure has
- * three digits before the point: with four ("1,280.00") the deductions sentence sat on a line
- * break in a phone's half-width tile — 5 lines in the skeleton where a month of "1,786.67" took 4
- * (CI 2026-11-21); "950.00" keeps "Penalties EGP … ·" clearly on its first line.
+ * A month's totals as a school's usually read (the tiles' loading shape): each fact is drawn as bars
+ * of its own text with these figures, so a narrow tile wraps onto as many lines as the loaded one.
  */
 const TYPICAL_TOTALS: PayrollRun['totals'] = {
   employees: 40,
@@ -409,14 +415,28 @@ const TYPICAL_TOTALS: PayrollRun['totals'] = {
   net: 34_839_498,
 };
 
-export function RunTiles({ totals }: { totals: PayrollRun['totals'] | undefined }) {
+/** A typical month's Bank / Cash split of `TYPICAL_TOTALS.net` (the Net tile's loading shape). */
+const TYPICAL_SPLIT: PaymentSplit = {
+  BANK: { employees: 38, net: 33_839_498 },
+  CASH: { employees: 2, net: 1_000_000 },
+};
+
+/**
+ * The four figures (Net first on phones); `totals` undefined while the run loads. A tile with
+ * several facts lists them one per bullet (`TileFacts`, owner review of #335). `split`: the net by
+ * payment method (§6), present only for a viewer who sees every line's pay — the Net tile then
+ * lists additions, bank and cash instead of its sentence.
+ */
+export function RunTiles({ totals, split }: { totals: PayrollRun['totals'] | undefined; split?: PaymentSplit }) {
   const { t, locale } = useTranslation();
+  // Loading: the split's bullets are drawn for whoever holds the salary key (the starting roles
+  // that do hold it at the whole school's scope; the session carries no scopes).
+  const canSeeSalary = useCan()('hr.employees.view_salary');
   const money = (value: number | undefined) => formatMoneyText(value, locale, t('ui.units.currency'));
   const loading = totals === undefined;
-  // While loading: each sub line is its own sentence worded with typical figures, drawn as bars,
-  // so it wraps onto as many lines as the loaded one in every tile width and language.
-  const sub = (text: (x: PayrollRun['totals']) => string, feature = false) =>
-    totals ? text(totals) : <SkeletonProse className={feature ? 'bg-primary-foreground/20' : undefined}>{text(TYPICAL_TOTALS)}</SkeletonProse>;
+  const x = totals ?? TYPICAL_TOTALS;
+  const showSplit = totals ? split !== undefined : canSeeSalary;
+  const s = split ?? TYPICAL_SPLIT;
   return (
     // Two by two from phone width (Net first), four across on wide screens — like the dashboard.
     <div data-skeleton-block="tiles" className="grid grid-cols-1 gap-3 @min-[320px]:grid-cols-2 @min-[520px]:gap-4 @min-[1080px]:grid-cols-4">
@@ -426,12 +446,15 @@ export function RunTiles({ totals }: { totals: PayrollRun['totals'] | undefined 
         label={t('payroll.tiles.employees')}
         value={totals ? formatCount(totals.employees) : null}
         placeholder={formatCount(TYPICAL_TOTALS.employees)}
-        sub={sub((x) =>
-          t('payroll.tiles.employeesSub', {
-            ready: formatCount(x.employees - x.flagged),
-            review: formatCount(x.flagged),
-          }),
-        )}
+        sub={
+          <TileFacts
+            loading={loading}
+            facts={[
+              t('payroll.tiles.employeesFacts.ready', { ready: formatCount(x.employees - x.flagged) }),
+              t('payroll.tiles.employeesFacts.review', { review: formatCount(x.flagged) }),
+            ]}
+          />
+        }
         loading={loading}
       />
       <StatTile
@@ -441,7 +464,7 @@ export function RunTiles({ totals }: { totals: PayrollRun['totals'] | undefined 
         unit={t('ui.units.currency')}
         value={totals ? formatMoney(totals.monthSalary) : null}
         placeholder={formatMoney(TYPICAL_TOTALS.monthSalary)}
-        sub={sub(() => t('payroll.tiles.grossSub'))}
+        sub={totals ? t('payroll.tiles.grossSub') : <SkeletonProse>{t('payroll.tiles.grossSub')}</SkeletonProse>}
         loading={loading}
       />
       <StatTile
@@ -451,14 +474,16 @@ export function RunTiles({ totals }: { totals: PayrollRun['totals'] | undefined 
         unit={t('ui.units.currency')}
         value={totals ? formatMoney(sumMoney(totals.penaltyAmount, totals.latenessAmount, totals.adjustmentDeductions)) : null}
         placeholder={formatMoney(sumMoney(TYPICAL_TOTALS.penaltyAmount, TYPICAL_TOTALS.latenessAmount, TYPICAL_TOTALS.adjustmentDeductions))}
-        sub={sub(
-          (x) =>
-            t('payroll.tiles.deductionsSub', {
-              penalties: money(x.penaltyAmount),
-              lateness: money(x.latenessAmount),
-              adjustments: money(x.adjustmentDeductions),
-            }),
-        )}
+        sub={
+          <TileFacts
+            loading={loading}
+            facts={[
+              { label: t('payroll.tiles.deductionsFacts.penalties'), value: money(x.penaltyAmount) },
+              { label: t('payroll.tiles.deductionsFacts.lateness'), value: money(x.latenessAmount) },
+              { label: t('payroll.tiles.deductionsFacts.adjustments'), value: money(x.adjustmentDeductions) },
+            ]}
+          />
+        }
         loading={loading}
       />
       <StatTile
@@ -469,7 +494,22 @@ export function RunTiles({ totals }: { totals: PayrollRun['totals'] | undefined 
         unit={t('ui.units.currency')}
         value={totals ? formatMoney(totals.net) : null}
         placeholder={formatMoney(TYPICAL_TOTALS.net)}
-        sub={sub((x) => t('payroll.tiles.netSub', { additions: money(x.adjustmentAdditions) }), true)}
+        sub={
+          showSplit ? (
+            <TileFacts
+              loading={loading}
+              feature
+              facts={[
+                { label: t('payroll.tiles.netSplit.additions'), value: money(x.adjustmentAdditions) },
+                ...PAYMENT_METHODS.map((m) => ({ label: t(`payroll.tiles.netSplit.${m.toLowerCase()}`), value: money(s[m].net) })),
+              ]}
+            />
+          ) : totals ? (
+            t('payroll.tiles.netSub', { additions: money(x.adjustmentAdditions) })
+          ) : (
+            <SkeletonProse className="bg-primary-foreground/20">{t('payroll.tiles.netSub', { additions: money(x.adjustmentAdditions) })}</SkeletonProse>
+          )
+        }
         loading={loading}
       />
     </div>
@@ -503,6 +543,8 @@ export function RunLinesToolbar({
   disabled?: boolean;
 }) {
   const { t, locale } = useTranslation();
+  // §6: the method is salary-type (§3) — only someone who sees salaries filters by it.
+  const canSeeSalary = useCan()('hr.employees.view_salary');
   // Hidden departments too: a line keeps the department it had.
   const departmentOptions = useListItemOptions(GET_DEPARTMENTS, locale, { includeHidden: true, selected: selectedDepartment });
   return (
@@ -535,6 +577,16 @@ export function RunLinesToolbar({
           server={departmentOptions}
           onChange={(departmentId) => onFilter({ ...query, departmentId })}
         />
+        {canSeeSalary ? (
+          <FilterSelect
+            label={t('payroll.filters.paymentMethod')}
+            allLabel={t('payroll.filters.allPaymentMethods')}
+            value={query.paymentMethod}
+            disabled={disabled}
+            options={PAYMENT_METHODS.map((m) => ({ value: m, label: t(`common.enums.paymentMethod.${m}`) }))}
+            onChange={(paymentMethod) => onFilter({ ...query, paymentMethod: paymentMethod as PayrollRunQuery['paymentMethod'] })}
+          />
+        ) : null}
         <label className="flex h-11 cursor-pointer items-center gap-2.5 rounded-lg px-1 text-sm font-semibold">
           <Switch
             checked={Boolean(query.flagged)}

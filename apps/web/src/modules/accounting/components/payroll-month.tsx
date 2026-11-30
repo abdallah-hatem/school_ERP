@@ -36,7 +36,7 @@ import {
   SearchIcon,
 } from '@/shared/components/ui/icons';
 import { SkeletonButton, SkeletonPill, SkeletonProse, SkeletonText } from '@/shared/components/ui/skeleton';
-import { StatTile } from '@/shared/components/ui/stat-tile';
+import { StatTile, TileFacts } from '@/shared/components/ui/stat-tile';
 import { StatusPill } from '@/shared/components/ui/status-pill';
 import { saveDownloadedFile } from '@/shared/lib/download';
 import { formatCount, formatDate, formatMoney, formatMoneyText, formatMonth } from '@/shared/lib/format';
@@ -47,7 +47,7 @@ import { FINALIZE_PAYROLL_MONTH, GET_PAYROLL_TAXES_EXCEL, RETURN_PAYROLL_MONTH }
 import { adjustmentNet, taxesOf } from '../lib/accounting-payroll';
 import { monthLinesQueryString, type MonthLinesQuery } from '../lib/lines-query';
 import { loadEveryLine } from '../lib/print-lines';
-import { usePrintEveryLine } from '../lib/use-print-every-line';
+import { usePrintEveryLine } from '@/shared/hooks/use-print-every-line';
 
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -467,12 +467,16 @@ function MonthTiles({ month }: { month: AccountingPayrollMonth | undefined }) {
         unit={unit}
         value={totals ? formatMoney(taxesOf(totals)) : null}
         placeholder={formatMoney(taxesOf(TYPICAL))}
-        sub={sub(
-          t('accounting.payroll.month.tiles.taxesSub', {
-            incomeTax: formatMoneyText(taxes.incomeTax, locale, unit),
-            martyrTax: formatMoneyText(taxes.martyrTax, locale, unit),
-          }),
-        )}
+        // Two facts, one bullet each (owner review of #335).
+        sub={
+          <TileFacts
+            loading={loading}
+            facts={[
+              { label: t('accounting.payroll.month.tiles.taxesFacts.incomeTax'), value: formatMoneyText(taxes.incomeTax, locale, unit) },
+              { label: t('accounting.payroll.month.tiles.taxesFacts.martyrTax'), value: formatMoneyText(taxes.martyrTax, locale, unit) },
+            ]}
+          />
+        }
         loading={loading}
       />
       <StatTile

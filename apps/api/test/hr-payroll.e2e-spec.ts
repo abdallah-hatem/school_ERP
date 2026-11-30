@@ -80,6 +80,8 @@ describe('HR payroll and dashboard (e2e)', () => {
         jobTitleId,
         workSystem: 'FULL_TIME',
         basicSalary: 1_200_000,
+        // Paid by bank (§3, 2026-11-30): the bank sheet lists them.
+        bankAccountNumber: '0001',
         ...overrides,
       })
       .expect(201);
@@ -831,6 +833,9 @@ describe('HR payroll and dashboard (e2e)', () => {
     await setLateness(month, noId, 10).expect(200);
     const run = await createRun(month);
     const approved = await approveOk(run.id);
+    // §6 GUESS (decision 4): the bank details are read at export — a Bank line whose employee has
+    // since cleared them (switched to Cash) shows empty cells.
+    await http(app).patch(`/hr/employees/${noId}`).send({ paymentMethod: 'CASH', bankAccountNumber: null }).expect(200);
     const sheet = await readSheet(
       (await bankSheet(run.id).set('Accept-Language', 'ar').expect(200)).body as Buffer,
     );

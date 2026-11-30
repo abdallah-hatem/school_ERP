@@ -1,4 +1,4 @@
-import type { Gender, WorkSystem } from '@school-erp/shared';
+import { PaymentMethod, type Gender, type WorkSystem } from '@school-erp/shared';
 import type { DepartmentKey, JobTitleKey, StageKey } from './lists';
 
 /** Fake demo staff (realistic Egyptian names). Nothing here is a real person. */
@@ -19,7 +19,15 @@ export interface SeedEmployee {
   inactive?: boolean;
   /** "Also teaches in" (§3, owner 2026-11-21): stages besides the main one. */
   otherStages?: StageKey[];
+  /** §3 (2026-11-30): the security guards are paid in cash; everyone else by bank. */
+  paymentMethod: PaymentMethod;
 }
+
+/** The job titles the demo pays in cash (§3, 2026-11-30): the security guards. */
+const CASH_TITLES: readonly JobTitleKey[] = ['security'];
+
+/** Fake demo banks for the bank sheet (§6). */
+const BANKS = ['National Bank of Egypt', 'Banque Misr', 'Commercial International Bank'] as const;
 
 /** The demo's multi-stage teachers: seed number → their other stages. */
 const OTHER_STAGES: Record<number, StageKey[]> = {
@@ -104,6 +112,7 @@ export const EMPLOYEES: SeedEmployee[] = ROWS.map(
     ...(manager ? { manager } : {}),
     ...(inactive ? { inactive } : {}),
     ...(OTHER_STAGES[i + 1] ? { otherStages: OTHER_STAGES[i + 1] } : {}),
+    paymentMethod: CASH_TITLES.includes(jobTitle) ? PaymentMethod.CASH : PaymentMethod.BANK,
   }),
 );
 
@@ -130,5 +139,9 @@ export function generatedFields(e: SeedEmployee) {
     phone: `010${pad(20_000_000 + e.n * 137_911, 8)}`,
     fingerprintId: `FP-${pad(1000 + e.n, 4)}`,
     basicSalary: e.salaryEgp * 100,
+    // §3: a bank-paid employee has an account on file (fake numbers); a cash-paid one has none.
+    paymentMethod: e.paymentMethod,
+    bankName: e.paymentMethod === PaymentMethod.BANK ? BANKS[e.n % BANKS.length] : null,
+    bankAccountNumber: e.paymentMethod === PaymentMethod.BANK ? `1000${pad(e.n * 7919, 9)}` : null,
   };
 }

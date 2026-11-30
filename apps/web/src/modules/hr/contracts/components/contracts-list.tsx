@@ -37,7 +37,7 @@ import {
   SettingsIcon,
 } from '@/shared/components/ui/icons';
 import { SkeletonProse } from '@/shared/components/ui/skeleton';
-import { StatTile } from '@/shared/components/ui/stat-tile';
+import { StatTile, TileFacts } from '@/shared/components/ui/stat-tile';
 import { formatCount, formatDate } from '@/shared/lib/format';
 import { localName } from '@/shared/lib/i18n';
 import { useTranslation } from '@/shared/providers/i18n-provider';
@@ -217,16 +217,23 @@ export function ContractsList({
   };
   const range = contractYearRange(query.year);
   /** A tile's line under its figure, from `x` (the API's totals, or typical figures while loading). */
-  const subText = (key: Tile['key'], x: Pick<ContractTotals, 'renewing' | 'notRenewing' | 'endedNoDecision' | 'noticesEarly' | 'noticesLate' | 'carriedOver'>) => {
+  const subText = (key: Tile['key'], x: Pick<ContractTotals, 'renewing' | 'notRenewing' | 'endedNoDecision' | 'noticesEarly' | 'noticesLate' | 'carriedOver'>): string | string[] => {
     switch (key) {
       case 'ending':
         return t('contracts.tiles.endingSub', { start: formatDate(range.start, locale), end: formatDate(range.end, locale) });
       case 'decided':
-        return t('contracts.tiles.decidedSub', { renewing: formatCount(x.renewing), notRenewing: formatCount(x.notRenewing) });
+        // Two facts, one bullet each (owner review of #335).
+        return [
+          t('contracts.tiles.decidedFacts.renewing', { renewing: formatCount(x.renewing) }),
+          t('contracts.tiles.decidedFacts.notRenewing', { notRenewing: formatCount(x.notRenewing) }),
+        ];
       case 'open':
         return t('contracts.tiles.openSub', { count: formatCount(x.endedNoDecision) });
       case 'notices':
-        return t('contracts.tiles.noticesSub', { early: formatCount(x.noticesEarly), late: formatCount(x.noticesLate) });
+        return [
+          t('contracts.tiles.noticesFacts.early', { early: formatCount(x.noticesEarly) }),
+          t('contracts.tiles.noticesFacts.late', { late: formatCount(x.noticesLate) }),
+        ];
       case 'toDeactivate':
         // Rows carried over from earlier seasons (to deactivate, ended with no decision) are listed
         // first and counted in the action tiles; the API says how many.
@@ -237,8 +244,11 @@ export function ContractsList({
   };
   // While loading, the same sentence with typical figures, drawn as bars: it wraps onto as many
   // lines as the loaded one in a narrow tile (5 across on a desktop, 2 on a phone), in either language.
-  const tileSub = (key: Tile['key']) =>
-    totals ? subText(key, totals) : <SkeletonProse>{subText(key, TYPICAL_SUBS)}</SkeletonProse>;
+  const tileSub = (key: Tile['key']) => {
+    const text = subText(key, totals ?? TYPICAL_SUBS);
+    if (Array.isArray(text)) return <TileFacts facts={text} loading={!totals} />;
+    return totals ? text : <SkeletonProse>{text}</SkeletonProse>;
+  };
   const TILE_LOOK = {
     ending: { icon: CalendarIcon, tone: 'primary' },
     decided: { icon: ReadyIcon, tone: 'primary' },

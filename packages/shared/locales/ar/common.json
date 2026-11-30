@@ -163,6 +163,10 @@
       "INSURED": "مؤمَّن عليه",
       "NOT_INSURED": "غير مؤمَّن عليه"
     },
+    "paymentMethod": {
+      "BANK": "بنك",
+      "CASH": "نقدًا"
+    },
     "degree": {
       "NONE": "بدون مؤهل",
       "SECONDARY": "ثانوية عامة",

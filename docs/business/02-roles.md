@@ -86,13 +86,14 @@
   one** of the employee's stage heads (an employee can belong to several stages, §3), then HR. This
   records the decision only; leave isn't built.
 - **GUESS** (enforced, P4) — Salaries are seen only by System admin, HR manager, HR officer and
-  Accountant. "Salaries" includes the employee's insured salary and bank details (§3). Anyone else
+  Accountant. "Salaries" includes the employee's insured salary, bank details and payment method
+  (Bank or Cash, §3) — and so the Bank / Cash split of a run's net (§6). Anyone else
   gets no salary at all — not on employee cards, the profile, the employee form, payroll lines,
   payslips or the activity log (which says "changed" without the amounts). The principal sees the
   payroll lines — names, codes, departments, days deducted, lateness minutes and flags — without any
   money, plus the run **totals** for the whole school (on the Payroll screen, the dashboard and the
   activity log alike), never one person's pay. Adding an employee needs to see
-  every salary (the pay is set when adding); the bank sheet too. Someone who may edit an employee but
+  every salary (the pay is set when adding); the bank sheet and the cash list too (same permission). Someone who may edit an employee but
   not see their salary can't change it either — that includes setting them **not insured** while they
   have an insured salary, which would clear it (2026-11-23).
 - **GUESS** (enforced, P4) — A stage head sees only their stage's employees; a direct manager only

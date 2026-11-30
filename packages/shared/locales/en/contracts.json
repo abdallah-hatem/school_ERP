@@ -12,7 +12,10 @@
     "ending": "Ending this year",
     "endingSub": "{start} – {end}",
     "decided": "Decided",
-    "decidedSub": "Renewing {renewing} · not renewing {notRenewing}",
+    "decidedFacts": {
+      "renewing": "Renewing {renewing}",
+      "notRenewing": "Not renewing {notRenewing}"
+    },
     "open": "Not decided",
     "openSub": {
       "zero": "{count} ended with no decision",
@@ -23,7 +26,10 @@
       "other": "{count} ended with no decision"
     },
     "notices": "Notices received",
-    "noticesSub": "{early} early · {late} late",
+    "noticesFacts": {
+      "early": "Early {early}",
+      "late": "Late {late}"
+    },
     "toDeactivate": "To deactivate",
     "toDeactivateSub": "Not renewed or ended, still active",
     "carriedOverSub": {

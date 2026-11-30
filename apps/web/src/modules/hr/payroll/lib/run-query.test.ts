@@ -20,4 +20,12 @@ describe('run page query (?search&departmentId&flagged&page&limit)', () => {
     expect(needsOwnLines({ limit: 50 })).toBe(true);
     expect(needsOwnLines({ flagged: true })).toBe(true);
   });
+
+  it('the payment-method filter lives in the URL and counts as a filter; anything but Bank or Cash is none', () => {
+    expect(parseRunQuery({ paymentMethod: 'CASH' }).paymentMethod).toBe('CASH');
+    expect(parseRunQuery({ paymentMethod: 'CHEQUE' }).paymentMethod).toBeUndefined();
+    expect(runQueryString({ paymentMethod: 'BANK', page: 2 })).toBe('?paymentMethod=BANK&page=2');
+    expect(runFilterCount({ paymentMethod: 'CASH', search: 'a' })).toBe(2);
+    expect(needsOwnLines({ paymentMethod: 'CASH' })).toBe(true);
+  });
 });

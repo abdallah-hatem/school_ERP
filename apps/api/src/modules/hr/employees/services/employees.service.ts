@@ -10,6 +10,7 @@ import {
   AuditEntityType,
   applyInsuranceStatus,
   contractYearFor,
+  defaultPaymentMethod,
   defaultProbationEnd,
   Employee,
   EMPLOYEE_PHOTO_UPLOAD,
@@ -26,6 +27,8 @@ import {
   NamedRef,
   oneYearContractEnd,
   Paginated,
+  paymentMethodIssue,
+  type PaymentMethod,
   type AuthUser,
   type PermissionKey,
   schoolDayOf,
@@ -99,6 +102,7 @@ const REQUIRED_FIELDS = [
   'basicSalary',
   'usesBus',
   'insuranceStatus',
+  'paymentMethod',
 ] as const satisfies readonly (keyof UpdateEmployeeDto)[];
 
 const DATE_FIELDS = ['dateOfBirth', 'hireDate', 'probationEnd'] as const;
@@ -466,6 +470,7 @@ export class EmployeesService {
         await this.assertManagerVisible(dto.managerId);
         await this.assertManager(null, dto.managerId, true);
       }
+      const paymentMethod = this.resolvePaymentMethod(dto, null);
       const contract = this.resolveContract(dto.contractStart, dto.contractEnd);
       const probationEnd = await this.resolveProbationEnd(dto.hireDate, dto.probationEnd);
       const otherStageIds = await this.resolveOtherStages(dto.stageId, dto.otherStageIds ?? [], []);
@@ -496,6 +501,7 @@ export class EmployeesService {
         bankName: dto.bankName ?? null,
         bankAccountNumber: dto.bankAccountNumber ?? null,
         iban: dto.iban ?? null,
+        paymentMethod,
         emergencyContactName: dto.emergencyContactName ?? null,
         emergencyContactRelationship: dto.emergencyContactRelationship ?? null,
         emergencyContactPhone: dto.emergencyContactPhone ?? null,
@@ -556,6 +562,7 @@ export class EmployeesService {
         employeeGradeId: dto.employeeGradeId && dto.employeeGradeId !== current.employeeGrade?.id ? dto.employeeGradeId : undefined,
       });
       const insurance = this.resolveInsurance(dto, current);
+      this.resolvePaymentMethod(dto, current);
       await this.assertUnique({ ...dto, insuranceNumber: insurance.insuranceNumber }, id);
       // The existing manager left unchanged is kept even if they no longer manage people (§3).
       if (dto.managerId) {
@@ -918,6 +925,32 @@ export class EmployeesService {
       );
     }
     return applyInsuranceStatus(merged);
+  }
+
+  /**
+   * The payment method after this request (§3, owner 2026-11-30): the request's method and bank
+   * details over the saved ones. Bank needs an account number or an IBAN (400
+   * `BANK_DETAILS_REQUIRED`); Cash keeps whatever details are on file (lead decision 2). A new
+   * employee sent without a method gets Bank with details, Cash without (the backfill's rule). An
+   * edit that touches neither the method nor the bank details isn't checked: an editor without
+   * salary access (who can't send them) never trips over it.
+   */
+  private resolvePaymentMethod(
+    dto: Pick<CreateEmployeeDto, 'paymentMethod' | 'bankName' | 'bankAccountNumber' | 'iban'>,
+    current: Pick<EmployeeDetailRow, 'paymentMethod' | 'bankName' | 'bankAccountNumber' | 'iban'> | null,
+  ): PaymentMethod {
+    const pick = <K extends 'bankName' | 'bankAccountNumber' | 'iban'>(key: K) =>
+      dto[key] !== undefined ? dto[key] : (current?.[key] ?? null);
+    const bank = { bankName: pick('bankName'), bankAccountNumber: pick('bankAccountNumber'), iban: pick('iban') };
+    const method = dto.paymentMethod ?? current?.paymentMethod ?? defaultPaymentMethod(bank);
+    const touched =
+      !current ||
+      dto.paymentMethod !== undefined ||
+      dto.bankName !== undefined ||
+      dto.bankAccountNumber !== undefined ||
+      dto.iban !== undefined;
+    if (touched && paymentMethodIssue(method, bank)) throw bad(ErrorCode.BANK_DETAILS_REQUIRED);
+    return method;
   }
 
   private insuranceData(v: SocialInsurance) {

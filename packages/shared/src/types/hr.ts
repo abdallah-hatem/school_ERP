@@ -7,6 +7,7 @@ import type {
   PartTimeWorkSystem,
   PayrollFlag,
   PayrollStatus,
+  PaymentMethod,
   PenaltyAction,
   PenaltyEffect,
   PenaltyReviewSkip,
@@ -32,6 +33,7 @@ import type {
 } from './common';
 import type { CreateListItemRequest, ListItem, UpdateListItemRequest } from './core';
 import type { PayrollTotals } from './payroll-totals';
+import type { PaymentSplit } from '../rules/payment-method';
 
 // ── HR lists ───────────────────────────────────────────────────────────────
 
@@ -154,6 +156,12 @@ export interface CreateEmployeeRequest extends Names {
   bankAccountNumber?: string | null;
   /** `EG` + 27 digits. */
   iban?: string | null;
+  /**
+   * §3 (owner 2026-11-30): Bank needs an account number or an IBAN (400 `BANK_DETAILS_REQUIRED`).
+   * Left out on create → Bank with bank details, Cash without (the backfill's rule); the employee
+   * form always sends it. Salary-type (R7).
+   */
+  paymentMethod?: PaymentMethod;
   emergencyContactName?: string | null;
   emergencyContactRelationship?: string | null;
   emergencyContactPhone?: string | null;
@@ -177,6 +185,8 @@ export const EMPLOYEE_SALARY_FIELDS = [
   'bankName',
   'bankAccountNumber',
   'iban',
+  // §3 (owner 2026-11-30): how the net is paid follows the bank details' visibility.
+  'paymentMethod',
 ] as const;
 export type EmployeeSalaryField = (typeof EMPLOYEE_SALARY_FIELDS)[number];
 
@@ -226,6 +236,8 @@ export interface Employee extends Names, SalaryVisibility {
   bankName?: string | null;
   bankAccountNumber?: string | null;
   iban?: string | null;
+  /** §3: Bank or Cash. Salary-type: absent when `salaryVisible` is false (R7). */
+  paymentMethod?: PaymentMethod;
   emergencyContactName: string | null;
   emergencyContactRelationship: string | null;
   emergencyContactPhone: string | null;
@@ -728,6 +740,12 @@ export const PAYROLL_LINE_MONEY_FIELDS = [
 export type PayrollLineMoneyField = (typeof PAYROLL_LINE_MONEY_FIELDS)[number];
 
 /**
+ * Everything of a line left out without the employee's salary (R7): its money and how it is paid
+ * (§3: the payment method follows the bank details' visibility).
+ */
+export const PAYROLL_LINE_SALARY_FIELDS = [...PAYROLL_LINE_MONEY_FIELDS, 'paymentMethod'] as const;
+
+/**
  * A payroll line. Employee fields are a snapshot taken at calculation. The money fields
  * (`PAYROLL_LINE_MONEY_FIELDS`) are absent when `salaryVisible` is false.
  */
@@ -761,6 +779,12 @@ export interface PayrollLine extends Names, SalaryVisibility {
   adjustmentAdditions?: Piastres;
   adjustmentDeductions?: Piastres;
   net?: Piastres;
+  /**
+   * How this line is paid, as the employee's method was at the line's last calculation (§6
+   * snapshot; approval recalculates, so an approved month keeps its split). Absent when
+   * `salaryVisible` is false.
+   */
+  paymentMethod?: PaymentMethod;
   /**
    * `NET_FLOORED` is left out when the line's money is (`salaryVisible` false): beside a visible
    * fixed amount it would hint at the pay (owner Q9, 2026-11-26).
@@ -850,6 +874,12 @@ export interface PayrollRun extends PayrollRunSummary {
    */
   pendingPenaltyLines: number;
   adjustments: PayrollAdjustment[];
+  /**
+   * The net of the lines in `totals`, split by payment method (§6, 2026-11-30) — Bank + Cash = the
+   * net. Only for a viewer who sees the pay of every line counted (lead decision 8: with few cash
+   * employees the split gives pay away); absent otherwise. The exports' buttons use its counts.
+   */
+  paymentSplit?: PaymentSplit;
 }
 
 export interface CreatePayrollRunRequest {
@@ -860,6 +890,11 @@ export interface PayrollRunQuery {
   search?: string;
   departmentId?: Uuid;
   flagged?: boolean;
+  /**
+   * Lines paid this way (§6). Matches only lines whose pay the viewer sees — the method is salary
+   * data — so the screen offers it only with salary access.
+   */
+  paymentMethod?: PaymentMethod;
   /** The lines' page (`limit` ≤ 500, a payroll table). */
   page?: number;
   limit?: number;
@@ -899,6 +934,28 @@ export interface Payslip extends PayrollLine {
    */
   notDeducted?: Piastres;
   school: { nameEn: string; nameAr: string; logoUrl: string | null };
+}
+
+/** One row of an approved run's cash list (§6): the line's snapshot and net, in code order. */
+export interface CashListLine extends Names {
+  employeeCode: string;
+  departmentNameEn: string;
+  departmentNameAr: string;
+  net: Piastres;
+}
+
+/**
+ * `GET /hr/payroll-runs/:id/cash-list?page&limit` — one page of the Cash lines of an APPROVED run,
+ * with how many there are and their total (over every page). Read page by page for print.
+ */
+export interface CashListPage {
+  month: Month;
+  items: CashListLine[];
+  total: number;
+  page: number;
+  limit: number;
+  /** The sum of every Cash line's net = the run's cash total. */
+  totalNet: Piastres;
 }
 
 /** `GET /hr/employees/:id/payroll-lines` — one employee's line in each run, newest month first. */

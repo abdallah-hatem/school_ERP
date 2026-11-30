@@ -6,7 +6,8 @@ import type { ReactNode } from 'react';
 import { RunLines } from './components/run-page';
 import { RunShell } from './components/run-shell';
 import { RunsList } from './components/runs-list';
-import { loadEmployeePayroll, loadPayslip, loadRun, loadRunLines, loadRuns } from './lib/load';
+import { CashListView } from './components/cash-list-view';
+import { loadCashList, loadEmployeePayroll, loadPayslip, loadRun, loadRunLines, loadRuns } from './lib/load';
 import { needsOwnLines, parseRunQuery, parseRunsQuery, type SearchParamsRecord } from './lib/run-query';
 import { PayrollI18n } from './messages';
 
@@ -83,6 +84,30 @@ export async function PayslipScreen({ locale, id, lineId }: { locale: Locale; id
     <PayrollI18n locale={locale}>
       {data.kind === 'ok' ? (
         <PayslipView payslip={data.payslip} backHref={backHref} />
+      ) : (
+        <PayslipUnavailable error={data.error} message={data.message} backHref={backHref} />
+      )}
+    </PayrollI18n>
+  );
+}
+
+/** An approved run's cash list (§6): one page on screen, every line printed; a draft has none yet. */
+export async function PayrollCashListScreen({
+  locale,
+  id,
+  searchParams,
+}: {
+  locale: Locale;
+  id: Uuid;
+  searchParams: SearchParamsRecord;
+}) {
+  const query = parseRunsQuery(searchParams);
+  const data = await loadCashList(id, query);
+  const backHref = `${payrollPath(locale)}/${id}`;
+  return (
+    <PayrollI18n locale={locale}>
+      {data.kind === 'ok' ? (
+        <CashListView runId={id} month={data.cashList.month} data={data.cashList} query={query} basePath={payrollPath(locale)} />
       ) : (
         <PayslipUnavailable error={data.error} message={data.message} backHref={backHref} />
       )}

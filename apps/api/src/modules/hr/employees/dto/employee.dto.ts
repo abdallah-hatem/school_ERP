@@ -7,6 +7,8 @@ import {
   GENDERS,
   Gender,
   INSURANCE_STATUSES,
+  PAYMENT_METHODS,
+  type PaymentMethod,
   InsuranceStatus,
   isValidEgyptianIban,
   isValidGraduationYear,
@@ -210,6 +212,14 @@ export class CreateEmployeeDto implements CreateEmployeeRequest {
   @IsString()
   @Satisfies<string>(isValidEgyptianIban, 'must be EG followed by 27 digits')
   iban?: string | null;
+
+  /**
+   * §3 (owner 2026-11-30): Bank needs an account number or an IBAN (service check, 400
+   * `BANK_DETAILS_REQUIRED`). Left out on create: Bank with bank details, Cash without.
+   */
+  @IsOptional()
+  @IsIn(PAYMENT_METHODS)
+  paymentMethod?: PaymentMethod;
 
   // ── Emergency contact (phone: the same rules as the employee phone) ──
 

@@ -21,6 +21,9 @@ Before the demo, on the demo database:
 - **Two or three employees insured** (employee → Edit → Social insurance: Insured, number, date,
   insured salary) **before the month is approved**, so the Payroll taxes statement has an Insured
   table and an insurance share.
+- **Older demo database** (seeded before 2026-11-30): after `prisma migrate deploy`, run the seed once
+  more — it gives the demo staff their bank details and pays the two security guards in cash
+  (the migration alone makes everyone without an account Cash).
 
 ## 1. Sign in
 - Open the app in Arabic (`/ar` — the default language is English). The sign-in page shows the school's logo and name before signing in.
@@ -170,14 +173,25 @@ then to HR.
 - **Approve payroll** → confirmation explains it recalculates once more and locks the month.
 - After approval: read-only, **Export bank sheet** downloads an Excel file, each row has a payslip.
   ✔ The run's **History** tab now starts with "Approved the payroll run for …" (Draft → Approved).
-  ✔ The sheet has the bank, account number and IBAN of each employee (empty where none is on file)
-  and a **Total** row at the bottom equal to the run's net.
+  ✔ The sheet lists the employees **paid by bank** only — everyone but the two security guards —
+  with the bank, account number and IBAN of each, and a **Total** row equal to the **Bank** figure in
+  the Net to pay tile (not the whole net).
+- **Cash list** (beside Export bank sheet): ✔ the two security guards, each with their net, an empty
+  Signature and Received on, and a **Total** equal to the tile's **Cash** figure. Bank + Cash = Net to
+  pay, checked by hand. **Print** opens A4 (try it on the phone too); **Export Excel** downloads the
+  same rows. ✔ In Arabic the list reads right to left.
+- ✔ The **Net to pay** tile lists additions, Bank and Cash as bullets; each line shows "Bank" or
+  "Cash" by the department, and **Paid by → Cash** leaves the two guards. Signed in as the
+  principal: no Bank / Cash anywhere, the net still shows.
 
 ## 8. Payslip
 - Open the payslip of the employee from step 3. ✔ Each penalty is listed with its level, days and
   amount, and they add up to the line's penalty total; lateness, adjustments and net match the line.
   ✔ Lateness shows the grace taken off, e.g. "130 minutes − 30 minutes grace = 100 minutes = 0.75
   day" (a run calculated before this change shows it after a Recalculate).
+  ✔ The employee fields say **Paid by: Bank** (a security guard's payslip: Cash).
+- Employee → Edit → **Salary payment**: ✔ the method is required; choosing **Bank** with no account
+  number or IBAN is refused under the account number; choosing **Cash** keeps the bank details.
 - Print → one A4 page, in Arabic and in English.
 - Settings → **Accounting** (signed in as System admin or Accountant): the payroll tax rule —
   monthly slices, martyrs' fund, insurance share. ✔ The example receipt shows Net pay 10,000.00,

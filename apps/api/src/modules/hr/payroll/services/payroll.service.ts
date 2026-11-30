@@ -3,8 +3,11 @@ import {
   AuditEntityType,
   ErrorCode,
   HrEvent,
-  PAYROLL_LINE_MONEY_FIELDS,
+  PAYROLL_LINE_SALARY_FIELDS,
+  PaymentMethod,
+  paymentSplit,
   type AdjustmentType,
+  type CashListPage,
   PayrollFlag,
   PayrollStatus,
   type Language,
@@ -53,6 +56,7 @@ import { HrRemindersService } from '../../reminders/hr-reminders.service';
 import { HrSettingsService } from '../../settings/hr-settings.service';
 import { LatenessService } from '../../staff-attendance/services/lateness.service';
 import { buildBankSheet } from '../bank-sheet';
+import { buildCashList } from '../cash-list';
 import type { CreateAdjustmentDto, PayrollRunQueryDto } from '../dto/payroll.dto';
 import {
   PayrollRunsRepository,
@@ -91,7 +95,7 @@ const TOTALS_MONEY_FIELDS = [
   'net',
 ] as const satisfies readonly (keyof PayrollTotals)[];
 
-/** A line; its money (`PAYROLL_LINE_MONEY_FIELDS`) left out unless `salaryVisible` (R7). */
+/** A line; its money and payment method (`PAYROLL_LINE_SALARY_FIELDS`) left out unless `salaryVisible` (R7). */
 function toLine(row: LineRow, salaryVisible: boolean): PayrollLine {
   const line = {
     ...row,
@@ -101,7 +105,7 @@ function toLine(row: LineRow, salaryVisible: boolean): PayrollLine {
     // "Deduct EGP 5,000" it would tell the viewer the pay is below that.
     flags: (row.flags as PayrollFlag[]).filter((f) => salaryVisible || f !== PayrollFlag.NET_FLOORED),
   };
-  return { ...withoutFields(line, PAYROLL_LINE_MONEY_FIELDS, salaryVisible), salaryVisible };
+  return { ...withoutFields(line, PAYROLL_LINE_SALARY_FIELDS, salaryVisible), salaryVisible };
 }
 
 /**
@@ -145,6 +149,15 @@ interface PayrollView {
  */
 export function totalsMoneyVisible(view: PayrollView): boolean {
   return view.lines.kind === 'all' || covers(view.salary, view.lines);
+}
+
+/**
+ * Whether the viewer sees the Bank / Cash split of the net (§6, lead decision 8): only when their
+ * salary scope covers every line they see — the method is salary-type (§3), and with few cash
+ * employees a whole-school cash total would give their pay away (unlike the run's net).
+ */
+export function paymentSplitVisible(view: PayrollView): boolean {
+  return covers(view.salary, view.lines);
 }
 
 /** A line's adjustment sums, net and flags after its adjustments changed (rest unchanged). */
@@ -232,8 +245,14 @@ export class PayrollService {
     const view = await this.view();
     const scope = employeeWhere(view.lines);
     const draft = run.status === PayrollStatus.DRAFT;
-    const filter = { search: query.search, departmentId: query.departmentId, flagged: query.flagged };
-    const [totals, page, adjustments, inRun, pendingPenalties, rulesChangedAt, recounted, rules, pendingPenaltyLines] = await Promise.all([
+    const filter = {
+      search: query.search,
+      departmentId: query.departmentId,
+      flagged: query.flagged,
+      paymentMethod: query.paymentMethod,
+    };
+    const splitShown = paymentSplitVisible(view);
+    const [totals, page, adjustments, inRun, pendingPenalties, rulesChangedAt, recounted, rules, pendingPenaltyLines, byMethod] = await Promise.all([
       this.repository.totalsFor([id], scope, salaryWhere(view)),
       this.repository.findLinesPage(id, filter, scope, query.page, query.limit, salaryWhere(view)),
       this.repository.findAdjustments(id, undefined, scope),
@@ -248,6 +267,7 @@ export class PayrollService {
         : false,
       this.hrSettings.get().then(runRules),
       draft ? this.repository.countPendingPenaltyLines(id, scope) : 0,
+      splitShown ? this.repository.netByPaymentMethod(id, scope) : null,
     ]);
     const lines = page.rows;
     // §6 B2: a leaver keeps their line for the month they still worked in; the screen says when they
@@ -281,6 +301,7 @@ export class PayrollService {
       linesPage: { total: page.total, page: page.page, limit: page.limit },
       pendingPenaltyLines,
       adjustments: adjustments.map((a) => toAdjustment(a, inRun, paid.has(a.employeeId))),
+      ...(byMethod ? { paymentSplit: paymentSplit(byMethod) } : {}),
     };
   }
 
@@ -607,13 +628,16 @@ export class PayrollService {
   }
 
   /**
-   * The `.xlsx` bank sheet of an APPROVED run, with its file name. It lists every employee's net,
-   * so it also needs every salary (`hr.employees.view_salary` at scope `all`, R7) — 403 otherwise.
+   * The `.xlsx` bank sheet of an APPROVED run, with its file name: its BANK lines (§6, 2026-11-30 —
+   * the method snapshot on the line), total = the run's bank total. It lists employees' nets, so it
+   * also needs every salary (`hr.employees.view_salary` at scope `all`, R7) — 403 otherwise. 409
+   * `NOTHING_TO_EXPORT` when no line is Bank (the screen disables the button and says why).
    */
   async bankSheet(id: Uuid, lang: Language): Promise<{ fileName: string; content: Buffer }> {
     if ((await this.access.salaryScope()).kind !== 'all') throw new ForbiddenException();
     const run = await this.findApproved(id);
-    const lines = await this.repository.findLines(id);
+    const lines = await this.repository.findLines(id, { paymentMethod: PaymentMethod.BANK });
+    if (lines.length === 0) throw conflict(ErrorCode.NOTHING_TO_EXPORT);
     // The bank details on file today (§6, GUESS): the account the money goes to now. They are
     // salary-type data (§3), covered by the salary scope `all` checked above.
     const bank = await this.employees.bankDetailsFor(lines.map((l) => l.employeeId));
@@ -625,6 +649,38 @@ export class PayrollService {
         lang,
       ),
     };
+  }
+
+  /**
+   * One page of an APPROVED run's cash list (§6, 2026-11-30): its CASH lines by code, how many and
+   * their total net — read page by page for print. The same access as the bank sheet: every salary
+   * (403 otherwise; the route also needs `hr.payroll.export_bank_sheet`).
+   */
+  async cashListPage(id: Uuid, page?: number, limit?: number): Promise<CashListPage> {
+    if ((await this.access.salaryScope()).kind !== 'all') throw new ForbiddenException();
+    const run = await this.findApproved(id);
+    const result = await this.repository.findCashListPage(id, page, limit);
+    return {
+      month: run.month,
+      items: result.rows,
+      total: result.total,
+      page: result.page,
+      limit: result.limit,
+      totalNet: result.totalNet,
+    };
+  }
+
+  /**
+   * The `.xlsx` cash list of an APPROVED run (§6, 2026-11-30): every CASH line with an empty
+   * signature and "received on", and the total. Access as the bank sheet's; 409 `NOTHING_TO_EXPORT`
+   * when no line is Cash.
+   */
+  async cashList(id: Uuid, lang: Language): Promise<{ fileName: string; content: Buffer }> {
+    if ((await this.access.salaryScope()).kind !== 'all') throw new ForbiddenException();
+    const run = await this.findApproved(id);
+    const rows = await this.repository.findCashList(id);
+    if (rows.length === 0) throw conflict(ErrorCode.NOTHING_TO_EXPORT);
+    return { fileName: `cash-list-${run.month}.xlsx`, content: await buildCashList(rows, lang) };
   }
 
   /**
@@ -672,6 +728,9 @@ export class PayrollService {
         // accounting works the month's taxes out from (§10).
         insuranceStatus: e.insuranceStatus,
         insuredSalary: e.insuredSalary,
+        // §6 (2026-11-30): how the line is paid, as the employee's method is now — retaken at every
+        // calculation, approval included, so an approved month's split never changes.
+        paymentMethod: e.paymentMethod,
         latenessMinutes: late?.minutes ?? 0,
         // The grace taken off the minutes at this calculation, so the payslip can show it (§5).
         latenessGraceMinutes: settings.lateness.graceMinutes,

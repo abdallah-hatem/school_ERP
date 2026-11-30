@@ -12,7 +12,10 @@
     "ending": "تنتهي هذا العام",
     "endingSub": "{start} – {end}",
     "decided": "تم القرار",
-    "decidedSub": "تجديد {renewing} · عدم تجديد {notRenewing}",
+    "decidedFacts": {
+      "renewing": "تجديد {renewing}",
+      "notRenewing": "عدم تجديد {notRenewing}"
+    },
     "open": "بلا قرار",
     "openSub": {
       "zero": "لا عقود انتهت بلا قرار",
@@ -23,7 +26,10 @@
       "other": "{count} عقد انتهى بلا قرار"
     },
     "notices": "إخطارات مستلمة",
-    "noticesSub": "مبكر {early} · متأخر {late}",
+    "noticesFacts": {
+      "early": "مبكر {early}",
+      "late": "متأخر {late}"
+    },
     "toDeactivate": "لإلغاء التفعيل",
     "toDeactivateSub": "لم يُجدد أو انتهى، وما زال نشطًا",
     "carriedOverSub": {
