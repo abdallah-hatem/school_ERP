@@ -803,6 +803,16 @@ phase live in `docs/build-log/`.
   cash list print overflows on phones, tiles that join facts with "·" become bullets app-wide (+ guard),
   export buttons for users without every salary, the cash list skeleton's month.
 
+- 2026-11-30 — Merged into `dev`: **#335 payment method (Bank / Cash)** — each employee is paid by
+  bank or cash (bank needs an account number or IBAN; switching to cash keeps the details); each
+  payroll line keeps the month's method, so approved months never change; the bank sheet lists bank
+  lines only, a new **cash list** (screen, A4 print, Excel) lists cash lines with Signature and Received
+  on; the run page filters by method and shows the split (hidden without salary access); payslip "Paid
+  by". Review fixes: field errors clear of the sticky save bar on every form (+ phone guard), cash list
+  stacks on phones (+ no-sideways-scroll check), tiles list one fact per bullet app-wide (+ guard),
+  export buttons hidden without every salary. 16 blind scenarios as tests. Open for the HR session:
+  cheques, the bank's own transfer file format.
+
 ## Next up
 
 - **Contracts round 3** (owner, 2026-11-24): fix the rest of the time-walk review's findings (B1 done in
@@ -818,12 +828,6 @@ phase live in `docs/build-log/`.
   features with the people who will use it. Everything built so far follows our own reading of the
   rules (the GUESS items in docs/business); the session turns them into DECIDED or changes. Before it:
   a plain-words list of every GUESS to go through. Not scheduled yet.
-- **Cash-paid employees** (owner, 2026-11-30: "of course they will have some paid in cash"): today
-  the bank sheet lists every employee and leaves empty cells for anyone without an account. Needed: a
-  payment method on each employee (bank or cash; cheque if the HR session says so), a bank sheet with
-  bank-paid staff only, and a cash list (print/export, with a signature column) for the rest. Open for
-  the HR session: cheques, and the bank's own bulk-transfer file format (ask for a sample). **Being
-  built** 2026-11-30 on `feature/payment-method` (owner: "build now"), bank and cash only.
 - **National ID required** (owner, 2026-11-30: "of course its required"): today it is optional (§3,
   GUESS). Make it required (14 digits, unique) on add and edit; existing employees without one are
   listed for HR to fill, not blocked from other edits until then. After `feature/payment-method`
