@@ -237,8 +237,8 @@ function CashRow({ line }: { line: CashListLine | undefined }) {
       <td className={cell}>{line ? (locale === 'ar' ? line.departmentNameAr : line.departmentNameEn) : bar('w-20')}</td>
       <td className={cn(cell, 'text-end font-bold')}>{line ? <Money value={line.net} currency={false} /> : <SkeletonText figures width="w-16" />}</td>
       {/* Filled on paper: the employee signs and dates on receipt. */}
-      <td className={cn(cell, 'h-10')} />
-      <td className={cell} />
+      <td className={cn(cell, 'border-border h-10 border-s')} />
+      <td className={cn(cell, 'border-border border-s')} />
     </tr>
   );
 }
