@@ -795,6 +795,14 @@ phase live in `docs/build-log/`.
 - 2026-11-30 — Owner: the load check waits until we sit with the school's HR department and confirm
   the full flow and features; so far the rules follow our own reading (GUESS). Queued both.
 
+- 2026-11-30 — **#335 payment method** opened (16 blind scenarios as tests; lead decided the 17 gaps:
+  bank details = account number or IBAN, Cash keeps them, old approved runs Bank, net-0 lines on the
+  cash list, empty export = disabled button with the reason, split hidden without salary access, own
+  method refused, payslip "Paid by"). Independent review: no blockers. Fixes in progress on the same PR:
+  the sticky save bar hides field errors on every form (fixed once in shared code + a phone guard), the
+  cash list print overflows on phones, tiles that join facts with "·" become bullets app-wide (+ guard),
+  export buttons for users without every salary, the cash list skeleton's month.
+
 ## Next up
 
 - **Contracts round 3** (owner, 2026-11-24): fix the rest of the time-walk review's findings (B1 done in
