@@ -810,6 +810,11 @@ phase live in `docs/build-log/`.
   features with the people who will use it. Everything built so far follows our own reading of the
   rules (the GUESS items in docs/business); the session turns them into DECIDED or changes. Before it:
   a plain-words list of every GUESS to go through. Not scheduled yet.
+- **Cash-paid employees** (owner, 2026-11-30: "of course they will have some paid in cash"): today
+  the bank sheet lists every employee and leaves empty cells for anyone without an account. Needed: a
+  payment method on each employee (bank or cash; cheque if the HR session says so), a bank sheet with
+  bank-paid staff only, and a cash list (print/export, with a signature column) for the rest. Open for
+  the HR session: cheques, and the bank's own bulk-transfer file format (ask for a sample). Not started.
 - **Load check at the school's size** (2026-11-28; owner 2026-11-30: after the HR session, once the
   flows are confirmed): on a throwaway database seed 700 employees and
   ~5,000 students; time payroll month generation and approval, printing a whole payroll month (every
