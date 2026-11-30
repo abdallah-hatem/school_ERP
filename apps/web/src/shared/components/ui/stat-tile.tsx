@@ -164,7 +164,7 @@ export function StatTileSubSkeleton({
 }
 
 /** Facts joined into one line ("Penalties EGP 10 · Lateness EGP 5"): a tile lists them as `TileFacts`. */
-export const JOINED_FACTS = /\s[·;]\s/;
+export const JOINED_FACTS = /\s·\s|[;؛]\s/;
 
 /**
  * A tile's sub line is one fact; several are `TileFacts`, one bullet each (owner, review of #335).
