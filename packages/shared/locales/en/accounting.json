@@ -67,8 +67,8 @@
         "insuranceSub": "The employees' share, paid by the school",
         "taxes": "Taxes",
         "taxesFacts": {
-          "incomeTax": "Income tax {amount}",
-          "martyrTax": "Martyrs' fund {amount}"
+          "incomeTax": "Income tax",
+          "martyrTax": "Martyrs' fund"
         },
         "gross": "Gross",
         "grossSub": "Net + insurance + taxes"

@@ -203,6 +203,8 @@
    */
   html:has([data-slot='form-action-bar'][data-sticky]) {
     scroll-padding-bottom: 11rem;
+    /* …and below the phone's sticky top bar, so the field itself isn't under it either. */
+    scroll-padding-top: 6rem;
   }
   body {
     @apply bg-background font-sans text-foreground;

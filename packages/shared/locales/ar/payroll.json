@@ -65,23 +65,23 @@
   "tiles": {
     "employees": "الموظفون",
     "employeesFacts": {
-      "ready": "جاهز {ready}",
-      "review": "للمراجعة {review}"
+      "ready": "{ready} جاهز",
+      "review": "{review} للمراجعة"
     },
     "gross": "الرواتب",
     "grossSub": "الراتب الأساسي × نظام العمل",
     "deductions": "الخصومات والجزاءات",
     "deductionsFacts": {
-      "penalties": "الجزاءات {amount}",
-      "lateness": "التأخير {amount}",
-      "adjustments": "التسويات {amount}"
+      "penalties": "الجزاءات",
+      "lateness": "التأخير",
+      "adjustments": "التسويات"
     },
     "net": "الصافي المستحق",
     "netSub": "الرواتب ناقص الخصومات، زائد الإضافات {additions}",
     "netSplit": {
-      "additions": "الإضافات {amount}",
-      "bank": "بنك {amount}",
-      "cash": "نقدًا {amount}"
+      "additions": "الإضافات",
+      "bank": "بنك",
+      "cash": "نقدًا"
     }
   },
   "table": {

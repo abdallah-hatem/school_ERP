@@ -478,9 +478,9 @@ export function RunTiles({ totals, split }: { totals: PayrollRun['totals'] | und
           <TileFacts
             loading={loading}
             facts={[
-              t('payroll.tiles.deductionsFacts.penalties', { amount: money(x.penaltyAmount) }),
-              t('payroll.tiles.deductionsFacts.lateness', { amount: money(x.latenessAmount) }),
-              t('payroll.tiles.deductionsFacts.adjustments', { amount: money(x.adjustmentDeductions) }),
+              { label: t('payroll.tiles.deductionsFacts.penalties'), value: money(x.penaltyAmount) },
+              { label: t('payroll.tiles.deductionsFacts.lateness'), value: money(x.latenessAmount) },
+              { label: t('payroll.tiles.deductionsFacts.adjustments'), value: money(x.adjustmentDeductions) },
             ]}
           />
         }
@@ -500,8 +500,8 @@ export function RunTiles({ totals, split }: { totals: PayrollRun['totals'] | und
               loading={loading}
               feature
               facts={[
-                t('payroll.tiles.netSplit.additions', { amount: money(x.adjustmentAdditions) }),
-                ...PAYMENT_METHODS.map((m) => t(`payroll.tiles.netSplit.${m.toLowerCase()}`, { amount: money(s[m].net) })),
+                { label: t('payroll.tiles.netSplit.additions'), value: money(x.adjustmentAdditions) },
+                ...PAYMENT_METHODS.map((m) => ({ label: t(`payroll.tiles.netSplit.${m.toLowerCase()}`), value: money(s[m].net) })),
               ]}
             />
           ) : totals ? (

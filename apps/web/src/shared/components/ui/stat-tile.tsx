@@ -178,21 +178,32 @@ export function assertOneFactPerLine(sub: ReactNode): void {
   }
 }
 
+/** One fact under a tile's figure: a sentence ("38 ready"), or a label and its amount. */
+export type TileFact = string | { label: string; value: string };
+
 /**
  * Several facts under a tile's figure, one bullet each (e.g. penalties, lateness and adjustments
- * under "Deductions"). `loading`: each fact drawn as bars of its own typical text, so a narrow tile
- * wraps onto as many lines as the loaded one; `feature` lightens the bars on the teal tile.
+ * under "Deductions"). A `{ label, value }` fact keeps its amount whole: in a narrow tile (a phone's
+ * half-width one) the amount takes its own line under the label, so the fact is two lines there and
+ * one in a wide tile, whatever its digits — which keeps the loading shape (`loading`: each part
+ * drawn as bars of its own typical text) as tall as the loaded tile. `feature` lightens the bars on
+ * the teal tile.
  */
-export function TileFacts({ facts, loading = false, feature = false }: { facts: string[]; loading?: boolean; feature?: boolean }) {
+export function TileFacts({ facts, loading = false, feature = false }: { facts: TileFact[]; loading?: boolean; feature?: boolean }) {
+  const text = (part: string) =>
+    loading ? <SkeletonProse className={feature ? 'bg-primary-foreground/20' : undefined}>{part}</SkeletonProse> : part;
   return (
     <ul data-tile-facts="" className="flex flex-col gap-0.5">
       {facts.map((fact, i) => (
-        <li key={`${i}-${fact}`} className="flex gap-1.5">
+        <li key={i} className="flex gap-1.5">
           <span aria-hidden="true">•</span>
-          {loading ? (
-            <SkeletonProse className={feature ? 'bg-primary-foreground/20' : undefined}>{fact}</SkeletonProse>
+          {typeof fact === 'string' ? (
+            <span className="min-w-0">{text(fact)}</span>
           ) : (
-            <span className="min-w-0">{fact}</span>
+            <span className="min-w-0">
+              {text(fact.label)}{' '}
+              <span className="whitespace-nowrap @max-[14rem]/tile:block">{text(fact.value)}</span>
+            </span>
           )}
         </li>
       ))}

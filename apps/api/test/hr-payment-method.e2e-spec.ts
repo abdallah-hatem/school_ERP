@@ -151,6 +151,11 @@ describe('HR payroll — payment method, Bank or Cash (blind scenarios, e2e)', (
   const cashListReq = (id: string) => http(app).get(`/hr/payroll-runs/${id}/cash-list/export`).buffer(true).parse(binary);
   const bankSheet = async (id: string) => readXlsx(await bankSheetReq(id).set('Accept-Language', 'en').expect(200));
   const cashListFile = async (id: string, lang = 'en') => readXlsx(await cashListReq(id).set('Accept-Language', lang).expect(200));
+  /** A refused export answers JSON (the error code), not a file: read without the binary parser. */
+  const exportError = async (path: 'bank-sheet' | 'cash-list/export', id: string, status: number) =>
+    (await http(app).get(`/hr/payroll-runs/${id}/${path}`).expect(status)).body.error as string;
+  /** An audit entry as text (its id is a BigInt, which JSON can't write). */
+  const entryText = (entry: unknown) => JSON.stringify(entry, (_k, v: unknown) => (typeof v === 'bigint' ? String(v) : v));
   const cashList = async (id: string) => (await http(app).get(`/hr/payroll-runs/${id}/cash-list`).expect(200)).body.data as CashListPage;
   /** The data rows of a sheet (no header, no total): [code, net]. */
   const rowsOf = (sheet: ExcelJS.Worksheet, netCol: number) => {
@@ -243,7 +248,7 @@ describe('HR payroll — payment method, Bank or Cash (blind scenarios, e2e)', (
     const saved = await employee({ hireDate: day(m(2), 15), paymentMethod: 'CASH' });
     expect(saved).toMatchObject({ paymentMethod: 'CASH', bankAccountNumber: null });
     const entry = await db.auditEntry.findFirstOrThrow({ where: { entityId: saved.id, action: 'hr.employee.create' } });
-    expect(JSON.stringify(entry)).toContain('CASH');
+    expect(entryText(entry)).toContain('CASH');
     // Hired on the 15th: in February's run, full month (no pro-rata), as Cash.
     const run = await createRun(m(2));
     expect(lineOf(run, saved.id)).toMatchObject({ paymentMethod: 'CASH', net: AMIRA });
@@ -266,7 +271,7 @@ describe('HR payroll — payment method, Bank or Cash (blind scenarios, e2e)', (
     expect(await filtered(draft, 'BANK')).toEqual([p.amira, p.karim].sort());
     expect(await filtered(draft)).toHaveLength(4);
     // A draft offers no bank sheet and no cash list.
-    expect((await bankSheetReq(run.id).expect(409)).body.error).toBe(ErrorCode.PAYROLL_NOT_APPROVED);
+    expect(await exportError('bank-sheet', run.id, 409)).toBe(ErrorCode.PAYROLL_NOT_APPROVED);
     expect((await http(app).get(`/hr/payroll-runs/${run.id}/cash-list`).expect(409)).body.error).toBe(ErrorCode.PAYROLL_NOT_APPROVED);
   });
 
@@ -354,7 +359,7 @@ describe('HR payroll — payment method, Bank or Cash (blind scenarios, e2e)', (
     expect(rowsOf(sheet, 8)).toHaveLength(4);
     expect(totalOf(sheet, 8)).toBe(30_300);
     // Scenario 13: no Cash line → nothing to list (the screen disables the button and says why).
-    expect((await cashListReq(april.id).expect(409)).body.error).toBe(ErrorCode.NOTHING_TO_EXPORT);
+    expect(await exportError('cash-list/export', april.id, 409)).toBe(ErrorCode.NOTHING_TO_EXPORT);
     expect(await cashList(april.id)).toMatchObject({ items: [], total: 0, totalNet: 0 });
 
     const may = await createRun(m(5));
@@ -428,7 +433,7 @@ describe('HR payroll — payment method, Bank or Cash (blind scenarios, e2e)', (
       where: { entityId: p.bassem, action: 'hr.employee.update' },
       orderBy: { at: 'desc' },
     });
-    expect(JSON.stringify(entry)).toContain('paymentMethod');
+    expect(entryText(entry)).toContain('paymentMethod');
     // Decision 4: June's bank sheet reads today's details — his row stays, its cells empty.
     const sheet = await bankSheet(june.id);
     const row = sheet.getRow(sheet.getColumn(1).values.indexOf(await code(p.bassem)));
@@ -445,7 +450,7 @@ describe('HR payroll — payment method, Bank or Cash (blind scenarios, e2e)', (
     expectSplit(approved, 0, 1_830_000);
     expect(rowsOf(await cashListFile(approved.id), 4)).toHaveLength(3);
     expect(totalOf(await cashListFile(approved.id), 4)).toBe(18_300);
-    expect((await bankSheetReq(approved.id).expect(409)).body.error).toBe(ErrorCode.NOTHING_TO_EXPORT);
+    expect(await exportError('bank-sheet', approved.id, 409)).toBe(ErrorCode.NOTHING_TO_EXPORT);
     expect(await filtered(approved, 'BANK')).toEqual([]);
   });
 
@@ -467,7 +472,7 @@ describe('HR payroll — payment method, Bank or Cash (blind scenarios, e2e)', (
       // A method filter matches nothing they can't see the pay of.
       expect(await filtered(seen, 'CASH')).toEqual([]);
       expect(await getEmployee(p.dina)).not.toHaveProperty('paymentMethod');
-      await bankSheetReq(run.id).expect(403);
+      await http(app).get(`/hr/payroll-runs/${run.id}/bank-sheet`).expect(403);
       await http(app).get(`/hr/payroll-runs/${run.id}/cash-list`).expect(403);
     });
     // The activity log says the method changed, without the values.

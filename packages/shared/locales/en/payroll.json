@@ -72,16 +72,16 @@
     "grossSub": "Basic salary × work system",
     "deductions": "Deductions & penalties",
     "deductionsFacts": {
-      "penalties": "Penalties {amount}",
-      "lateness": "Lateness {amount}",
-      "adjustments": "Adjustments {amount}"
+      "penalties": "Penalties",
+      "lateness": "Lateness",
+      "adjustments": "Adjustments"
     },
     "net": "Net to pay",
     "netSub": "Salaries minus deductions, plus additions {additions}",
     "netSplit": {
-      "additions": "Additions {amount}",
-      "bank": "Bank {amount}",
-      "cash": "Cash {amount}"
+      "additions": "Additions",
+      "bank": "Bank",
+      "cash": "Cash"
     }
   },
   "table": {

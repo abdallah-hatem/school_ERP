@@ -67,8 +67,8 @@
         "insuranceSub": "حصة الموظفين، تدفعها المدرسة",
         "taxes": "الضرائب",
         "taxesFacts": {
-          "incomeTax": "كسب العمل {amount}",
-          "martyrTax": "صندوق الشهداء {amount}"
+          "incomeTax": "كسب العمل",
+          "martyrTax": "صندوق الشهداء"
         },
         "gross": "الإجمالي",
         "grossSub": "الصافي + التأمينات + الضرائب"

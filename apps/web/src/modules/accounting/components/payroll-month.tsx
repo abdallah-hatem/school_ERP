@@ -472,8 +472,8 @@ function MonthTiles({ month }: { month: AccountingPayrollMonth | undefined }) {
           <TileFacts
             loading={loading}
             facts={[
-              t('accounting.payroll.month.tiles.taxesFacts.incomeTax', { amount: formatMoneyText(taxes.incomeTax, locale, unit) }),
-              t('accounting.payroll.month.tiles.taxesFacts.martyrTax', { amount: formatMoneyText(taxes.martyrTax, locale, unit) }),
+              { label: t('accounting.payroll.month.tiles.taxesFacts.incomeTax'), value: formatMoneyText(taxes.incomeTax, locale, unit) },
+              { label: t('accounting.payroll.month.tiles.taxesFacts.martyrTax'), value: formatMoneyText(taxes.martyrTax, locale, unit) },
             ]}
           />
         }
