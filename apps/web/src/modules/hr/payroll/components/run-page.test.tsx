@@ -691,6 +691,94 @@ describe('RunPage — a navigation landing after a mutation', () => {
   });
 });
 
+describe('RunPage — payment method (§6, 2026-11-30)', () => {
+  const SPLIT = { BANK: { employees: 1, net: 1_400_000 }, CASH: { employees: 1, net: 1_353_333 } };
+  const withMethods = (overrides: Parameters<typeof run>[0] = {}) =>
+    run({
+      lines: [{ ...MONA, paymentMethod: 'BANK' }, { ...SALMA, paymentMethod: 'CASH' }],
+      paymentSplit: SPLIT,
+      ...overrides,
+    });
+
+  it('the "Paid by" filter puts the method in the URL (the API filters); choosing all clears it', async () => {
+    const user = userEvent.setup();
+    renderRun({ run: withMethods() });
+    await user.click(screen.getByRole('combobox', { name: 'Paid by' }));
+    await user.click(await screen.findByRole('option', { name: 'Cash' }));
+    expect(router.push).toHaveBeenCalledWith(`/en/payroll/${RUN_ID}?paymentMethod=CASH`, { scroll: false });
+
+    router.push.mockReset();
+    cleanup();
+    renderRun({ run: withMethods(), query: { paymentMethod: 'CASH' } });
+    await user.click(screen.getByRole('combobox', { name: 'Paid by' }));
+    await user.click(await screen.findByRole('option', { name: 'Bank and cash' }));
+    expect(router.push).toHaveBeenCalledWith(`/en/payroll/${RUN_ID}`, { scroll: false });
+  });
+
+  it('each line carries a small marker of how it is paid', () => {
+    renderRun({ run: withMethods() });
+    expect(screen.getAllByTestId('line-payment-method').map((m) => m.textContent)).toEqual(
+      expect.arrayContaining(['Bank', 'Cash']),
+    );
+  });
+
+  it('without salary access: no filter, no marker, no split (scenario 14)', () => {
+    const hidden = run({
+      lines: [{ ...MONA, salaryVisible: false }, { ...SALMA, salaryVisible: false }],
+    });
+    renderRun({ run: hidden }, 'en', sessionWithout('hr.employees.view_salary'));
+    expect(screen.queryByRole('combobox', { name: 'Paid by' })).toBeNull();
+    expect(screen.queryAllByTestId('line-payment-method')).toHaveLength(0);
+    expect(screen.queryByTestId('net-split')).toBeNull();
+  });
+
+  it('the Net tile lists one fact per bullet: additions, bank and cash', () => {
+    renderRun({ run: withMethods() });
+    const items = within(screen.getByTestId('net-split'))
+      .getAllByRole('listitem')
+      .map((li) => li.textContent?.replace(/\s/g, ' '));
+    expect(items).toEqual(['• Additions EGP 0.00', '• Bank EGP 14,000.00', '• Cash EGP 13,533.33']);
+  });
+
+  it('an approved run offers the cash list beside the bank sheet', () => {
+    renderRun({ run: withMethods({ status: 'APPROVED', approvedAt: '2026-11-30T10:00:00.000Z' }) });
+    expect((screen.getByRole('button', { name: 'Export bank sheet' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByRole('link', { name: 'Cash list' }).getAttribute('href')).toBe(`/en/payroll/${RUN_ID}/cash-list`);
+  });
+
+  it('a draft offers neither: both wait for approval', () => {
+    renderRun({ run: withMethods() });
+    expect((screen.getByRole('button', { name: 'Export bank sheet' }) as HTMLButtonElement).disabled).toBe(true);
+    const cash = screen.getByRole('button', { name: 'Cash list' }) as HTMLButtonElement;
+    expect(cash.disabled).toBe(true);
+    expect(cash.title).toBe('The cash list is available once the run is approved.');
+  });
+
+  it('all_bank_month_gives_empty_cash_list: the cash list is disabled and the page says why (scenario 13, decision 7)', () => {
+    renderRun({
+      run: withMethods({
+        status: 'APPROVED',
+        approvedAt: '2026-11-30T10:00:00.000Z',
+        paymentSplit: { BANK: { employees: 2, net: 2_753_333 }, CASH: { employees: 0, net: 0 } },
+      }),
+    });
+    expect((screen.getByRole('button', { name: 'Cash list' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getAllByRole('note').map((n) => n.textContent).join(' ')).toContain('No cash-paid employees this month.');
+  });
+
+  it('all_cash_month_gives_empty_bank_sheet: the bank sheet is disabled and the page says why (scenario 12)', () => {
+    renderRun({
+      run: withMethods({
+        status: 'APPROVED',
+        approvedAt: '2026-11-30T10:00:00.000Z',
+        paymentSplit: { BANK: { employees: 0, net: 0 }, CASH: { employees: 2, net: 2_753_333 } },
+      }),
+    });
+    expect((screen.getByRole('button', { name: 'Export bank sheet' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getAllByRole('note').map((n) => n.textContent).join(' ')).toContain('No bank-paid employees this month.');
+  });
+});
+
 describe('RunTiles — worst-case amounts (break-ui)', () => {
   // 500 employees at the largest salary the API accepts (EGP 21,474,836.47), deductions above a
   // salary, a net floored at 0.

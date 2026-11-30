@@ -458,4 +458,84 @@ describe('EmployeeForm', () => {
     expect(await screen.findByText(/Enter a phone number of 7 to 20 characters/)).toBeTruthy();
     expect(update).not.toHaveBeenCalled();
   });
+
+  describe('Payment method (§3, owner 2026-11-30)', () => {
+    const methodField = () => screen.getByRole('combobox', { name: /Payment method/ });
+    const account = () => screen.getByRole('textbox', { name: /Account number/ });
+    const needsDetails = 'Paid by bank: add an account number or an IBAN, or choose Cash.';
+
+    it('a new employee starts on Bank, required, and saving without an account number or IBAN is refused under the account', async () => {
+      const user = userEvent.setup();
+      renderForm();
+      expect(methodField().textContent).toContain('Bank');
+      expect(screen.getByText('Required for Bank: an account number or an IBAN.')).toBeTruthy();
+      await user.click(screen.getByRole('button', { name: 'Save employee' }));
+      expect(await screen.findByText(needsDetails)).toBeTruthy();
+      expect(account().getAttribute('aria-invalid')).toBe('true');
+      expect(create).not.toHaveBeenCalled();
+    });
+
+    it('switching a cash employee to Bank without details is refused; with an account it sends both', async () => {
+      const user = userEvent.setup();
+      update.mockResolvedValue(ok(employee));
+      renderForm({ editing: employee });
+      expect(methodField().textContent).toContain('Cash');
+      await user.click(methodField());
+      await user.click(await screen.findByRole('option', { name: 'Bank' }));
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      expect(await screen.findByText(needsDetails)).toBeTruthy();
+      expect(update).not.toHaveBeenCalled();
+
+      await user.type(account(), '0123456789');
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      await waitFor(() =>
+        expect(update).toHaveBeenCalledWith('e-mona', { paymentMethod: 'BANK', bankAccountNumber: '0123456789' }),
+      );
+    });
+
+    it('switching to Cash keeps the bank details and sends only the method (decision 2)', async () => {
+      const user = userEvent.setup();
+      const banked = { ...employee, paymentMethod: 'BANK' as const, bankName: 'NBE', bankAccountNumber: '111' };
+      update.mockResolvedValue(ok(banked));
+      renderForm({ editing: banked });
+      await user.click(methodField());
+      await user.click(await screen.findByRole('option', { name: 'Cash' }));
+      expect(account()).toHaveProperty('value', '111');
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      await waitFor(() => expect(update).toHaveBeenCalledWith('e-mona', { paymentMethod: 'CASH' }));
+    });
+
+    it('a server BANK_DETAILS_REQUIRED lands on the account number', async () => {
+      const user = userEvent.setup();
+      update.mockResolvedValue({
+        success: false,
+        status: 400,
+        error: 'BANK_DETAILS_REQUIRED',
+        message: 'An employee paid by bank needs an account number or an IBAN. Add one, or choose Cash.',
+      } as never);
+      renderForm({ editing: { ...employee, paymentMethod: 'BANK', bankAccountNumber: '111' } });
+      await user.type(screen.getByRole('textbox', { name: /Fingerprint ID/ }), '9');
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      await waitFor(() => expect(account().getAttribute('aria-invalid')).toBe('true'));
+    });
+
+    it('without salary access the method is neither shown nor sent (R7)', async () => {
+      const user = userEvent.setup();
+      const hidden: Record<string, unknown> = { ...employee, salaryVisible: false };
+      for (const f of ['basicSalary', 'insuredSalary', 'bankName', 'bankAccountNumber', 'iban', 'paymentMethod']) delete hidden[f];
+      update.mockResolvedValue(ok(hidden as unknown as Employee));
+      renderForm({ editing: hidden as unknown as Employee });
+      expect(screen.queryByRole('combobox', { name: /Payment method/ })).toBeNull();
+      const phone = screen.getByRole('textbox', { name: /^Phone/ });
+      await user.clear(phone);
+      await user.type(phone, '01012345678');
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      await waitFor(() => expect(update).toHaveBeenCalledWith('e-mona', { phone: '01012345678' }));
+    });
+
+    it('Arabic: the field and its choices are translated', () => {
+      renderForm({ editing: employee, locale: 'ar' });
+      expect(screen.getByRole('combobox', { name: /طريقة صرف الراتب/ }).textContent).toContain('نقدًا');
+    });
+  });
 });

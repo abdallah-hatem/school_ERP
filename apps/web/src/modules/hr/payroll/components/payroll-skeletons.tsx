@@ -7,7 +7,8 @@ import type { ReactNode } from 'react';
 import { RecordHistorySkeleton } from '@/core/audit';
 import { DataTable } from '@/shared/components/data-table/data-table';
 import { PageHeader } from '@/shared/components/layout/page-header';
-import { ExportIcon } from '@/shared/components/ui/icons';
+import { CashListIcon, ExportIcon } from '@/shared/components/ui/icons';
+import { CashListSkeletonView } from './cash-list-view';
 import { SkeletonButton, SkeletonPill, SkeletonProse } from '@/shared/components/ui/skeleton';
 import { useTranslation } from '@/shared/providers/i18n-provider';
 import { parseRunQuery, parseRunsQuery } from '../lib/run-query';
@@ -69,10 +70,16 @@ function RunShellSkeleton({ children }: { children: ReactNode }) {
         breadcrumbs={[{ label: t('payroll.title'), href: basePath }, { label: ' ' }]}
         breadcrumbsLabel={t('ui.shell.breadcrumbs')}
         actions={
-          <SkeletonButton>
-            <ExportIcon />
-            {t('payroll.actions.exportBankSheet')}
-          </SkeletonButton>
+          <>
+            <SkeletonButton>
+              <ExportIcon />
+              {t('payroll.actions.exportBankSheet')}
+            </SkeletonButton>
+            <SkeletonButton>
+              <CashListIcon />
+              {t('payroll.actions.cashList')}
+            </SkeletonButton>
+          </>
         }
       />
       <RunTabs runHref={`${basePath}/${id}`} />
@@ -201,6 +208,17 @@ export function EmployeePayrollSkeleton() {
         page={query.page}
         limit={query.limit}
       />
+    </PayrollI18n>
+  );
+}
+
+/** An approved run's cash list while it loads (§6): its buttons, A4 card, header and table. */
+export function CashListSkeleton() {
+  const { locale } = useTranslation();
+  const { id } = useParams<{ id: string }>();
+  return (
+    <PayrollI18n locale={locale}>
+      <CashListSkeletonView runId={id} basePath={`/${locale}/payroll`} />
     </PayrollI18n>
   );
 }

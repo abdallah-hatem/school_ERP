@@ -237,6 +237,8 @@ export const RecalculateIcon = duotone(ArrowsClockwise, 'Recalculate');
 export const ExportIcon = duotone(FileArrowDown, 'Export');
 export const ApproveIcon = duotone(SealCheck, 'Approve');
 export const PrintIcon = duotone(Printer, 'Print');
+/** The cash list of an approved payroll run (§6): the employees paid in cash, who sign on receipt. */
+export const CashListIcon = duotone(HandCoins, 'CashList');
 export const AdjustIcon = duotone(PlusMinus, 'Adjust');
 export const NewPeriodIcon = duotone(CalendarPlus, 'NewPeriod');
 

@@ -3,7 +3,7 @@
 ## Built (demo, target 2026-11-22)
 
 Sign-in · dashboard · employees · lists (departments, stages, job titles, employee grades) · penalty catalogue and
-penalty records · monthly lateness · payroll run, payslip, bank sheet · settings · Arabic/English ·
+penalty records · monthly lateness · payroll run, payslip, bank sheet, cash list · settings · Arabic/English ·
 responsive layout.
 
 ## Planned (from the client's documents, after the demo)

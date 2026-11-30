@@ -25,6 +25,7 @@ import { ConfirmDialog } from '@/shared/components/ui/confirm-dialog';
 import {
   ApproveIcon,
   BlockedIcon,
+  CashListIcon,
   CloseIcon,
   ExportIcon,
   PendingIcon,
@@ -201,6 +202,14 @@ export function RunShell({ basePath, penaltiesHref, run: serverRun, asOf: server
 
   const draft = run.status === PayrollStatus.DRAFT;
   const monthLabel = formatMonth(run.month, locale);
+  // §6 (lead decision 7): an approved run with no Bank (or no Cash) line has nothing for that
+  // export — its button is disabled and the reason is said, never an empty file. The split comes
+  // only to a viewer with every salary, who is also the only one the exports serve.
+  const noBankLines = !draft && run.paymentSplit?.BANK.employees === 0;
+  const noCashLines = !draft && run.paymentSplit?.CASH.employees === 0;
+  const bankSheetBlocked = draft ? t('payroll.actions.bankSheetAfterApproval') : noBankLines ? t('payroll.actions.noBankLines') : null;
+  const cashListBlocked = draft ? t('payroll.actions.cashListAfterApproval') : noCashLines ? t('payroll.actions.noCashLines') : null;
+  const exportNoteId = useId();
   // The live count comes from the server; the lines' flags only reflect the last calculation
   // (how many lines still carry the flag is counted by the API over every line, not this page).
   const staleFlags = run.pendingPenaltyLines > 0;
@@ -255,15 +264,35 @@ export function RunShell({ basePath, penaltiesHref, run: serverRun, asOf: server
               ) : null}
               <Can permission="hr.payroll.export_bank_sheet">
                 <Button
-                  className={draft ? 'cursor-not-allowed' : 'cursor-pointer'}
-                  disabled={draft}
-                  title={draft ? t('payroll.actions.bankSheetAfterApproval') : undefined}
+                  className={bankSheetBlocked ? 'cursor-not-allowed' : 'cursor-pointer'}
+                  disabled={bankSheetBlocked !== null}
+                  title={bankSheetBlocked ?? undefined}
+                  aria-describedby={!draft && bankSheetBlocked ? exportNoteId : undefined}
                   loading={exporting}
                   onClick={() => void exportBankSheet()}
                 >
                   {exporting ? null : <ExportIcon />}
                   {t('payroll.actions.exportBankSheet')}
                 </Button>
+                {/* §6 (2026-11-30): the approved run's cash list, to print or export, beside the bank sheet. */}
+                {cashListBlocked ? (
+                  <Button
+                    className="cursor-not-allowed"
+                    disabled
+                    title={cashListBlocked}
+                    aria-describedby={!draft ? exportNoteId : undefined}
+                  >
+                    <CashListIcon />
+                    {t('payroll.actions.cashList')}
+                  </Button>
+                ) : (
+                  <Button asChild className="cursor-pointer">
+                    <Link href={`${basePath}/${run.id}/cash-list`}>
+                      <CashListIcon />
+                      {t('payroll.actions.cashList')}
+                    </Link>
+                  </Button>
+                )}
               </Can>
               {draft ? (
                 <Can permission="hr.payroll.approve">
@@ -276,6 +305,16 @@ export function RunShell({ basePath, penaltiesHref, run: serverRun, asOf: server
             </>
           }
         />
+
+        {!draft && (noBankLines || noCashLines) ? (
+          // Why an export is disabled, said on the page (a title alone never shows on a phone).
+          <Can permission="hr.payroll.export_bank_sheet">
+            <p id={exportNoteId} role="note" className="bg-info-soft text-info-ink flex items-start gap-3 rounded-2xl px-4 py-3.5 text-sm">
+              <CashListIcon className="mt-0.5 size-5 shrink-0" />
+              <span>{noBankLines ? t('payroll.actions.noBankLines') : t('payroll.actions.noCashLines')}</span>
+            </p>
+          </Can>
+        ) : null}
 
         {draft && run.returned ? (
           // Accounting sent the approved month back (§10): why, until it is approved again.

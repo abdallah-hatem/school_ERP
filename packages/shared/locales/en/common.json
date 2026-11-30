@@ -163,6 +163,10 @@
       "INSURED": "Insured",
       "NOT_INSURED": "Not insured"
     },
+    "paymentMethod": {
+      "BANK": "Bank",
+      "CASH": "Cash"
+    },
     "degree": {
       "NONE": "None",
       "SECONDARY": "Secondary school",

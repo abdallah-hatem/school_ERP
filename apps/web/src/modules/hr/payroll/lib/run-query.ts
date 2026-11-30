@@ -1,7 +1,9 @@
 import {
   PAGINATION,
   PAYROLL_PAGINATION,
+  PAYMENT_METHODS,
   nearestPageSize,
+  type PaymentMethod,
   type PayrollAdjustment,
   type PayrollLine,
   type PayrollRunQuery,
@@ -42,7 +44,7 @@ export function runsQueryString(query: RunsListQuery): string {
   return s ? `?${s}` : '';
 }
 
-// ── Run page: ?search&departmentId&flagged&page&limit (the API filters and pages the lines) ──
+// ── Run page: ?search&departmentId&flagged&paymentMethod&page&limit (the API filters and pages the lines) ──
 
 export function parseRunQuery(params: SearchParamsRecord): PayrollRunQuery {
   const page = positiveInt(one(params.page), PAGINATION.defaultPage);
@@ -54,9 +56,15 @@ export function parseRunQuery(params: SearchParamsRecord): PayrollRunQuery {
     search: one(params.search),
     departmentId: one(params.departmentId),
     flagged: one(params.flagged) === 'true' ? true : undefined,
+    paymentMethod: paymentMethodOf(one(params.paymentMethod)),
     ...(page !== PAGINATION.defaultPage ? { page } : {}),
     ...(limit !== PAGINATION.defaultLimit ? { limit } : {}),
   };
+}
+
+/** A payment method from the URL; anything else is no filter. */
+function paymentMethodOf(v: string | undefined): PaymentMethod | undefined {
+  return (PAYMENT_METHODS as readonly string[]).includes(v ?? '') ? (v as PaymentMethod) : undefined;
 }
 
 /**
@@ -69,7 +77,7 @@ export function needsOwnLines(query: PayrollRunQuery): boolean {
 
 /** The search (when it has text) plus each filter in use — the "Clear filters · n" count. */
 export function runFilterCount(query: PayrollRunQuery): number {
-  return [query.search, query.departmentId, query.flagged].filter(Boolean).length;
+  return [query.search, query.departmentId, query.flagged, query.paymentMethod].filter(Boolean).length;
 }
 
 export function hasRunFilters(query: PayrollRunQuery): boolean {
@@ -81,6 +89,7 @@ export function runQueryString(query: PayrollRunQuery): string {
   if (query.search) params.set('search', query.search);
   if (query.departmentId) params.set('departmentId', query.departmentId);
   if (query.flagged) params.set('flagged', 'true');
+  if (query.paymentMethod) params.set('paymentMethod', query.paymentMethod);
   if (query.page && query.page !== PAGINATION.defaultPage) params.set('page', String(query.page));
   if (query.limit && query.limit !== PAGINATION.defaultLimit) params.set('limit', String(query.limit));
   const s = params.toString();

@@ -224,7 +224,8 @@ describe('HR employee details and photo (e2e)', () => {
       const cleared = (
         await http(app)
           .patch(`/hr/employees/${e.id}`)
-          .send({ bankName: '', iban: null, major: '  ', graduationYear: null, highestDegree: null })
+          // Clearing the IBAN of a Bank employee needs Cash in the same save (§3, 2026-11-30).
+          .send({ bankName: '', iban: null, paymentMethod: 'CASH', major: '  ', graduationYear: null, highestDegree: null })
           .expect(200)
       ).body.data as Employee;
       expect(cleared).toMatchObject({ bankName: null, iban: null, major: null, graduationYear: null });

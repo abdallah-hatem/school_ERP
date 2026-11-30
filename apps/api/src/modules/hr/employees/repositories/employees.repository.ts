@@ -52,6 +52,7 @@ export const PAYROLL_SNAPSHOT_SELECT = {
   workSystem: true,
   insuranceStatus: true,
   insuredSalary: true,
+  paymentMethod: true,
 } satisfies Prisma.EmployeeSelect;
 
 export type PayrollSnapshotRow = Prisma.EmployeeGetPayload<{
@@ -121,6 +122,7 @@ export const EMPLOYEE_DETAIL_SELECT = {
   bankName: true,
   bankAccountNumber: true,
   iban: true,
+  paymentMethod: true,
   emergencyContactName: true,
   emergencyContactRelationship: true,
   emergencyContactPhone: true,

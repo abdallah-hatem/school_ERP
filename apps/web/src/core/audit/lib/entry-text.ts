@@ -166,6 +166,8 @@ function enumOf(field: string, entityType: AuditEntityType | undefined): string 
       return 'workSystem';
     case 'insuranceStatus':
       return 'insuranceStatus';
+    case 'paymentMethod':
+      return 'paymentMethod';
     case 'highestDegree':
       return 'degree';
     case 'action':

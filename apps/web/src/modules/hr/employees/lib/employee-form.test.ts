@@ -203,6 +203,33 @@ describe('insurance, bank and qualification on the form (§3)', () => {
   });
 });
 
+describe('payment method on the form (§3, owner 2026-11-30)', () => {
+  const base = employeeToForm(employee);
+  const issues = (values: object) =>
+    employeeFormSchema.safeParse({ ...base, ...values }).error?.issues.map((i) => [i.path.join('.'), i.message]) ?? [];
+
+  it('a new employee starts on Bank', () => {
+    expect(emptyEmployeeForm('2026-11-30').paymentMethod).toBe('BANK');
+  });
+
+  it('bank without an account number or an IBAN is refused under the account; either one is enough', () => {
+    expect(issues({ paymentMethod: 'BANK', bankName: 'NBE' })).toEqual([['bankAccountNumber', 'employees.errors.bankDetailsRequired']]);
+    expect(issues({ paymentMethod: 'BANK', bankAccountNumber: '1' })).toEqual([]);
+    expect(issues({ paymentMethod: 'BANK', iban: 'EG380019000500000000263180002' })).toEqual([]);
+  });
+
+  it('cash needs nothing; the method is required', () => {
+    expect(issues({ paymentMethod: 'CASH' })).toEqual([]);
+    expect(issues({ paymentMethod: '' })).toEqual([['paymentMethod', 'ui.form.required']]);
+  });
+
+  it('the method is sent only when it changes; a server BANK_DETAILS_REQUIRED belongs to the account field', () => {
+    expect(formToUpdate({ ...base, paymentMethod: 'BANK', bankAccountNumber: '9' }, base)).toEqual({ paymentMethod: 'BANK', bankAccountNumber: '9' });
+    expect(formToUpdate(base, base)).toEqual({});
+    expect(fieldForError('BANK_DETAILS_REQUIRED')).toBe('bankAccountNumber');
+  });
+});
+
 describe('employees locale namespace', () => {
   it('English and Arabic have identical keys', () => {
     expect(keys(ar).sort()).toEqual(keys(en).sort());

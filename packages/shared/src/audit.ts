@@ -545,6 +545,8 @@ export const AUDIT_SALARY_FIELDS = [
   'bankAccountNumber',
   'iban',
   'monthSalary',
+  // §3 (2026-11-30): how an employee is paid follows the bank details' visibility.
+  'paymentMethod',
 ] as const;
 
 export function isSalaryField(field: string): boolean {

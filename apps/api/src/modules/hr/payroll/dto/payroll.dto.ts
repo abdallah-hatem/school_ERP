@@ -1,5 +1,7 @@
 import {
   ADJUSTMENT_TYPES,
+  PAYMENT_METHODS,
+  type PaymentMethod,
   type AdjustmentType,
   type CreateAdjustmentRequest,
   type CreatePayrollRunRequest,
@@ -52,6 +54,11 @@ export class PayrollRunQueryDto extends PayrollPaginationQueryDto implements Pay
   )
   @IsBoolean()
   flagged?: boolean;
+
+  /** Lines paid this way (§6): only among the lines whose pay the viewer sees. */
+  @IsOptional()
+  @IsIn(PAYMENT_METHODS)
+  paymentMethod?: PaymentMethod;
 }
 
 /** `POST /hr/payroll-runs/:id/adjustments` — a one-off addition or deduction (§6). */

@@ -1,6 +1,7 @@
 'use server';
 
 import type {
+  CashListPage,
   CreateAdjustmentRequest,
   EmployeePayrollLine,
   Month,
@@ -91,6 +92,7 @@ export async function GET_PAYROLL_RUN(id: Uuid, query: PayrollRunQuery = {}) {
       search: query.search || undefined,
       departmentId: query.departmentId || undefined,
       flagged: query.flagged ? 'true' : undefined,
+      paymentMethod: query.paymentMethod || undefined,
       page: query.page ? String(query.page) : undefined,
       limit: query.limit ? String(query.limit) : undefined,
     },
@@ -153,6 +155,32 @@ export async function GET_PAYSLIP(id: Uuid, lineId: Uuid) {
 /** `GET /hr/payroll-runs/:id/bank-sheet` — the approved run's `.xlsx`, as a base64 download. */
 export async function GET_BANK_SHEET(id: Uuid) {
   const response = await apiFetch<DownloadedFile>(`${runPath(id)}/bank-sheet`, {
+    method: 'GET',
+    cache: 'no-store',
+    responseType: 'file',
+  });
+  return handleResponse({ response });
+}
+
+/**
+ * `GET /hr/payroll-runs/:id/cash-list?page&limit` — one page of the approved run's Cash lines, how
+ * many there are and their total (§6). Print reads every page.
+ */
+export async function GET_CASH_LIST(id: Uuid, query: { page?: number; limit?: number } = {}) {
+  const response = await apiFetch<CashListPage>(`${runPath(id)}/cash-list`, {
+    method: 'GET',
+    params: {
+      page: query.page ? String(query.page) : undefined,
+      limit: query.limit ? String(query.limit) : undefined,
+    },
+    next: { tags: [runTag(id)] },
+  });
+  return handleResponse({ response, showErrorToast: false });
+}
+
+/** `GET /hr/payroll-runs/:id/cash-list/export` — the approved run's cash list `.xlsx`, as a base64 download. */
+export async function GET_CASH_LIST_FILE(id: Uuid) {
+  const response = await apiFetch<DownloadedFile>(`${runPath(id)}/cash-list/export`, {
     method: 'GET',
     cache: 'no-store',
     responseType: 'file',

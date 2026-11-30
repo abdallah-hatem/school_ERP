@@ -81,7 +81,7 @@ const DETAILS_SKELETON: { title: string; className?: string; fields: { key: stri
   { title: 'employees.sections.insurance', fields: [{ key: 'insuranceStatus', wide: true }] },
   {
     title: 'employees.sections.bank',
-    fields: [{ key: 'bankName' }, { key: 'bankAccountNumber' }, { key: 'iban', wide: true }],
+    fields: [{ key: 'paymentMethod', wide: true }, { key: 'bankName' }, { key: 'bankAccountNumber' }, { key: 'iban', wide: true }],
   },
   {
     title: 'employees.sections.emergency',

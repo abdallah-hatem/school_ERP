@@ -62,6 +62,7 @@ const detail = (over: Partial<EmployeeDetailRow> = {}): EmployeeDetailRow => ({
   bankName: 'Bank',
   bankAccountNumber: '42',
   iban: 'EG380019000500000000263180002',
+  paymentMethod: 'BANK',
   emergencyContactName: null,
   emergencyContactRelationship: null,
   emergencyContactPhone: null,

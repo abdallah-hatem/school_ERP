@@ -477,6 +477,12 @@ enum InsuranceStatus {
   NOT_INSURED
 }
 
+/// §3 (owner 2026-11-30): how the net pay reaches the employee. Cheque may follow.
+enum PaymentMethod {
+  BANK
+  CASH
+}
+
 enum Degree {
   NONE
   SECONDARY
@@ -693,6 +699,8 @@ model Employee {
   bankName                     String?         @map("bank_name")
   bankAccountNumber            String?         @map("bank_account_number")
   iban                         String?
+  /// §3 (owner 2026-11-30): Bank needs an account number or an IBAN; salary-type (R7).
+  paymentMethod                PaymentMethod   @default(BANK) @map("payment_method")
   emergencyContactName         String?         @map("emergency_contact_name")
   emergencyContactRelationship String?         @map("emergency_contact_relationship")
   emergencyContactPhone        String?         @map("emergency_contact_phone")
@@ -1267,6 +1275,9 @@ model PayrollLine {
   /// works the month's taxes out from (§10), whenever it does.
   insuranceStatus      InsuranceStatus @map("insurance_status")
   insuredSalary        Int?            @map("insured_salary")
+  /// Snapshot of the employee's payment method at the last calculation (§6): the bank sheet lists
+  /// the BANK lines, the cash list the CASH ones. Lines from before it existed are BANK.
+  paymentMethod        PaymentMethod   @default(BANK) @map("payment_method")
   /// `PayrollFlag` values: NET_FLOORED, PENDING_PENALTIES.
   flags                String[]        @default([])
   createdAt            DateTime        @default(now()) @map("created_at")
@@ -1285,6 +1296,7 @@ model PayrollLine {
   @@index([runId])
   @@index([employeeId])
   @@index([departmentId])
+  @@index([runId, paymentMethod])
   @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin, map: "payroll_lines_search_text_idx")
   @@index([searchCompact(ops: raw("gin_trgm_ops"))], type: Gin, map: "payroll_lines_search_compact_idx")
   @@map("payroll_lines")

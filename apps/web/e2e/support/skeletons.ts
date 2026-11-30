@@ -260,6 +260,8 @@ async function readPaths(): Promise<Record<SkeletonScreenName, string | null>> {
       // Every run has entries from its creation (T29), so the History compares its pagination too.
       'payroll-run-history': `/payroll/${run.id}/history`,
       payslip: line ? `/payroll/${run.id}/payslip/${line.id}` : null,
+      // §6: the approved run's cash list, when it has someone paid in cash (the seed's guards).
+      'payroll-cash-list': approved && (run.paymentSplit?.CASH.employees ?? 0) > 0 ? `/payroll/${run.id}/cash-list` : null,
       // The year of an approved month (its tiles in every state), and that month's statement (§10).
       'payroll-taxes': `/accounting/payroll-taxes?year=${(approved?.month ?? monthOf(new Date())).slice(0, 4)}`,
       'payroll-taxes-month': approved ? `/accounting/payroll-taxes/${approved.month}` : null,

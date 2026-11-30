@@ -78,6 +78,8 @@ describe('HR payroll — leavers and joiners in a month (B2, e2e)', () => {
           jobTitleId,
           workSystem: 'FULL_TIME',
           basicSalary: AMAL,
+          // Paid by bank (§3, 2026-11-30): the bank sheet lists them.
+          bankAccountNumber: '0001',
           ...overrides,
         })
         .expect(201)

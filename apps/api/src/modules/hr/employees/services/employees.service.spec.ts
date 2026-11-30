@@ -1,4 +1,4 @@
-import { BadRequestException, HttpStatus } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, HttpStatus } from '@nestjs/common';
 import { CodedException } from '../../../../common/errors/coded.exception';
 import { contractYearFor, ErrorCode, HrEvent, schoolDayOf } from '@school-erp/shared';
 import { todayIsoDate } from '../../../../common/utils/dates.util';
@@ -56,6 +56,7 @@ const row = (over: Partial<EmployeeDetailRow> = {}): EmployeeDetailRow => ({
   bankName: null,
   bankAccountNumber: null,
   iban: null,
+  paymentMethod: 'CASH',
   emergencyContactName: null,
   emergencyContactRelationship: null,
   emergencyContactPhone: null,
@@ -975,5 +976,124 @@ describe('EmployeesService — grade (§3, owner 2026-11-24: picked from the Gra
   it('the record returns the grade as { id, nameEn, nameAr }', async () => {
     const { service } = makeService({ findDetail: jest.fn().mockResolvedValue(row({ employeeGrade: senior })) });
     expect((await service.get('e1')).employeeGrade).toEqual(senior);
+  });
+});
+
+describe('EmployeesService — payment method (§3, owner 2026-11-30)', () => {
+  const bankDetails = { bankName: 'Bank Misr', bankAccountNumber: '0123456789', iban: null };
+  /** The coded error a call is refused with, or null when it succeeds. */
+  const refusal = (p: Promise<unknown>) =>
+    p.then(
+      () => null,
+      (e: unknown) => (e instanceof CodedException ? e.code : e),
+    );
+
+  it('create_bank_with_account_number_saves_bank', async () => {
+    const { service, repository } = makeService();
+    await service.create(dto({ ...bankDetails, paymentMethod: 'BANK' }));
+    expect(repository.createWithCode.mock.calls[0]![0]).toMatchObject({ paymentMethod: 'BANK', bankAccountNumber: '0123456789' });
+  });
+
+  it('create_bank_with_only_an_iban_saves_bank (decision 1: an account number or an IBAN)', async () => {
+    const { service, repository } = makeService();
+    await service.create(dto({ iban: 'EG380019000500000000263180002', paymentMethod: 'BANK' }));
+    expect(repository.createWithCode.mock.calls[0]![0]).toMatchObject({ paymentMethod: 'BANK' });
+  });
+
+  it('create_bank_without_bank_details_is_refused_with_BANK_DETAILS_REQUIRED (a bank name alone is not enough)', async () => {
+    const { service, repository } = makeService();
+    expect(await refusal(service.create(dto({ paymentMethod: 'BANK', bankName: 'Bank Misr' })))).toBe(ErrorCode.BANK_DETAILS_REQUIRED);
+    expect(repository.createWithCode).not.toHaveBeenCalled();
+  });
+
+  it('create_cash_without_bank_details_saves_cash', async () => {
+    const { service, repository } = makeService();
+    await service.create(dto({ paymentMethod: 'CASH' }));
+    expect(repository.createWithCode.mock.calls[0]![0]).toMatchObject({ paymentMethod: 'CASH', bankAccountNumber: null, iban: null });
+  });
+
+  it('create_without_a_method_follows_the_backfill_rule (bank details → Bank, none → Cash)', async () => {
+    const first = makeService();
+    await first.service.create(dto(bankDetails));
+    expect(first.repository.createWithCode.mock.calls[0]![0]).toMatchObject({ paymentMethod: 'BANK' });
+    const second = makeService();
+    await second.service.create(dto());
+    expect(second.repository.createWithCode.mock.calls[0]![0]).toMatchObject({ paymentMethod: 'CASH' });
+  });
+
+  it('switching_to_cash_keeps_the_bank_details (decision 2)', async () => {
+    const saved = row({ ...bankDetails, paymentMethod: 'BANK' });
+    const { service, repository } = makeService({ findDetail: jest.fn().mockResolvedValue(saved) });
+    await service.update('e1', { paymentMethod: 'CASH' });
+    const data = repository.updateEmployee.mock.calls[0]![1];
+    expect(data).toMatchObject({ paymentMethod: 'CASH' });
+    expect(data).not.toHaveProperty('bankAccountNumber');
+  });
+
+  it('clearing_the_account_of_a_bank_employee_is_refused; clearing_it_and_switching_to_cash_saves', async () => {
+    const saved = row({ ...bankDetails, paymentMethod: 'BANK' });
+    const first = makeService({ findDetail: jest.fn().mockResolvedValue(saved) });
+    expect(await refusal(first.service.update('e1', { bankAccountNumber: null }))).toBe(ErrorCode.BANK_DETAILS_REQUIRED);
+    expect(first.repository.updateEmployee).not.toHaveBeenCalled();
+    const second = makeService({ findDetail: jest.fn().mockResolvedValue(saved) });
+    await second.service.update('e1', { bankAccountNumber: null, paymentMethod: 'CASH' });
+    expect(second.repository.updateEmployee.mock.calls[0]![1]).toMatchObject({ paymentMethod: 'CASH', bankAccountNumber: null });
+  });
+
+  it('switching_a_cash_employee_without_details_to_bank_is_refused; with an account in the same save it saves', async () => {
+    const saved = row({ paymentMethod: 'CASH' });
+    const first = makeService({ findDetail: jest.fn().mockResolvedValue(saved) });
+    expect(await refusal(first.service.update('e1', { paymentMethod: 'BANK' }))).toBe(ErrorCode.BANK_DETAILS_REQUIRED);
+    const second = makeService({ findDetail: jest.fn().mockResolvedValue(saved) });
+    await second.service.update('e1', { paymentMethod: 'BANK', bankAccountNumber: '777' });
+    expect(second.repository.updateEmployee.mock.calls[0]![1]).toMatchObject({ paymentMethod: 'BANK', bankAccountNumber: '777' });
+  });
+
+  it('an_unrelated_edit_is_not_checked_against_the_method', async () => {
+    // A record that would fail the rule (impossible after the backfill) still takes a phone edit.
+    const { service, repository } = makeService({ findDetail: jest.fn().mockResolvedValue(row({ paymentMethod: 'BANK' })) });
+    await service.update('e1', { phone: '01000000001' });
+    expect(repository.updateEmployee).toHaveBeenCalled();
+  });
+
+  it('the_method_cannot_be_cleared', async () => {
+    const { service } = makeService();
+    await expect(service.update('e1', { paymentMethod: null as never })).rejects.toThrow('paymentMethod cannot be empty');
+  });
+
+  it('sending_a_method_without_salary_access_is_refused (403); the record comes back without it', async () => {
+    const noSalary = fakeAccess({ 'hr.employees.view_salary': null });
+    const { service, repository } = makeService({}, noSalary);
+    await expect(service.update('e1', { paymentMethod: 'CASH' })).rejects.toBeInstanceOf(ForbiddenException);
+    expect(repository.updateEmployee).not.toHaveBeenCalled();
+    const read = await service.get('e1');
+    expect('paymentMethod' in read).toBe(false);
+  });
+
+  it('changing_your_own_method_is_refused_with_OWN_PAY_CHANGE (decision 10); sending it back unchanged is fine', async () => {
+    const own = fakeAccess({}, { userId: 'u1', employeeId: 'e1' });
+    const saved = row({ ...bankDetails, paymentMethod: 'BANK' });
+    const first = makeService({ findDetail: jest.fn().mockResolvedValue(saved) }, own);
+    expect(await refusal(first.service.update('e1', { paymentMethod: 'CASH' }))).toBe(ErrorCode.OWN_PAY_CHANGE);
+    const second = makeService({ findDetail: jest.fn().mockResolvedValue(saved) }, own);
+    await second.service.update('e1', { paymentMethod: 'BANK' });
+    expect(second.repository.updateEmployee).toHaveBeenCalled();
+  });
+
+  it('the_edit_is_audited_with_paymentMethod_in_its_changes', async () => {
+    const before = row({ ...bankDetails, paymentMethod: 'BANK' });
+    const after = row({ ...bankDetails, paymentMethod: 'CASH' });
+    const { service, audit } = makeService({
+      findDetail: jest.fn().mockResolvedValue(before),
+      updateEmployee: jest.fn().mockResolvedValue(after),
+    });
+    await service.update('e1', { paymentMethod: 'CASH' });
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'hr.employee.update',
+        before: expect.objectContaining({ paymentMethod: 'BANK' }),
+        after: expect.objectContaining({ paymentMethod: 'CASH' }),
+      }),
+    );
   });
 });

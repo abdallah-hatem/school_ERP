@@ -104,6 +104,8 @@ export const SCREENS = {
   // The run's History tab: the run (its layout's guard) and the activity log.
   payrollRunHistory: screen('/payroll/:id/history', ['hr.payroll.view', 'core.audit.view']),
   payslip: screen('/payroll/:id/payslip/:lineId', 'hr.payroll.view'),
+  // §6 (2026-11-30): an approved run's cash list — the bank sheet's access (the API also needs every salary).
+  payrollCashList: screen('/payroll/:id/cash-list', ['hr.payroll.view', 'hr.payroll.export_bank_sheet', 'hr.employees.view_salary']),
   // Accounting (§10): the year board of payroll taxes and one month's statement (`:month` YYYY-MM).
   // Accounting → Payroll: HR's approved months as HR shows them, plus insurance and taxes.
   accountingPayroll: screen('/accounting/payroll', 'accounting.payroll.view'),

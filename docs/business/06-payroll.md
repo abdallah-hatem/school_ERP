@@ -107,7 +107,17 @@ lines each role sees: §2 Roles (enforced, P4).
   the month ÷ divisor)`. The salary for the month is rounded first. The payslip shows the day value
   rounded for display only.
 - **DECIDED** — Each line keeps a **snapshot** of the employee's code, names, national ID,
-  department, basic salary and work system at calculation. Editing an employee later never changes an approved run.
+  department, basic salary, work system and **payment method** (Bank or Cash, §3; owner 2026-11-30)
+  at calculation. Editing an employee later never changes an approved run.
+- **DECIDED** (owner, 2026-11-30) — The payment method is retaken at every calculation, approval
+  included: an employee switched while the month is a draft is paid the new way once it is
+  recalculated or approved; switched after approval, the approved month's split, bank sheet and cash
+  list never change and the next month follows the new method. A leaver keeps the method of their
+  last calculation on their last month's line. **GUESS** (lead decision 5) — no "changed since the
+  last calculation" notice for a switch: approval recalculates anyway. **GUESS** (lead decision 16)
+  — a month Accounting returns to HR retakes the methods at its next calculation, like any draft.
+  **DECIDED** (lead decision 3) — lines of runs approved before the payment method existed count as
+  Bank, so their bank sheet is as it always was.
   It also keeps the employee's **social insurance** (status and insured salary), retaken at
   approval: accounting works the month's taxes out from it (§10), not from today's record.
 - **GUESS** (spec 2026-11-25) — A % uses the **salary on the month's payroll line** at its last
@@ -167,12 +177,33 @@ lines each role sees: §2 Roles (enforced, P4).
 - **DECIDED** — Approving a run announces it (`payroll approved`, with the totals) once the
   approval is saved. Accounting works out the month's insurance share, income tax, martyrs' fund
   and gross from it (§10); HR payroll itself ends at the net.
-- **DECIDED** — **Bank sheet** export of an approved run (Excel): employee code, name, national ID,
-  bank, account number, IBAN, net, then a **Total** row (the sum of the nets = the run's net). Its
-  export needs every salary (§2), which covers the bank details (§3).
-- **GUESS** (demo dry run, 2026-11-18) — The bank details are the ones on the employee's record when
-  the sheet is exported (the account the money goes to now), not a copy taken at approval; an
-  employee with none on file has empty cells.
+- **DECIDED** — **Bank sheet** export of an approved run (Excel): its **Bank** lines only (owner,
+  2026-11-30) — employee code, name, national ID, bank, account number, IBAN, net, then a **Total**
+  row: the sum of their nets, the run's **bank total** (= the run's net only when nobody is paid in
+  cash, as on runs approved before 2026-11-30). Its export needs every salary (§2), which covers the
+  bank details (§3).
+- **GUESS** (demo dry run, 2026-11-18; kept, lead decision 4) — The bank details are the ones on the
+  employee's record when the sheet is exported (the account the money goes to now), not a copy taken
+  at approval; an employee with none on file now (switched to Cash and cleared since) has empty
+  cells. A line of 0.00 is listed as before (lead decision 6).
+- **DECIDED** (owner, 2026-11-30) — **Cash list** of an approved run, to print (A4, from a phone too)
+  or export (Excel), in Arabic or English: its **Cash** lines in code order like the bank sheet —
+  employee code, name, department, net, an empty **Signature** and an empty **Received on** for the
+  employee to fill on paper — then a **Total** row, the run's **cash total**. A line of 0.00 is
+  listed (lead decision 6: the signature confirms nothing was paid). Same access as the bank sheet
+  (lead decision 12; like the bank sheet, exporting it isn't in the activity log). Bank total + cash
+  total = the run's net, to the piastre.
+- **DECIDED** (lead decision 7) — An approved run with no Bank line (or no Cash line) offers no bank
+  sheet (or cash list): the button is disabled and the page says why ("No cash-paid employees this
+  month."); never an empty file.
+- **DECIDED** (owner, 2026-11-30) — The run page shows each line's method (a small "Bank" / "Cash"
+  beside the department), filters the lines by it (the API filters), and splits the **Net to pay**
+  tile into one fact per bullet: additions, the bank total, the cash total. **DECIDED** (lead
+  decision 8) — all three only for someone who sees the pay of every line they see: with few cash
+  employees the cash total gives their pay away, so the principal sees the run's net, not its split.
+  The approval announcement, the dashboard and accounting don't carry the split (lead decision 13).
+- **DECIDED** (lead decision 14) — The payslip says **Paid by: Bank / Cash** (salary viewers only,
+  like its amounts).
 - **Planned** — allowances, the annual raise, the exam bonus rules, loans.
 - **DECIDED** — Salaries are **net, grossed up** (owner, 2026-11-17): the employee's
   social-insurance share, income tax and the martyrs' fund are not deducted here — the school pays

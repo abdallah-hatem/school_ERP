@@ -47,7 +47,7 @@ import { FINALIZE_PAYROLL_MONTH, GET_PAYROLL_TAXES_EXCEL, RETURN_PAYROLL_MONTH }
 import { adjustmentNet, taxesOf } from '../lib/accounting-payroll';
 import { monthLinesQueryString, type MonthLinesQuery } from '../lib/lines-query';
 import { loadEveryLine } from '../lib/print-lines';
-import { usePrintEveryLine } from '../lib/use-print-every-line';
+import { usePrintEveryLine } from '@/shared/hooks/use-print-every-line';
 
 const SEARCH_DEBOUNCE_MS = 300;
 

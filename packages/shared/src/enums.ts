@@ -44,6 +44,18 @@ export const InsuranceStatus = {
 export type InsuranceStatus = (typeof InsuranceStatus)[keyof typeof InsuranceStatus];
 export const INSURANCE_STATUSES = values(InsuranceStatus);
 
+/**
+ * §3 how the employee's net pay reaches them (owner, 2026-11-30): by bank transfer (the bank sheet)
+ * or in cash (the cash list, signed on receipt). Cheque may be added later: a new value here, in the
+ * Prisma enum and in `common.enums.paymentMethod` — nothing else assumes there are only two.
+ */
+export const PaymentMethod = {
+  BANK: 'BANK',
+  CASH: 'CASH',
+} as const;
+export type PaymentMethod = (typeof PaymentMethod)[keyof typeof PaymentMethod];
+export const PAYMENT_METHODS = values(PaymentMethod);
+
 /** §3 highest qualification, lowest first (the order the picker shows). */
 export const Degree = {
   NONE: 'NONE',

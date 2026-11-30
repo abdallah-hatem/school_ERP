@@ -76,6 +76,24 @@ export class PayrollRunsController {
     return xlsxFile(await this.payroll.bankSheet(id, resolveLanguage(acceptLanguage)));
   }
 
+  /** §6 (2026-11-30): the approved run's Cash lines as Excel. The bank sheet's access. */
+  @Get(':id/cash-list/export')
+  @RateLimit('heavy')
+  @Permission('hr.payroll.export_bank_sheet')
+  async cashListFile(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Headers('accept-language') acceptLanguage?: string,
+  ) {
+    return xlsxFile(await this.payroll.cashList(id, resolveLanguage(acceptLanguage)));
+  }
+
+  /** §6: one page of the approved run's Cash lines and their total (print reads every page). */
+  @Get(':id/cash-list')
+  @Permission('hr.payroll.export_bank_sheet')
+  cashList(@Param('id', ParseUUIDPipe) id: string, @Query() query: PayrollPaginationQueryDto) {
+    return this.payroll.cashListPage(id, query.page, query.limit);
+  }
+
   @Get(':id/lines/:lineId')
   @Permission('hr.payroll.view')
   payslip(@Param('id', ParseUUIDPipe) id: string, @Param('lineId', ParseUUIDPipe) lineId: string) {

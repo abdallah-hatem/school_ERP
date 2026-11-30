@@ -12,6 +12,9 @@ import {
   isProbationEndValid,
   MAX_MONTHLY_PIASTRES,
   normalizeIban,
+  PAYMENT_METHODS,
+  PaymentMethod,
+  paymentMethodIssue,
   socialInsuranceIssues,
   WORK_SYSTEMS,
   type Degree,
@@ -123,6 +126,8 @@ const employeeFields = z.object({
     bankName: optionalText(100),
     bankAccountNumber: optionalText(50),
     iban: z.string().refine((v) => v.trim() === '' || isValidEgyptianIban(v), 'employees.errors.iban'),
+    /** §3 (owner 2026-11-30): Bank or Cash, required (Bank on a new employee). */
+    paymentMethod: z.string().refine((v) => (PAYMENT_METHODS as string[]).includes(v), REQUIRED),
     emergencyContactName: optionalText(200),
     emergencyContactRelationship: optionalText(100),
     emergencyContactPhone: optionalPhone,
@@ -141,7 +146,10 @@ const employeeFields = z.object({
  * only what changed).
  */
 export function employeeFormSchemaFor({ salary }: { salary: boolean }) {
-  const fields = salary ? employeeFields : employeeFields.extend({ basicSalary: z.number().nullable() });
+  // Without salaries the salary fields (the method among them) are neither shown nor checked.
+  const fields = salary
+    ? employeeFields
+    : employeeFields.extend({ basicSalary: z.number().nullable(), paymentMethod: z.string() });
   return fields.superRefine((v, ctx) => {
     // §3: the main stage isn't also an "also teaches in" stage.
     if (v.stageId && v.otherStages.some((s) => s.id === v.stageId)) {
@@ -167,6 +175,10 @@ export function employeeFormSchemaFor({ salary }: { salary: boolean }) {
     for (const { field, issue } of issues) {
       if (!salary && field === 'insuredSalary') continue;
       ctx.addIssue({ code: 'custom', path: [field], message: INSURANCE_MESSAGES[issue] });
+    }
+    // §3: Bank needs an account number or an IBAN (shared rule); the message sits under the account.
+    if (salary && paymentMethodIssue(v.paymentMethod as PaymentMethod, v)) {
+      ctx.addIssue({ code: 'custom', path: ['bankAccountNumber'], message: 'employees.errors.bankDetailsRequired' });
     }
   });
 }
@@ -217,6 +229,8 @@ const EMPTY_DETAILS = {
   bankName: '',
   bankAccountNumber: '',
   iban: '',
+  // §3 (owner 2026-11-30): a new employee is paid by bank unless Cash is chosen.
+  paymentMethod: PaymentMethod.BANK,
   emergencyContactName: '',
   emergencyContactRelationship: '',
   emergencyContactPhone: '',
@@ -266,6 +280,8 @@ export function employeeToForm(employee: Employee, locale: Locale = 'en'): Emplo
     bankName: employee.bankName ?? '',
     bankAccountNumber: employee.bankAccountNumber ?? '',
     iban: employee.iban ?? '',
+    // Absent without salary access (R7): not shown, never sent.
+    paymentMethod: employee.paymentMethod ?? '',
     emergencyContactName: employee.emergencyContactName ?? '',
     emergencyContactRelationship: employee.emergencyContactRelationship ?? '',
     emergencyContactPhone: employee.emergencyContactPhone ?? '',
@@ -313,6 +329,7 @@ export function formToRequest(v: EmployeeFormValues): CreateEmployeeRequest {
     bankName: orNull(v.bankName),
     bankAccountNumber: orNull(v.bankAccountNumber),
     iban: v.iban.trim() === '' ? null : normalizeIban(v.iban),
+    paymentMethod: v.paymentMethod === '' ? undefined : (v.paymentMethod as PaymentMethod),
     emergencyContactName: orNull(v.emergencyContactName),
     emergencyContactRelationship: orNull(v.emergencyContactRelationship),
     emergencyContactPhone: orNull(v.emergencyContactPhone),
@@ -355,6 +372,7 @@ const FIELD_BY_ERROR: Partial<Record<string, keyof EmployeeFormValues>> = {
   [ErrorCode.MANAGER_NOT_MANAGING]: 'managerId',
   [ErrorCode.PROBATION_BEFORE_HIRE]: 'probationEnd',
   [ErrorCode.INVALID_OTHER_STAGES]: 'otherStages',
+  [ErrorCode.BANK_DETAILS_REQUIRED]: 'bankAccountNumber',
 };
 
 export function fieldForError(code: unknown): keyof EmployeeFormValues | undefined {

@@ -36,7 +36,12 @@
     "approve": "اعتماد الرواتب",
     "approved": "تم اعتماد الرواتب.",
     "print": "طباعة",
-    "backToRun": "العودة إلى المسيّر"
+    "backToRun": "العودة إلى المسيّر",
+    "cashList": "كشف الصرف النقدي",
+    "cashListAfterApproval": "كشف الصرف النقدي متاح بعد اعتماد الرواتب.",
+    "noBankLines": "لا يوجد موظفون يُصرف راتبهم بالبنك هذا الشهر.",
+    "noCashLines": "لا يوجد موظفون يُصرف راتبهم نقدًا هذا الشهر.",
+    "exportCashList": "تصدير Excel"
   },
   "rulesChanged": {
     "title": "تغيّرت قواعد الموارد البشرية منذ آخر حساب",
@@ -63,7 +68,12 @@
     "deductions": "الخصومات والجزاءات",
     "deductionsSub": "الجزاءات {penalties} · التأخير {lateness} · التسويات {adjustments}",
     "net": "الصافي المستحق",
-    "netSub": "الرواتب ناقص الخصومات، زائد الإضافات {additions}"
+    "netSub": "الرواتب ناقص الخصومات، زائد الإضافات {additions}",
+    "netSplit": {
+      "additions": "الإضافات {amount}",
+      "bank": "بنك {amount}",
+      "cash": "نقدًا {amount}"
+    }
   },
   "table": {
     "label": "موظفو {month}",
@@ -100,7 +110,9 @@
     "searchPlaceholder": "الاسم أو الكود أو الرقم القومي",
     "department": "القسم",
     "allDepartments": "كل الأقسام",
-    "needsReview": "ما يحتاج مراجعة فقط"
+    "needsReview": "ما يحتاج مراجعة فقط",
+    "paymentMethod": "طريقة الصرف",
+    "allPaymentMethods": "البنك والنقدي"
   },
   "empty": {
     "title": "لا يوجد موظفون في هذا المسيّر",
@@ -218,7 +230,8 @@
     "level": "المرة {level}",
     "draftTitle": "لا توجد قسيمة بعد",
     "printNote": "طُبعت من نظام الرواتب.",
-    "notDeducted": "لم يُخصم (الأجر لا يكفي)"
+    "notDeducted": "لم يُخصم (الأجر لا يكفي)",
+    "paidBy": "طريقة الصرف"
   },
   "profile": {
     "tableLabel": "سطور الرواتب",
@@ -250,5 +263,23 @@
     "few": "{count} جزاءات: {kinds}",
     "many": "{count} جزاءً: {kinds}",
     "other": "{count} جزاء: {kinds}"
+  },
+  "cashList": {
+    "title": "كشف الصرف النقدي — {month}",
+    "heading": "كشف الصرف النقدي",
+    "description": "الموظفون الذين يُصرف راتبهم نقدًا هذا الشهر: يوقّع كلٌّ منهم عند الاستلام.",
+    "label": "كشف الصرف النقدي لشهر {month}",
+    "month": "الشهر",
+    "count": "{count} موظف",
+    "empty": "لا يوجد موظف يُصرف راتبه نقدًا هذا الشهر.",
+    "columns": {
+      "code": "كود الموظف",
+      "name": "الاسم",
+      "department": "القسم",
+      "net": "الصافي (ج.م)",
+      "signature": "التوقيع",
+      "receivedOn": "تاريخ الاستلام"
+    },
+    "total": "الإجمالي"
   }
 }

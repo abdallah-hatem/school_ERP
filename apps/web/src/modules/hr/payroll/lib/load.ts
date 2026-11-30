@@ -1,4 +1,5 @@
 import type {
+  CashListPage,
   EmployeePayrollLine,
   ListItem,
   PayrollRun,
@@ -9,7 +10,7 @@ import type {
 } from '@school-erp/shared';
 import { notFound } from 'next/navigation';
 import { GET_DEPARTMENTS } from '../../employees/apis';
-import { GET_EMPLOYEE_PAYROLL_LINES, GET_PAYROLL_RUN, GET_PAYROLL_RUNS, GET_PAYSLIP } from '../apis';
+import { GET_CASH_LIST, GET_EMPLOYEE_PAYROLL_LINES, GET_PAYROLL_RUN, GET_PAYROLL_RUNS, GET_PAYSLIP } from '../apis';
 import type { RunsListQuery } from './run-query';
 
 /** Server loaders for the payroll routes. A failed read becomes `null`, shown as an error state. */
@@ -79,6 +80,20 @@ export async function loadPayslip(id: Uuid, lineId: Uuid): Promise<PayslipData> 
   if (res.success === false && res.status === 409) return { kind: 'draft', error: res.error, message: res.message };
   if (!res.success || !res.data) throw new Error(res.message ?? 'Payslip failed to load');
   return { kind: 'ok', payslip: res.data };
+}
+
+export type CashListData =
+  | { kind: 'ok'; cashList: CashListPage }
+  /** The run is still a draft (409 `PAYROLL_NOT_APPROVED`): there is no cash list yet. */
+  | { kind: 'draft'; error?: string; message: string };
+
+/** One page of an approved run's cash list (§6); an unknown run is the not-found page. */
+export async function loadCashList(id: Uuid, query: RunsListQuery): Promise<CashListData> {
+  const res = await GET_CASH_LIST(id, query);
+  if (res.success === false && (res.status === 404 || res.status === 400)) notFound();
+  if (res.success === false && res.status === 409) return { kind: 'draft', error: res.error, message: res.message };
+  if (!res.success || !res.data) throw new Error(res.message ?? 'Cash list failed to load');
+  return { kind: 'ok', cashList: res.data };
 }
 
 export interface EmployeePayrollData {

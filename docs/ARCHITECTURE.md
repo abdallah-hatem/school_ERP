@@ -162,7 +162,7 @@ staff never reaches and a script trying many accounts (password spraying) does.
 | `auth` | `POST /auth/login` · `POST /account/password` · `POST /users/:id/password` | the email typed + IP · the user + IP · the target user + IP | 10 | `RATE_LIMIT_AUTH` |
 | `authIp` | those three and `POST /auth/refresh` together | client IP | 200 | `RATE_LIMIT_AUTH_IP` |
 | `refresh` | `POST /auth/refresh` | the session (a hash of its refresh token); IP without one | 60 | `RATE_LIMIT_REFRESH` |
-| `heavy` | the payroll exports (`/accounting/payroll/:month/export`, `/hr/payroll-runs/:id/bank-sheet`), logo and photo uploads | the user (IP signed out) | 20 | `RATE_LIMIT_HEAVY` |
+| `heavy` | the payroll exports (`/accounting/payroll/:month/export`, `/hr/payroll-runs/:id/bank-sheet`, `/hr/payroll-runs/:id/cash-list/export`), logo and photo uploads | the user (IP signed out) | 20 | `RATE_LIMIT_HEAVY` |
 
 The window is `RATE_LIMIT_TTL_SECONDS` (60); once over, the caller waits out the window. A
 bucket's count spans all its routes (key = bucket + caller). A route names whose attempt it is
