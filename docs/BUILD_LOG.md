@@ -816,6 +816,10 @@ phase live in `docs/build-log/`.
   bank-paid staff only, and a cash list (print/export, with a signature column) for the rest. Open for
   the HR session: cheques, and the bank's own bulk-transfer file format (ask for a sample). **Being
   built** 2026-11-30 on `feature/payment-method` (owner: "build now"), bank and cash only.
+- **National ID required** (owner, 2026-11-30: "of course its required"): today it is optional (§3,
+  GUESS). Make it required (14 digits, unique) on add and edit; existing employees without one are
+  listed for HR to fill, not blocked from other edits until then. After `feature/payment-method`
+  merges (same form). Not started.
 - **Load check at the school's size** (2026-11-28; owner 2026-11-30: after the HR session, once the
   flows are confirmed): on a throwaway database seed 700 employees and
   ~5,000 students; time payroll month generation and approval, printing a whole payroll month (every
