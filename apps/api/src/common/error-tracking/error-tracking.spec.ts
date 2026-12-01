@@ -1,0 +1,77 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { scrubBreadcrumb, scrubEvent } from '@school-erp/shared';
+import {
+  errorTrackingEnabled,
+  initErrorTracking,
+  isReportedStatus,
+  reportError,
+  resetErrorTracking,
+  routeTemplateOf,
+  type ErrorTrackingSdk,
+} from './error-tracking';
+
+function fakeSdk() {
+  return {
+    init: jest.fn(),
+    withScope: jest.fn((fn: (scope: unknown) => unknown) => fn({ setTags: jest.fn(), setUser: jest.fn() })),
+    captureException: jest.fn(),
+  };
+}
+
+describe('error tracking (API)', () => {
+  afterEach(() => resetErrorTracking());
+
+  it('off without a DSN: init is never called and nothing is sent', () => {
+    const sdk = fakeSdk();
+    expect(initErrorTracking({ dsn: null, environment: 'dev', release: 'abc' }, sdk as unknown as ErrorTrackingSdk)).toBe(false);
+    reportError(new Error('boom'), { tags: {} });
+    expect(sdk.init).not.toHaveBeenCalled();
+    expect(sdk.withScope).not.toHaveBeenCalled();
+    expect(sdk.captureException).not.toHaveBeenCalled();
+    expect(errorTrackingEnabled()).toBe(false);
+  });
+
+  it('with a DSN: initialised once with the scrubber, the environment and the release', () => {
+    const sdk = fakeSdk();
+    initErrorTracking({ dsn: 'https://k@gt.example.test/1', environment: 'dev', release: 'abc123' }, sdk as unknown as ErrorTrackingSdk);
+    expect(sdk.init).toHaveBeenCalledTimes(1);
+    const options = sdk.init.mock.calls[0]![0] as Record<string, unknown>;
+    expect(options).toMatchObject({ environment: 'dev', release: 'abc123', sendDefaultPii: false, includeLocalVariables: false });
+    expect(options.beforeSend).toBe(scrubEvent);
+    expect(options.beforeBreadcrumb).toBe(scrubBreadcrumb);
+    expect(options).not.toHaveProperty('tracesSampleRate');
+  });
+
+  it('only 5xx is reported', () => {
+    expect([400, 401, 403, 404, 409, 413, 429].map(isReportedStatus)).toEqual(Array(7).fill(false));
+    expect([500, 502, 503].map(isReportedStatus)).toEqual([true, true, true]);
+  });
+
+  it('the route is the template, never the raw URL', () => {
+    expect(routeTemplateOf({ baseUrl: '', route: { path: '/hr/employees/:id' } })).toBe('/hr/employees/:id');
+    expect(routeTemplateOf({})).toBe('unmatched');
+  });
+
+  /*
+   * Guard: the SDK is never initialised without the scrubber. The only `init(` of a Sentry SDK in
+   * src/ is the one above, which builds its options with `errorTrackingOptions` and checks them
+   * with `assertScrubbed`.
+   */
+  it('guard: no Sentry SDK is initialised outside initErrorTracking (with the scrubber)', () => {
+    const src = join(__dirname, '..', '..');
+    const files = (function walk(dir: string): string[] {
+      return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+        e.isDirectory() ? walk(join(dir, e.name)) : e.name.endsWith('.ts') && !e.name.endsWith('.spec.ts') ? [join(dir, e.name)] : [],
+      );
+    })(src);
+    const initialising = files.filter((f) => {
+      const text = readFileSync(f, 'utf8');
+      return /@sentry\//.test(text) && /\.init\(/.test(text);
+    });
+    expect(initialising.map((f) => relative(src, f))).toEqual(['common/error-tracking/error-tracking.ts']);
+    const text = readFileSync(initialising[0], 'utf8');
+    expect(text).toMatch(/errorTrackingOptions\(/);
+    expect(text).toMatch(/assertScrubbed\(options\);\s*api\.init\(options\)/);
+  });
+});

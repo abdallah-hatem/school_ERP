@@ -45,18 +45,26 @@ export function apiOrigin(env: { API_PUBLIC_ORIGIN?: string; BASE_URL?: string }
  *   charts, the sidebar's widths, branding colours), and a nonce can't cover an attribute. Styles
  *   can't run script, so this leaves the script policy whole.
  * - `img-src data: blob:`: inlined icons and the photo preview before upload.
+ * - `connect-src` + our GlitchTip's origin when error tracking is on (NEXT_PUBLIC_SENTRY_DSN).
  * - `frame-src blob:`: the print of a contract copy (its PDF in a hidden frame).
  * - nothing may frame the app, change its base URL or post its forms elsewhere; no plugins.
  */
-export function contentSecurityPolicy(opts: { nonce: string; dev: boolean; apiOrigin: string | null }): string {
+export function contentSecurityPolicy(opts: {
+  nonce: string;
+  dev: boolean;
+  apiOrigin: string | null;
+  /** Our GlitchTip, where the browser posts error events (docs/ERROR_TRACKING.md); null = off. */
+  errorTrackingOrigin?: string | null;
+}): string {
   const api = opts.apiOrigin ? [opts.apiOrigin] : [];
+  const errorTracking = opts.errorTrackingOrigin ? [opts.errorTrackingOrigin] : [];
   const directives: Record<string, string[]> = {
     'default-src': ["'self'"],
     'script-src': ["'self'", `'nonce-${opts.nonce}'`, "'strict-dynamic'", ...(opts.dev ? ["'unsafe-eval'"] : [])],
     'style-src': ["'self'", "'unsafe-inline'"],
     'img-src': ["'self'", 'data:', 'blob:', ...api],
     'font-src': ["'self'"],
-    'connect-src': ["'self'", ...api],
+    'connect-src': ["'self'", ...api, ...errorTracking],
     'worker-src': ["'self'"],
     'manifest-src': ["'self'"],
     // A printed contract copy: its PDF is loaded into a hidden frame as a `blob:` and printed from

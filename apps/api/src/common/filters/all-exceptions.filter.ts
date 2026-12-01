@@ -11,6 +11,7 @@ import { Prisma } from '@prisma/client';
 import { ErrorCode, type ErrorParams } from '@school-erp/shared';
 import type { Request, Response } from 'express';
 import { CodedException } from '../errors/coded.exception';
+import { isReportedStatus, reportRequestError, ROUTE_TAG, routeTemplateOf } from '../error-tracking';
 import { resolveLanguage, translateError } from '../i18n/i18n';
 import { ResponseUtil } from '../utils/response.util';
 
@@ -40,6 +41,21 @@ function codeForStatus(status: number, isValidation: boolean): ErrorCode {
 }
 
 /**
+ * What error tracking receives for an exception. A Prisma validation error's message prints the
+ * whole query with its values (names, national IDs…): only its first line goes, with the stack
+ * (docs/ERROR_TRACKING.md → What is scrubbed).
+ */
+export function reportable(exception: unknown): unknown {
+  if (!(exception instanceof Prisma.PrismaClientValidationError)) return exception;
+  const firstLine = exception.message.split('\n').map((l) => l.trim()).find(Boolean) ?? 'Invalid query';
+  const safe = new Error(`${firstLine} (the query and its values are not sent)`);
+  safe.name = exception.name;
+  const frames = (exception.stack ?? '').split('\n').filter((l) => /^\s+at /.test(l));
+  safe.stack = [`${safe.name}: ${safe.message}`, ...frames].join('\n');
+  return safe;
+}
+
+/**
  * Turns every failure into the envelope, with a stable `error` code and a `message` translated
  * from that code by `Accept-Language` (same code in every language; message EN or AR).
  */
@@ -61,11 +77,18 @@ export class AllExceptionsFilter implements ExceptionFilter {
       params,
     );
 
-    // Only 5xx is our bug — 4xx is the caller's and would just be noise.
-    if (status >= 500) {
+    // Only 5xx is our bug — 4xx is the caller's and would just be noise (never sent to error
+    // tracking either: an expected refusal, docs/ERROR_TRACKING.md).
+    if (isReportedStatus(status)) {
       this.logger.error(
         `${req.method} ${req.url} -> ${status}`,
         exception instanceof Error ? exception.stack : String(exception),
+      );
+      const route = routeTemplateOf(req);
+      void reportRequestError(
+        reportable(exception),
+        { error_code: error, status_code: String(status), [ROUTE_TAG]: route, method: req.method },
+        (req as Request & { user?: { id?: string } }).user?.id,
       );
     }
 
@@ -110,22 +133,28 @@ export class AllExceptionsFilter implements ExceptionFilter {
       return this.fromPrisma(exception);
     }
 
+    // A query Prisma refuses to build is our bug, never the caller's (the ValidationPipe checks
+    // input first): a 500 that is reported, its detail hidden in production like any other.
     if (exception instanceof Prisma.PrismaClientValidationError) {
       return {
-        status: HttpStatus.BAD_REQUEST,
-        message: 'Invalid query',
-        error: ErrorCode.PRISMA_VALIDATION,
+        status: HttpStatus.INTERNAL_SERVER_ERROR,
+        message: this.isProduction() ? 'Internal server error' : 'Invalid query',
+        error: ErrorCode.INTERNAL_ERROR,
       };
     }
 
     // Unknown: never leak an internal message or stack to the client in production.
-    const isProduction = this.config.get<string>('nodeEnv') === 'production';
+    const isProduction = this.isProduction();
     return {
       status: HttpStatus.INTERNAL_SERVER_ERROR,
       message:
         !isProduction && exception instanceof Error ? exception.message : 'Internal server error',
       error: ErrorCode.INTERNAL_ERROR,
     };
+  }
+
+  private isProduction(): boolean {
+    return this.config.get<string>('nodeEnv') === 'production';
   }
 
   private fromPrisma(e: Prisma.PrismaClientKnownRequestError): Normalized {

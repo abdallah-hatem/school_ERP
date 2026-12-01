@@ -1,0 +1,174 @@
+import { describe, expect, it } from 'vitest';
+import {
+  assertScrubbed,
+  errorTestRoutesRefusal,
+  errorTrackingOptions,
+  maskPersonalText,
+  scrubBreadcrumb,
+  scrubEvent,
+  type ScrubbableEvent,
+} from '../src';
+
+/*
+ * The error-tracking scrubber (docs/ERROR_TRACKING.md → What is scrubbed): one test per rule, named
+ * after it. Fake values only.
+ */
+
+const FAKE_NATIONAL_ID = '29001011234567';
+const FAKE_EMAIL = 'someone@example.com';
+
+function event(extra: Partial<ScrubbableEvent> = {}): ScrubbableEvent {
+  return {
+    exception: { values: [{ type: 'Error', value: 'boom', stacktrace: { frames: [{ filename: 'a.js', vars: { salary: 9000 } }] } }] },
+    request: {
+      url: 'https://api.example.test/hr/employees/7f3c?q=Ahmed&page=2',
+      method: 'POST',
+      data: { name: 'Ahmed', nationalId: FAKE_NATIONAL_ID },
+      cookies: { auth_token: 'secret' },
+      headers: { authorization: 'Bearer x', cookie: 'auth_token=secret', 'User-Agent': 'Mozilla/5.0', 'x-forwarded-for': '10.0.0.1' },
+      query_string: 'q=Ahmed&page=2',
+    },
+    user: { id: 'u-1', email: FAKE_EMAIL, username: 'Ahmed', ip_address: '10.0.0.1', roles: ['system_admin'] },
+    breadcrumbs: [
+      { category: 'navigation', data: { from: '/en/employees?q=Ahmed', to: '/en/employees/1' } },
+      { category: 'console', message: 'Saving "Ahmed Ali" for 29001011234567' },
+      { category: 'ui.click', message: 'body > div.shell > button' },
+    ],
+    extra: { form: { name: 'Ahmed' } },
+    ...extra,
+  };
+}
+
+describe('scrubEvent — what leaves for GlitchTip', () => {
+  it('drops request bodies', () => {
+    expect(scrubEvent(event()).request).not.toHaveProperty('data');
+  });
+
+  it('drops cookies', () => {
+    const out = scrubEvent(event()).request!;
+    expect(out).not.toHaveProperty('cookies');
+    expect(Object.keys(out.headers!).map((h) => h.toLowerCase())).not.toContain('cookie');
+  });
+
+  it('drops authorization and every header but user-agent', () => {
+    expect(scrubEvent(event()).request!.headers).toEqual({ 'User-Agent': 'Mozilla/5.0' });
+  });
+
+  it('drops query-string values and keeps the keys', () => {
+    const out = scrubEvent(event()).request!;
+    expect(out.query_string).toBe('q=&page=');
+    expect(out.url).toBe('https://api.example.test/hr/employees/7f3c?q=&page=');
+    expect(scrubEvent(event({ request: { query_string: [['q', 'Ahmed']] } })).request!.query_string).toEqual([['q', '']]);
+    expect(scrubEvent(event({ request: { query_string: { q: 'Ahmed' } } })).request!.query_string).toEqual({ q: '' });
+  });
+
+  it('replaces the raw URL with the route template when the route is tagged', () => {
+    const out = scrubEvent(event({ tags: { route: '/hr/employees/:id' } }));
+    expect(out.request!.url).toBe('https://api.example.test/hr/employees/:id');
+  });
+
+  it('drops local variables', () => {
+    const frames = scrubEvent(event()).exception!.values![0]!.stacktrace!.frames!;
+    expect(frames[0]).toEqual({ filename: 'a.js' });
+  });
+
+  it('drops extra data', () => {
+    expect(scrubEvent(event())).not.toHaveProperty('extra');
+  });
+
+  it("drops breadcrumbs' data payloads", () => {
+    for (const crumb of scrubEvent(event()).breadcrumbs!) expect(crumb).not.toHaveProperty('data');
+  });
+
+  it("keeps a breadcrumb's category, and its message only when it holds no field values", () => {
+    const [nav, console, click] = scrubEvent(event()).breadcrumbs!;
+    expect(nav).toEqual({ category: 'navigation' });
+    expect(console).toEqual({ category: 'console' });
+    expect(click).toEqual({ category: 'ui.click', message: 'body > div.shell > button' });
+    expect(scrubBreadcrumb({ category: 'x', message: 'تم الحفظ' })).toEqual({ category: 'x' });
+  });
+
+  it('sets the user to { id, roles } only — no name, no email, no IP', () => {
+    expect(scrubEvent(event()).user).toEqual({ id: 'u-1', roles: ['system_admin'] });
+    expect(scrubEvent(event({ user: { ip_address: '{{auto}}' } }))).not.toHaveProperty('user');
+  });
+
+  it('masks a 14-digit national ID in error messages', () => {
+    const out = scrubEvent(event({ exception: { values: [{ value: `Duplicate national ID ${FAKE_NATIONAL_ID}` }] } }));
+    expect(out.exception!.values![0]!.value).toBe('Duplicate national ID [national-id]');
+  });
+
+  it('masks IBAN-looking strings in error messages', () => {
+    expect(maskPersonalText('IBAN EG380019000500000000263180002 refused')).toBe('IBAN [iban] refused');
+    expect(maskPersonalText('IBAN EG38 0019 0005 0000 0000 2631 8000 2 refused')).toBe('IBAN [iban] refused');
+  });
+
+  it('masks emails in error messages', () => {
+    const out = scrubEvent(event({ message: `No account for ${FAKE_EMAIL}` }));
+    expect(out.message).toBe('No account for [email]');
+  });
+
+  it('masks phone numbers in error messages', () => {
+    expect(maskPersonalText('Call 01012345678 or +20 10 1234 5678 or 02-2345-6789')).toBe(
+      'Call [phone] or [phone] or [phone]',
+    );
+  });
+
+  it('leaves dates, uuids, ports and status codes alone', () => {
+    const text = 'Month 2026-12-01, id 123e4567-e89b-12d3-a456-426614174000, port 5432, status 500, 10000 ms';
+    expect(maskPersonalText(text)).toBe(text);
+  });
+
+  it('masks tag values and log messages too', () => {
+    const out = scrubEvent(event({ tags: { note: FAKE_EMAIL }, logentry: { message: `for ${FAKE_EMAIL}`, params: [FAKE_EMAIL] } }));
+    expect(out.tags).toEqual({ note: '[email]' });
+    expect(out.logentry).toEqual({ message: 'for [email]' });
+  });
+
+  it('does not change the event it was given (pure)', () => {
+    const input = event();
+    const copy = structuredClone(input);
+    scrubEvent(input);
+    expect(input).toEqual(copy);
+  });
+});
+
+describe('errorTrackingOptions — the only way the SDKs are initialised', () => {
+  const options = errorTrackingOptions({ dsn: 'https://k@glitchtip.example.test/1', environment: 'dev', release: 'abc123' });
+
+  it('runs the scrubber on every event and breadcrumb, with no default PII', () => {
+    expect(options.beforeSend).toBe(scrubEvent);
+    expect(options.beforeBreadcrumb).toBe(scrubBreadcrumb);
+    expect(options.sendDefaultPii).toBe(false);
+    expect(options.includeLocalVariables).toBe(false);
+    expect(() => assertScrubbed(options)).not.toThrow();
+  });
+
+  it('keeps tracing off: no sample rate at all', () => {
+    expect(options).not.toHaveProperty('tracesSampleRate');
+    expect(options).not.toHaveProperty('tracesSampler');
+  });
+
+  it('assertScrubbed refuses options without the scrubber', () => {
+    expect(() => assertScrubbed({ ...options, beforeSend: (e: unknown) => e })).toThrow(/scrubber/);
+    expect(() => assertScrubbed({ ...options, sendDefaultPii: true })).toThrow(/scrubber/);
+  });
+});
+
+describe('errorTestRoutesRefusal — the debug routes never run on testing or prod', () => {
+  it('refuses ERROR_TEST_ROUTES=1 on prod', () => {
+    expect(errorTestRoutesRefusal('1', 'prod')).toMatch(/not on "prod"/);
+  });
+
+  it('refuses it on testing and when the environment is unset', () => {
+    expect(errorTestRoutesRefusal('1', 'testing')).not.toBeNull();
+    expect(errorTestRoutesRefusal('1', undefined)).not.toBeNull();
+  });
+
+  it('allows it on local and dev, and anything without the flag', () => {
+    expect(errorTestRoutesRefusal('1', 'dev')).toBeNull();
+    expect(errorTestRoutesRefusal('1', 'local')).toBeNull();
+    expect(errorTestRoutesRefusal(undefined, 'prod')).toBeNull();
+    expect(errorTestRoutesRefusal('0', 'prod')).toBeNull();
+  });
+});

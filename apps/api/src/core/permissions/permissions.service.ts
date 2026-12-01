@@ -1,6 +1,7 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import type { AuthUser, HeldGrants, PermissionKey, PermissionScope } from '@school-erp/shared';
 import { ClsService } from 'nestjs-cls';
+import { registerErrorUserRoles } from '../../common/error-tracking';
 import { heldGrantsFrom, resolveGrants, type ResolvedGrants } from './grants.pure';
 import { GrantsRepository, type UserLink } from './repositories/grants.repository';
 
@@ -28,13 +29,26 @@ type Who = Pick<AuthUser, 'id'>;
  * (seed, scripts) nothing is cached.
  */
 @Injectable()
-export class PermissionsService {
+export class PermissionsService implements OnModuleInit {
   private readonly logger = new Logger(PermissionsService.name);
 
   constructor(
     private readonly grants: GrantsRepository,
     private readonly cls: ClsService,
   ) {}
+
+  /**
+   * Error tracking reports a failed request's user as `{ id, roles }` (docs/ERROR_TRACKING.md): the
+   * role keys come from here, read only when an error is actually reported.
+   */
+  onModuleInit(): void {
+    registerErrorUserRoles(async (userId) => this.roleKeysOf({ id: userId }));
+  }
+
+  /** The keys of the roles the user holds (`system_admin`, `hr_manager`, a custom role's key). */
+  async roleKeysOf(user: Who): Promise<string[]> {
+    return [...new Set((await this.grants.grantsOf(user.id)).map((g) => g.roleKey))];
+  }
 
   /** The keys the user holds, in registry order: the union of their roles (edge case 2). */
   async permissionsFor(user: Who): Promise<PermissionKey[]> {

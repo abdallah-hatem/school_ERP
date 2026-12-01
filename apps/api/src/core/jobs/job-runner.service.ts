@@ -1,5 +1,6 @@
 import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { DiscoveryService } from '@nestjs/core';
+import { reportError } from '../../common/error-tracking';
 import { JobRunsRepository } from './repositories/job-runs.repository';
 import {
   ScheduledJob,
@@ -79,11 +80,14 @@ export class JobRunner implements OnModuleInit {
     if (!job) throw new Error(`No scheduled job named "${name}"`);
 
     const startedAt = now();
+    // What the failed run threw, for error tracking (the text below is what job_runs keeps).
+    let thrown: unknown;
     // The job's error text, null when it succeeded, 'idle' when it had nothing to do.
     const attempt = async (): Promise<string | null | typeof IDLE> => {
       try {
         return (await job.handler.run()) === 'idle' ? IDLE : null;
       } catch (e) {
+        thrown = e;
         return jobErrorText(e);
       }
     };
@@ -100,13 +104,17 @@ export class JobRunner implements OnModuleInit {
         error = lock.value;
       } catch (e) {
         // The lock itself failed (database down, transaction timeout): the run failed too.
+        thrown = e;
         error = jobErrorText(e);
       }
     }
     if (error === IDLE) return 'idle';
 
     const status: JobRunStatus = error === null ? 'success' : 'failed';
-    if (error !== null) this.logger.error(`Job "${name}" failed`, error);
+    if (error !== null) {
+      this.logger.error(`Job "${name}" failed`, error);
+      reportError(thrown ?? new Error(error), { tags: { job: name, error_code: 'JOB_FAILED' } });
+    }
     try {
       await this.runs.record({ jobName: name, startedAt, finishedAt: now(), status, error });
     } catch (e) {

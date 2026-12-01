@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { ErrorCode } from '@school-erp/shared';
 import { CodedException } from '../errors/coded.exception';
+import { initErrorTracking, resetErrorTracking, type ErrorTrackingSdk } from '../error-tracking';
 import { translateError } from '../i18n/i18n';
 import { AllExceptionsFilter } from './all-exceptions.filter';
 
@@ -11,6 +12,7 @@ function run(
   nodeEnv = 'development',
   lang = 'en',
   extraHeaders: Record<string, string> = {},
+  request: Record<string, unknown> = {},
 ) {
   const json = jest.fn();
   const status = jest.fn().mockReturnValue({ json });
@@ -21,6 +23,7 @@ function run(
         method: 'GET',
         url: '/x',
         headers: { 'accept-language': lang, ...extraHeaders },
+        ...request,
       }),
     }),
   } as unknown as ArgumentsHost;
@@ -114,5 +117,84 @@ describe('AllExceptionsFilter', () => {
   it('keeps the raw message for a code that has no translation', () => {
     const e = new Prisma.PrismaClientKnownRequestError('x', { code: 'P2034', clientVersion: 'x' });
     expect(run(e).body).toMatchObject({ error: 'P2034', message: 'Database request failed' });
+  });
+
+  it('a Prisma query it refuses to build is our bug: 500 INTERNAL_ERROR', () => {
+    const e = new Prisma.PrismaClientValidationError('Unknown argument `nope`', { clientVersion: 'x' });
+    const { status, body } = run(e, 'production');
+    expect(status).toBe(500);
+    expect(body).toMatchObject({ error: 'INTERNAL_ERROR', message: 'Internal server error' });
+  });
+});
+
+describe('AllExceptionsFilter → error tracking (docs/ERROR_TRACKING.md)', () => {
+  const captured: { error: unknown; tags: Record<string, string>; user?: unknown }[] = [];
+  const fake: ErrorTrackingSdk = {
+    init: jest.fn(),
+    withScope: ((fn: (scope: unknown) => unknown) => {
+      const entry: { error: unknown; tags: Record<string, string>; user?: unknown } = { error: undefined, tags: {} };
+      const scope = {
+        setTags: (t: Record<string, string>) => (entry.tags = t),
+        setUser: (u: unknown) => (entry.user = u),
+      };
+      captured.push(entry);
+      return fn(scope);
+    }) as unknown as ErrorTrackingSdk['withScope'],
+    captureException: ((error: unknown) => {
+      captured[captured.length - 1].error = error;
+      return 'id';
+    }),
+  };
+  const flush = () => new Promise((resolve) => setImmediate(resolve));
+
+  beforeEach(() => {
+    captured.length = 0;
+    initErrorTracking({ dsn: 'https://k@glitchtip.example.test/1', environment: 'local', release: undefined }, fake);
+  });
+  afterAll(() => resetErrorTracking());
+
+  it('never captures a 4xx: a CodedException with a 4xx status is an expected refusal', async () => {
+    run(new CodedException(HttpStatus.CONFLICT, ErrorCode.PAYROLL_APPROVED));
+    run(new NotFoundException());
+    run(new BadRequestException(['a is required']));
+    await flush();
+    expect(captured).toEqual([]);
+  });
+
+  it('captures an unhandled error once, tagged with its code, status and route template', async () => {
+    const boom = new Error('boom');
+    run(boom, 'development', 'en', {}, {
+      url: '/hr/employees/7f3c?q=x',
+      baseUrl: '',
+      route: { path: '/hr/employees/:id' },
+      user: { id: 'u-1', email: 'a@school.test' },
+    });
+    await flush();
+    expect(captured).toHaveLength(1);
+    expect(captured[0]).toEqual({
+      error: boom,
+      tags: { error_code: 'INTERNAL_ERROR', status_code: '500', route: '/hr/employees/:id', method: 'GET' },
+      user: { id: 'u-1' },
+    });
+  });
+
+  it('a Prisma validation error is reported without the query and its values', async () => {
+    const e = new Prisma.PrismaClientValidationError(
+      '\nInvalid `prisma.employee.findFirst()` invocation:\n{ where: { name: "Mona Adel", nationalId: "29001011234567" } }',
+      { clientVersion: 'x' },
+    );
+    run(e);
+    await flush();
+    const sent = captured[0].error as Error;
+    expect(sent.message).toBe('Invalid `prisma.employee.findFirst()` invocation: (the query and its values are not sent)');
+    expect(sent.name).toBe('PrismaClientValidationError');
+    expect(`${sent.message}${sent.stack}`).not.toMatch(/Mona|29001011234567/);
+  });
+
+  it('sends nothing when tracking is off (no DSN)', async () => {
+    resetErrorTracking();
+    run(new Error('boom'));
+    await flush();
+    expect(captured).toEqual([]);
   });
 });

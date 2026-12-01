@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { startClientErrorTracking } from '@/lib/error-tracking-client';
 
 /*
  * Runs in the browser before the app's code (Next's client instrumentation hook).
@@ -11,3 +12,6 @@ import { z } from 'zod';
  * on `globalThis`, so the shared package's schemas see it too.)
  */
 z.config({ jitless: true });
+
+// Error tracking (docs/ERROR_TRACKING.md): only with NEXT_PUBLIC_SENTRY_DSN set at build.
+startClientErrorTracking();

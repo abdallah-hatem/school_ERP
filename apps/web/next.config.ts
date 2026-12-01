@@ -36,4 +36,19 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+/**
+ * Source maps for error tracking (docs/ERROR_TRACKING.md → Source maps): only when the build has
+ * SENTRY_AUTH_TOKEN and SENTRY_URL (our GlitchTip). The build then makes browser source maps with
+ * Turbopack's own debug IDs, and `scripts/upload-sourcemaps.sh` (run by `pnpm build`) uploads them
+ * to GlitchTip and deletes them, so no map is ever served or shipped. Without those values the build
+ * is unchanged.
+ *
+ * Why not the Sentry plugin (`withSentryConfig`): with Turbopack it added a second debug-ID line to
+ * every chunk after the build, and the sectioned maps it uploaded ended up one line off — every
+ * frame resolved to the wrong line (checked against GlitchTip locally, 2026-12-01).
+ */
+const uploadSourceMaps = Boolean(process.env.SENTRY_AUTH_TOKEN && process.env.SENTRY_URL);
+
+export default uploadSourceMaps
+  ? { ...nextConfig, productionBrowserSourceMaps: true, turbopack: { debugIds: true } }
+  : nextConfig;

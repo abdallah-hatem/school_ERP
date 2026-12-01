@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
-import { getSession, SessionProvider } from '@/core/auth';
+import { ErrorTrackingUser, getSession, SessionProvider } from '@/core/auth';
 import { safeNextPath, setPasswordPathFor } from '@/core/auth/paths';
 import { AppShell } from '@/core/navigation/app-shell';
 import { getSchoolBranding } from '@/core/settings/get-branding';
@@ -37,6 +37,7 @@ export default async function DashboardLayout({
   return (
     <SchoolBrandingProvider initial={branding}>
       <SessionProvider user={user}>
+        <ErrorTrackingUser user={user} />
         <AppShell user={user}>{children}</AppShell>
       </SessionProvider>
     </SchoolBrandingProvider>

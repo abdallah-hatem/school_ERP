@@ -1,0 +1,41 @@
+import {
+  errorTestRoutesRefusal,
+  isErrorTrackingEnvironment,
+  type ErrorTrackingEnvironment,
+} from '@school-erp/shared';
+
+/**
+ * Error tracking (docs/ERROR_TRACKING.md), read straight from the environment: the SDK is set up in
+ * `src/instrument.ts`, before Nest (and its ConfigService) exists. `validateEnv` checks the same
+ * variables again, so a bad value fails the boot either way.
+ */
+export interface ErrorTrackingConfig {
+  /** GlitchTip's DSN; null = error tracking off (nothing is initialised, nothing is sent). */
+  dsn: string | null;
+  environment: ErrorTrackingEnvironment;
+  /** The git SHA or version, set when the image is built. */
+  release: string | undefined;
+  /** `ERROR_TEST_ROUTES=1`: the debug routes that throw on purpose (`/__debug/errors/:kind`). */
+  testRoutes: boolean;
+}
+
+const blank = (value: string | undefined) => (value === undefined || value.trim() === '' ? undefined : value.trim());
+
+/** Throws when the values are invalid, or the debug routes are asked for on testing or prod. */
+export function errorTrackingConfig(env: Record<string, string | undefined> = process.env): ErrorTrackingConfig {
+  const named = blank(env.SENTRY_ENVIRONMENT);
+  const environment = named ?? 'local';
+  if (!isErrorTrackingEnvironment(environment)) {
+    throw new Error(`Invalid environment configuration — SENTRY_ENVIRONMENT must be local, dev, testing or prod`);
+  }
+  const flag = blank(env.ERROR_TEST_ROUTES);
+  // The environment must be named for the debug routes: an unset one could be prod.
+  const refusal = errorTestRoutesRefusal(flag, named);
+  if (refusal) throw new Error(`Invalid environment configuration — ${refusal}`);
+  return {
+    dsn: blank(env.SENTRY_DSN) ?? null,
+    environment,
+    release: blank(env.SENTRY_RELEASE),
+    testRoutes: flag === '1',
+  };
+}
