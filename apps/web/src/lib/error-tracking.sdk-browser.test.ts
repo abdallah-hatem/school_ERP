@@ -68,7 +68,8 @@ describe('the real browser SDK sends nothing personal', () => {
 
   it("no query values anywhere: the page's search is dropped", async () => {
     const event = await capture(new Error('boom'));
-    expect(event.request?.url).toBe('https://school.example.test/en/employees?q=');
+    // The SDK leaves the query out (dataCollection.urlQueryParams: false); the scrubber would keep only its keys.
+    expect(event.request?.url).toMatch(/^https:\/\/school\.example\.test\/en\/employees(\?q=)?$/);
     expect(JSON.stringify(event)).not.toContain('Mona');
   });
 
