@@ -14,6 +14,13 @@ Corrections recorded so they don't have to be repeated. Loaded at session start.
   run suites locally ("are agents running tests here locally ??? or on ci as we said ?"). Also: a
   `next build` in the checkout serving :3000 breaks the running app's CSS. — 2026-11-18, 2026-11-21
 
+## Tooling added to the app
+- Tooling around the app (monitoring, logging, analytics) must not change how the app behaves, with it
+  off, on, or its server down: no status, response, layout or bundle change, no existing test's
+  expectations edited to fit. Prove it — the full suites also run with the tool pointed at a dead
+  address. #340 first turned a 400 into a 500 and shifted two skeletons ("we need to completely make
+  sure that this monitoring changes wont affect the app in any way"). — 2026-12-01
+
 ## Docs
 - Only the merger writes `docs/BUILD_LOG.md` (CONVENTIONS → The PR): never tell an agent to edit it;
   its PR body carries a "Log entry". At session start, compare the log with PRs merged into `dev`
