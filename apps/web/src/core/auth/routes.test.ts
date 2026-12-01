@@ -1,7 +1,7 @@
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { APP_SECTIONS, E2E_SECTIONS, isUnknownSection } from './routes';
+import { APP_SECTIONS, DEBUG_SECTIONS, E2E_SECTIONS, isUnknownSection } from './routes';
 
 const LOCALE_DIR = join(__dirname, '../../app/[locale]');
 
@@ -13,6 +13,7 @@ const GROUPS: Record<string, string> = {
   '(dashboard)': 'the signed-in shell',
   '(auth)': 'sign-in and the forced new password',
   '(e2e)': 'smoke-only pages (page.e2e.tsx), routes only in NEXT_PUBLIC_E2E_HOOKS builds',
+  '(debug)': 'error tracking\'s debug page (docs/ERROR_TRACKING.md), a section only with ERROR_TEST_ROUTES=1',
 };
 
 /** Sections a signed-out visitor may reach without being sent to sign in, each with its reason. */
@@ -27,12 +28,15 @@ function dirs(path: string): string[] {
     .map((d) => d.name);
 }
 
-/** The first URL segments under a folder: route groups `(x)` are transparent, `_x` folders private. */
+/**
+ * The first URL segments under a folder: route groups `(x)` are transparent, `_x` folders private,
+ * and `%5F` in a folder name is a literal `_` in the URL (`%5F%5Fdebug` → `__debug`).
+ */
 function segments(path: string): string[] {
   return dirs(path).flatMap((name) => {
     if (name.startsWith('_')) return [];
     if (name.startsWith('(')) return segments(join(path, name));
-    return [name];
+    return [decodeURIComponent(name)];
   });
 }
 
@@ -57,7 +61,8 @@ describe('APP_SECTIONS', () => {
 
   it('every section of every group needs sign-in, or is public with a reason (fails closed)', () => {
     for (const { group, section } of sections) {
-      const listed = APP_SECTIONS.has(section) || section in PUBLIC_SECTIONS || E2E_SECTIONS.includes(section);
+      const listed =
+        APP_SECTIONS.has(section) || section in PUBLIC_SECTIONS || E2E_SECTIONS.includes(section) || DEBUG_SECTIONS.includes(section);
       expect(listed, `${group}/${section}: add it to APP_SECTIONS (core/auth/routes.ts) or to PUBLIC_SECTIONS with a reason`).toBe(true);
     }
   });
@@ -89,5 +94,10 @@ describe('isUnknownSection', () => {
     for (const page of ['/nope', '/wp-admin', '/employee', '/Employees', '/x/employees', '/e2e/server-error']) {
       expect(isUnknownSection(page), page).toBe(true);
     }
+  });
+
+  it('the debug page is an unknown address (a 404) without ERROR_TEST_ROUTES=1 (docs/ERROR_TRACKING.md)', () => {
+    for (const section of DEBUG_SECTIONS) expect(APP_SECTIONS.has(section)).toBe(false);
+    expect(isUnknownSection('/__debug/errors')).toBe(true);
   });
 });

@@ -19,6 +19,10 @@ permissions:
 env:
   # Postgres service container (throwaway; nothing here is used outside CI).
   E2E_PG_URL: postgresql://postgres:postgres@localhost:5432
+  # Error tracking must never affect the app (owner, 2026-12-01; docs/ERROR_TRACKING.md): API e2e
+  # and the smoke specs run a second time with this DSN — a port that refuses every connection, as
+  # if GlitchTip were down — and must give the same results in the same time budget.
+  GLITCHTIP_DOWN_DSN: http://key@127.0.0.1:9/1
 
 jobs:
   # Docs-only PRs (every changed file under docs/, design/mockups/ or a *.md) skip API e2e and smoke:
@@ -90,10 +94,15 @@ jobs:
           if-no-files-found: ignore
 
   e2e:
-    name: API e2e
+    # The `off` leg keeps the name branch protection requires; `down` is the "GlitchTip down" run.
+    name: ${{ matrix.glitchtip == 'down' && 'API e2e (GlitchTip down)' || 'API e2e' }}
     needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        glitchtip: [off, down]
     services:
       postgres:
         image: postgres:16
@@ -155,10 +164,13 @@ jobs:
         run: pnpm test:e2e
         env:
           DATABASE_URL: ${{ env.E2E_PG_URL }}/school_erp_e2e_ci?schema=public
+          SENTRY_DSN: ${{ matrix.glitchtip == 'down' && env.GLITCHTIP_DOWN_DSN || '' }}
+          SENTRY_ENVIRONMENT: ${{ matrix.glitchtip == 'down' && 'dev' || '' }}
 
   smoke:
     # Sharded by Playwright project: each shard has its own runner, database and servers.
-    name: Smoke (${{ matrix.project }})
+    # The `off` legs keep the names branch protection requires; `down` legs are the "GlitchTip down" run.
+    name: Smoke (${{ matrix.project }})${{ matrix.glitchtip == 'down' && ' (GlitchTip down)' || '' }}
     needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -166,6 +178,7 @@ jobs:
       fail-fast: false
       matrix:
         project: [desktop-en, phone-ar]
+        glitchtip: [off, down]
     services:
       postgres:
         image: postgres:16
@@ -198,8 +211,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: apps/web/.next/cache
-          key: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
-          restore-keys: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
+          # Per GlitchTip leg: the down legs build with a DSN baked in, the others without.
+          key: next-${{ runner.os }}-${{ matrix.glitchtip }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: next-${{ runner.os }}-${{ matrix.glitchtip }}-${{ hashFiles('pnpm-lock.yaml') }}-
 
       - name: Install
         if: needs.changes.outputs.docs_only != 'true'
@@ -233,12 +247,18 @@ jobs:
         run: bash scripts/smoke.sh --project=${{ matrix.project }}
         env:
           SMOKE_DB: ci_${{ matrix.project == 'desktop-en' && 'desktop' || 'phone' }}
+          # GlitchTip down: the API and the web server (run time) and the browser (built in) all report
+          # to an address that refuses every connection.
+          SENTRY_DSN: ${{ matrix.glitchtip == 'down' && env.GLITCHTIP_DOWN_DSN || '' }}
+          NEXT_PUBLIC_SENTRY_DSN: ${{ matrix.glitchtip == 'down' && env.GLITCHTIP_DOWN_DSN || '' }}
+          SENTRY_ENVIRONMENT: ${{ matrix.glitchtip == 'down' && 'dev' || '' }}
+          NEXT_PUBLIC_SENTRY_ENVIRONMENT: ${{ matrix.glitchtip == 'down' && 'dev' || '' }}
 
       - name: Upload Playwright report, screenshots and logs
         if: needs.changes.outputs.docs_only != 'true' && (failure())
         uses: actions/upload-artifact@v4
         with:
-          name: smoke-${{ matrix.project }}
+          name: smoke-${{ matrix.project }}-${{ matrix.glitchtip }}
           path: |
             apps/web/e2e/.report/
             apps/web/e2e/.results/

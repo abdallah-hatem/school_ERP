@@ -1,0 +1,16 @@
+export {
+  errorTrackingEnabled,
+  initErrorTracking,
+  isReportedStatus,
+  registerErrorUserRoles,
+  reportError,
+  reportRequestError,
+  resetErrorTracking,
+  ROLES_LOOKUP_TIMEOUT_MS,
+  routeTemplateOf,
+  ROUTE_TAG,
+  type ErrorReport,
+  type ErrorTrackingInit,
+  type ErrorTrackingSdk,
+  type ReportedUser,
+} from './error-tracking';

@@ -12,6 +12,7 @@ import {
   MinLength,
   validateSync,
 } from 'class-validator';
+import { errorTestRoutesRefusal } from '@school-erp/shared/error-tracking';
 
 export const NODE_ENVS = ['development', 'test', 'production'] as const;
 export type NodeEnv = (typeof NODE_ENVS)[number];
@@ -239,6 +240,37 @@ export class EnvironmentVariables {
   @IsString()
   @Matches(/^(mailto:|https:\/\/)\S+$/, { message: 'VAPID_SUBJECT must be a mailto: or https:// URL' })
   VAPID_SUBJECT?: string;
+
+  /**
+   * Error tracking (docs/ERROR_TRACKING.md): our own GlitchTip's DSN. Unset = off — the SDK is
+   * never initialised and nothing is sent (CI and every test run).
+   */
+  @IsOptional()
+  @Transform(emptyToUndefined)
+  @IsString()
+  @Matches(/^https?:\/\/\S+@\S+\/\d+$/, { message: 'SENTRY_DSN must look like https://<key>@<host>/<project id>' })
+  SENTRY_DSN?: string;
+
+  /** Tag on every event: local, dev, testing or prod (default local; another name counts as local). */
+  @IsOptional()
+  @Transform(emptyToUndefined)
+  @IsString()
+  SENTRY_ENVIRONMENT?: string;
+
+  /** Tag on every event: the git SHA or version, set when the image is built. */
+  @IsOptional()
+  @Transform(emptyToUndefined)
+  @IsString()
+  SENTRY_RELEASE?: string;
+
+  /**
+   * `1` = the debug routes that throw on purpose (`GET /__debug/errors/:kind`, System admin only).
+   * Only on local or dev: refused at boot anywhere else, an unnamed environment included.
+   */
+  @IsOptional()
+  @Transform(emptyToUndefined)
+  @IsIn(['0', '1'])
+  ERROR_TEST_ROUTES?: '0' | '1';
 }
 
 /** The three VAPID values together, or null when push is off. Some but not all → an error at boot. */
@@ -260,6 +292,8 @@ export function vapidFrom(
 export function validateEnv(config: Record<string, unknown>): EnvironmentVariables {
   const env = plainToInstance(EnvironmentVariables, config, { enableImplicitConversion: false });
   const errors = validateSync(env, { skipMissingProperties: false, whitelist: false });
+  const refusal = errorTestRoutesRefusal(env.ERROR_TEST_ROUTES, env.SENTRY_ENVIRONMENT);
+  if (errors.length === 0 && refusal) throw new Error(`Invalid environment configuration — ${refusal}`);
   if (errors.length > 0) {
     const details = errors
       .map((e) => `${e.property}: ${Object.values(e.constraints ?? {}).join(', ')}`)

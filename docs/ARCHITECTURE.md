@@ -97,6 +97,17 @@ backups proven by a restore).
   restart). A failure of the report itself sends "report failed at line N"; no message means the
   server or Telegram was unreachable. Built from the `deploying-to-vps` daily-report template; the
   bot token lives only on the server and in local secrets.
+- **Error tracking: GlitchTip, self-hosted** (owner, 2026-12-01; `docs/ERROR_TRACKING.md`) — the
+  API's unhandled errors and 5xx answers (no 4xx but a query Prisma refused to build), failed jobs and dead outbox deliveries, and
+  the web app's browser and server crashes, through `@sentry/node` and `@sentry/browser`, opt-in only
+  (no default integration, no trace headers). It runs on our own server, so
+  error data stays there. Off without a DSN. One shared scrubber runs before anything leaves: no
+  request bodies, cookies, headers (but the user agent), query values, local variables or breadcrumb
+  data, nor contexts beyond the runtime ones; the SDKs themselves collect no user data or IP
+  (`dataCollection`); the user is `{ id, roles }` only; a Prisma error keeps its first line; national
+  IDs, IBANs, emails, phone numbers and quoted rows are masked in messages. Tracing and replay are off.
+  It never affects the app: off, nothing is loaded (bundles +0 bytes, same start-up); on, reports go
+  after the answer and can't throw; CI reruns API e2e and the smoke specs with GlitchTip down.
 - **Uptime monitor on each school's `/api/health`**, with alerts. Watch the server's CPU, RAM and
   disk, and upgrade before they become a problem.
 - **`docs/SERVER.md`** records what is configured and why, and where each secret lives. Never the
@@ -131,7 +142,8 @@ per-account lockout (Sign-in limits); every endpoint declares its permission (Pe
   manifest-src 'self'; frame-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
   ```
 
-  `'unsafe-eval'` is added in development only (React's dev tools). **Why `style-src
+  `'unsafe-eval'` is added in development only (React's dev tools). With error tracking on, our
+  GlitchTip's origin (from `NEXT_PUBLIC_SENTRY_DSN`) joins `connect-src` (`docs/ERROR_TRACKING.md`). **Why `style-src
   'unsafe-inline'`**: React renders `style={…}` as inline style attributes (chart sizes, sidebar
   widths, branding colours) and a nonce can't cover an attribute; styles run no script, so the
   script policy stays whole. **No eval in the browser:** zod probes `new Function` when a schema is

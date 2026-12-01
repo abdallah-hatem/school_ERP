@@ -11,3 +11,14 @@ import { z } from 'zod';
  * on `globalThis`, so the shared package's schemas see it too.)
  */
 z.config({ jitless: true });
+
+/*
+ * Error tracking (docs/ERROR_TRACKING.md), only in a build made with NEXT_PUBLIC_SENTRY_DSN: the
+ * value is inlined at build time, so without it this whole block is dead code the build removes —
+ * nothing is downloaded, the bundle is unchanged. Loaded after zod is configured, and on its own.
+ */
+if (process.env.NEXT_PUBLIC_SENTRY_DSN) {
+  import('./lib/error-tracking-client')
+    .then((m) => m.startClientErrorTracking())
+    .catch(() => undefined); // error tracking failing to load never affects the page
+}

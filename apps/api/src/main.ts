@@ -1,4 +1,6 @@
 import 'reflect-metadata';
+// Error tracking starts before anything else loads (docs/ERROR_TRACKING.md).
+import './instrument';
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';

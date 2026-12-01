@@ -4,8 +4,9 @@ import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RateLimitGuard, RateLimitModule } from './common/rate-limit';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor';
-import { AppConfigModule } from './config';
+import { AppConfigModule, errorTrackingConfig } from './config';
 import { CoreModule } from './core';
+import { DiagnosticsModule } from './core/diagnostics';
 import { PermissionGuard } from './core/permissions';
 import { DatabaseModule } from './database/database.module';
 import { TransactionsModule } from './database/transactions';
@@ -24,6 +25,9 @@ import { AccountingModule } from './modules/accounting';
     CoreModule,
     HrModule,
     AccountingModule,
+    // The debug routes that throw on purpose: only with ERROR_TEST_ROUTES=1 on local or dev
+    // (docs/ERROR_TRACKING.md); otherwise nothing is registered.
+    DiagnosticsModule.register(errorTrackingConfig().testRoutes),
   ],
   providers: [
     { provide: APP_INTERCEPTOR, useClass: ResponseInterceptor },

@@ -11,6 +11,13 @@ import { Prisma } from '@prisma/client';
 import { ErrorCode, type ErrorParams } from '@school-erp/shared';
 import type { Request, Response } from 'express';
 import { CodedException } from '../errors/coded.exception';
+import {
+  errorTrackingEnabled,
+  isReportedStatus,
+  reportRequestError,
+  ROUTE_TAG,
+  routeTemplateOf,
+} from '../error-tracking';
 import { resolveLanguage, translateError } from '../i18n/i18n';
 import { ResponseUtil } from '../utils/response.util';
 
@@ -37,6 +44,59 @@ function codeForStatus(status: number, isValidation: boolean): ErrorCode {
   if (status === 429) return ErrorCode.TOO_MANY_REQUESTS;
   if (status >= 500) return ErrorCode.INTERNAL_ERROR;
   return ErrorCode.BAD_REQUEST;
+}
+
+/**
+ * What error tracking receives for an exception. A Prisma validation error's message prints the
+ * whole query with its values (names, national IDs…): only its first line goes, with the stack
+ * (docs/ERROR_TRACKING.md → What is scrubbed).
+ */
+export function reportable(exception: unknown): unknown {
+  if (!(exception instanceof Prisma.PrismaClientValidationError)) return exception;
+  const firstLine = exception.message.split('\n').map((l) => l.trim()).find(Boolean) ?? 'Invalid query';
+  const safe = new Error(`${firstLine} (the query and its values are not sent)`);
+  safe.name = exception.name;
+  const frames = (exception.stack ?? '').split('\n').filter((l) => /^\s+at /.test(l));
+  safe.stack = [`${safe.name}: ${safe.message}`, ...frames].join('\n');
+  return safe;
+}
+
+/**
+ * Any Prisma error: a report then goes without the user's role keys. The database may be the
+ * problem (unreachable, its pool exhausted — P2024 / P2028), and looking them up would add a query
+ * to it.
+ */
+export function databaseUnreachable(exception: unknown): boolean {
+  return (
+    exception instanceof Prisma.PrismaClientInitializationError ||
+    exception instanceof Prisma.PrismaClientRustPanicError ||
+    exception instanceof Prisma.PrismaClientKnownRequestError ||
+    exception instanceof Prisma.PrismaClientUnknownRequestError ||
+    exception instanceof Prisma.PrismaClientValidationError
+  );
+}
+
+/**
+ * Reports a failed request to error tracking, once its answer has been sent: a 5xx, or a query
+ * Prisma refused to build — our bug, though it still answers 400 as it always has. A 4xx is an
+ * expected refusal and never sent. Off (no DSN): returns at once. The report itself runs on a later
+ * turn of the event loop (`setImmediate`), so neither it nor the user's role lookup can delay or
+ * fail the response; it never throws.
+ */
+export function trackError(exception: unknown, status: number, error: string, req: Request): void {
+  if (!errorTrackingEnabled()) return;
+  if (!isReportedStatus(status) && !(exception instanceof Prisma.PrismaClientValidationError)) return;
+  try {
+    const tags = { error_code: error, status_code: String(status), [ROUTE_TAG]: routeTemplateOf(req), method: req.method };
+    const userId = (req as Request & { user?: { id?: string } }).user?.id;
+    const lookUpRoles = !databaseUnreachable(exception);
+    const payload = reportable(exception);
+    setImmediate(() => {
+      reportRequestError(payload, tags, userId, lookUpRoles).catch(() => undefined);
+    });
+  } catch {
+    // Error tracking never affects the request.
+  }
 }
 
 /**
@@ -72,6 +132,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
     res
       .status(status)
       .json(ResponseUtil.error(translated ?? message, status, error, req.url, details, params, data));
+
+    // Error tracking (docs/ERROR_TRACKING.md) only looks on, after the answer: it changes nothing above.
+    trackError(exception, status, error, req);
   }
 
   private normalize(exception: unknown): Normalized {

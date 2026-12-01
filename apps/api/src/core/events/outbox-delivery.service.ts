@@ -1,5 +1,6 @@
 import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
+import { reportError } from '../../common/error-tracking';
 import { AfterCommit } from '../../database/transactions';
 import { EventListeners } from './event-listeners';
 import {
@@ -154,6 +155,14 @@ export class OutboxDelivery implements OnModuleDestroy {
         await this.repository.setEventStatus(delivery.eventId, 'dead');
         // TODO(notifications): a system notification to the admins.
         this.logger.error(`Outbox delivery dead after ${MAX_FAILURES} failures: ${where}`, error);
+        reportError(e, {
+          tags: {
+            error_code: 'OUTBOX_DELIVERY_DEAD',
+            event_name: delivery.eventName,
+            listener: delivery.listener,
+            delivery_id: delivery.id,
+          },
+        });
         return 'dead';
       }
     } catch (recordError) {
