@@ -3,6 +3,36 @@ import { Slot } from 'radix-ui';
 import type { ComponentProps } from 'react';
 import { cn } from '@/shared/lib/utils';
 
+/**
+ * Each variant's look. A variant with `border` in it draws a 1px border, which makes the button 2px
+ * wider than a borderless one with the same label: `SkeletonButton` takes the loaded button's
+ * `variant` so its box is that wide too (`BORDERED_VARIANTS`). A header whose title and buttons only
+ * just fit on one line wrapped in the skeleton and not when loaded over those 2px (smoke, 2026-12-01).
+ */
+const VARIANTS = {
+  primary: 'bg-primary text-primary-foreground shadow-primary hover:bg-primary-hover',
+  secondary: 'border border-border bg-card text-foreground shadow-xs hover:bg-muted hover:shadow-card',
+  soft: 'bg-primary-soft text-primary hover:bg-primary-soft/70',
+  ghost: 'text-muted-foreground hover:bg-muted hover:text-foreground',
+  destructive:
+    'bg-destructive text-destructive-foreground hover:bg-destructive/90 focus-visible:outline-destructive/50',
+  /** Takes something away but isn't the dialog's final say (Deactivate on a header). */
+  'destructive-outline':
+    'border border-destructive/30 bg-card text-destructive-ink shadow-xs hover:border-destructive/45 hover:bg-destructive-soft focus-visible:outline-destructive/50',
+  /** Gives something back (Reactivate): a soft success tone. */
+  'success-soft':
+    'border border-success/25 bg-success-soft text-success-ink hover:border-success/45 hover:bg-success-soft/70 focus-visible:outline-success/50',
+} as const;
+
+export type ButtonVariant = keyof typeof VARIANTS;
+
+export const BUTTON_VARIANTS = Object.keys(VARIANTS) as ButtonVariant[];
+
+/** The variants with a 1px border (see `VARIANTS`). */
+export const BORDERED_VARIANTS: ReadonlySet<ButtonVariant> = new Set(
+  BUTTON_VARIANTS.filter((v) => VARIANTS[v].split(/\s+/).includes('border')),
+);
+
 export const buttonVariants = cva(
   [
     'inline-flex shrink-0 items-center justify-center gap-2 rounded-lg font-bold whitespace-nowrap select-none',
@@ -13,20 +43,7 @@ export const buttonVariants = cva(
   ],
   {
     variants: {
-      variant: {
-        primary: 'bg-primary text-primary-foreground shadow-primary hover:bg-primary-hover',
-        secondary: 'border border-border bg-card text-foreground shadow-xs hover:bg-muted hover:shadow-card',
-        soft: 'bg-primary-soft text-primary hover:bg-primary-soft/70',
-        ghost: 'text-muted-foreground hover:bg-muted hover:text-foreground',
-        destructive:
-          'bg-destructive text-destructive-foreground hover:bg-destructive/90 focus-visible:outline-destructive/50',
-        /** Takes something away but isn't the dialog's final say (Deactivate on a header). */
-        'destructive-outline':
-          'border border-destructive/30 bg-card text-destructive-ink shadow-xs hover:border-destructive/45 hover:bg-destructive-soft focus-visible:outline-destructive/50',
-        /** Gives something back (Reactivate): a soft success tone. */
-        'success-soft':
-          'border border-success/25 bg-success-soft text-success-ink hover:border-success/45 hover:bg-success-soft/70 focus-visible:outline-success/50',
-      },
+      variant: VARIANTS,
       size: {
         sm: 'h-9 px-3 text-sm',
         md: 'h-11 px-4 text-sm',

@@ -418,7 +418,7 @@ export function SignedCopyPagesSkeleton() {
               <SkeletonText className="text-xs" width="w-44" />
             </span>
             <span className="flex items-center gap-1.5">
-              <SkeletonButton size="sm">
+              <SkeletonButton size="sm" variant="ghost">
                 <ZoomInIcon />
                 {t('contracts.signedCopy.zoomIn')}
               </SkeletonButton>

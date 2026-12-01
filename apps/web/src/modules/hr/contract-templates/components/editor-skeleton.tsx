@@ -103,7 +103,7 @@ export function TemplateEditorSkeleton({ listHref, isNew = false }: { listHref: 
               <RestoreIcon />
               {t('contractTemplates.editor.discard.button')}
             </SkeletonButton>
-            <SkeletonButton>
+            <SkeletonButton variant="primary">
               <SaveIcon />
               {t('contractTemplates.editor.save')}
             </SkeletonButton>

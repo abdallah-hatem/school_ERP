@@ -317,11 +317,11 @@ export function PayslipSkeleton() {
       </span>
       <div aria-hidden="true" data-skeleton-block="payslip-actions" className="flex flex-wrap items-center justify-between gap-3">
         {/* Back to the run and Print: the loaded buttons' boxes, labels invisible. */}
-        <SkeletonButton>
+        <SkeletonButton variant="ghost">
           <ChevronStartIcon />
           {t('payroll.actions.backToRun')}
         </SkeletonButton>
-        <SkeletonButton>
+        <SkeletonButton variant="primary">
           <PrintIcon />
           {t('payroll.actions.print')}
         </SkeletonButton>

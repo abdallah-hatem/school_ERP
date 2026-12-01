@@ -1,6 +1,7 @@
 import { expect, type Page, type TestInfo } from '@playwright/test';
 import { EmployeeStatus, Gender, type EmployeeSummary, type Language } from '@school-erp/shared';
 import { Api } from './api';
+import { penaltiesListPath } from './penalties';
 import { expectNoHorizontalScroll, shoot } from './ui';
 
 /*
@@ -28,7 +29,8 @@ export async function checkGenderedAvatars(page: Page, info: TestInfo, locale: L
   await shoot(page, info, `avatars-employees-${tag}`);
 
   // ── A penalties row ─────────────────────────────────────────────────────────
-  await page.goto(`/${locale}/penalties`);
+  // The newest month with penalties, not the current one (empty on a month's first day).
+  await page.goto(`/${locale}${await penaltiesListPath(api)}`);
   // The table (wide) and the stacked cards (phone) are both in the page; one of them is shown.
   await expect(page.locator('[data-avatar] [data-silhouette]:visible, [data-avatar="photo"]:visible').first()).toBeVisible();
   await shoot(page, info, `avatars-penalties-${tag}`);

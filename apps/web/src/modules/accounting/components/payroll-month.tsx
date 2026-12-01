@@ -294,7 +294,7 @@ function ActionsSkeleton() {
         <PdfIcon />
         {t('accounting.payroll.month.actions.print')}
       </SkeletonButton>
-      <SkeletonButton>
+      <SkeletonButton variant="primary">
         <ApproveIcon />
         {t('accounting.payroll.month.actions.finalize')}
       </SkeletonButton>
