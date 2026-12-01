@@ -55,9 +55,11 @@ const on = () => initErrorTracking({ dsn: 'https://k@glitchtip.example.test/1', 
 const signedIn = { url: '/hr/employees/7f3c?q=x', baseUrl: '', route: { path: '/hr/employees/:id' }, user: { id: 'u-1', email: 'a@school.test' } };
 
 describe('AllExceptionsFilter → error tracking', () => {
-  beforeEach(() => {
-    captured.length = 0;
+  beforeEach(async () => {
+    // Reports run on a later turn of the event loop: let the previous test's land first.
+    await settle();
     resetErrorTracking();
+    captured.length = 0;
   });
   afterAll(() => resetErrorTracking());
 

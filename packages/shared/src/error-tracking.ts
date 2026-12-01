@@ -67,6 +67,9 @@ interface Frame {
   lineno?: number;
   colno?: number;
   vars?: Record<string, unknown>;
+  context_line?: string;
+  pre_context?: string[];
+  post_context?: string[];
 }
 
 interface StackHolder {
@@ -244,12 +247,22 @@ function scrubStack(holder: StackHolder): StackHolder {
       frames: out.stacktrace.frames.map((frame) => {
         const copy = { ...frame };
         delete copy.vars;
+        // The source lines around a frame are our code, but masked like the rest all the same.
+        if (typeof copy.context_line === 'string') copy.context_line = maskPersonalText(copy.context_line);
+        if (copy.pre_context) copy.pre_context = copy.pre_context.map(maskPersonalText);
+        if (copy.post_context) copy.post_context = copy.post_context.map(maskPersonalText);
         return copy;
       }),
     };
   }
   return out;
 }
+
+/**
+ * Tags we set ourselves whose value is a code, never personal: `reference` is the error screen's
+ * code (Next's digest is all digits — the phone rule would mask the very code support searches for).
+ */
+const UNMASKED_TAGS = new Set(['reference']);
 
 /** The contexts that may leave (runtime facts, no request data); of `response`, the status only. */
 const KEPT_CONTEXTS = new Set(['os', 'runtime', 'browser', 'device', 'culture', 'app', 'trace']);
@@ -294,7 +307,7 @@ export function scrubEvent<E extends ScrubbableEvent>(event: E): E {
   if (out.breadcrumbs) out.breadcrumbs = out.breadcrumbs.map(scrubBreadcrumb);
   if (out.tags) {
     out.tags = Object.fromEntries(
-      Object.entries(out.tags).map(([k, v]) => [k, typeof v === 'string' ? maskPersonalText(v) : v]),
+      Object.entries(out.tags).map(([k, v]) => [k, typeof v === 'string' && !UNMASKED_TAGS.has(k) ? maskPersonalText(v) : v]),
     );
   }
   delete out.extra;

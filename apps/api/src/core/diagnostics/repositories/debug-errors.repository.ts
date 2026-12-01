@@ -22,7 +22,7 @@ export class DebugErrorsRepository {
   async checkViolation(): Promise<never> {
     await this.txHost.tx.$executeRaw`DO $$ BEGIN
       CREATE TEMP TABLE debug_check (name text, national_id text CHECK (national_id = '')) ON COMMIT DROP;
-      INSERT INTO debug_check VALUES ('Mona Adel', '29001011234567');
+      INSERT INTO debug_check VALUES ('Debug Person', '29001011234567');
     END $$`;
     throw new Error('The CHECK violation was accepted');
   }

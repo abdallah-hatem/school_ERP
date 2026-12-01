@@ -165,6 +165,21 @@ describe('scrubEvent — what leaves for GlitchTip', () => {
     expect(scrubEvent(event({ environment: 'dev', server_name: 'my-laptop.local' })).server_name).toBe('dev');
   });
 
+  it("masks the source lines around a frame (context lines) too", () => {
+    const out = scrubEvent(
+      event({
+        exception: {
+          values: [{ value: 'x', stacktrace: { frames: [{ context_line: `n = '${FAKE_NATIONAL_ID}'`, pre_context: [FAKE_EMAIL], post_context: ['ok'] }] } }],
+        },
+      }),
+    );
+    expect(out.exception!.values![0]!.stacktrace!.frames![0]).toEqual({ context_line: "n = '[national-id]'", pre_context: ['[email]'], post_context: ['ok'] });
+  });
+
+  it("keeps the error screen's reference code as it is (a digest is all digits)", () => {
+    expect(scrubEvent(event({ tags: { reference: '2338785109' } })).tags).toEqual({ reference: '2338785109' });
+  });
+
   it('masks tag values and log messages too', () => {
     const out = scrubEvent(event({ tags: { note: FAKE_EMAIL }, logentry: { message: `for ${FAKE_EMAIL}`, params: [FAKE_EMAIL] } }));
     expect(out.tags).toEqual({ note: '[email]' });
