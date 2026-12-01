@@ -46,6 +46,14 @@ const REQUEST = {
   data: { name: FAKE.name },
 };
 
+/**
+ * The event as text without the source lines around each frame: those are this file's own code
+ * (its fake values included), which ContextLines reads from disk — not data from the request.
+ */
+function textOf(event: SentEvent): string {
+  return JSON.stringify(event, (key, value: unknown) => (['pre_context', 'post_context', 'context_line'].includes(key) ? undefined : value));
+}
+
 function events(): SentEvent[] {
   return sent.flatMap(([, items]) => items.filter(([header]) => header.type === 'event').map(([, body]) => body as SentEvent));
 }
@@ -76,13 +84,13 @@ describe('the real @sentry/node SDK sends nothing personal', () => {
   it('no IP address anywhere, and the user is { id, roles } only', async () => {
     const event = await capture(new Error('boom'));
     expect(event.user).toEqual({ id: 'u-1', roles: ['system_admin'] });
-    expect(JSON.stringify(event)).not.toContain(FAKE.ip);
+    expect(textOf(event)).not.toContain(FAKE.ip);
     expect(event.sdk?.settings?.infer_ip ?? 'never').toBe('never');
   });
 
   it('no query values anywhere, contexts included', async () => {
     const event = await capture(new Error('boom'));
-    expect(JSON.stringify(event)).not.toContain('Mona');
+    expect(textOf(event)).not.toContain('Mona');
     // No request instrumentation: no request data at all, or (were it added) the route template only.
     if (event.request?.url) expect(event.request.url).toBe('http://api.example.test/hr/employees/:id');
     expect(Object.keys(event.contexts ?? {}).every((c) => ['os', 'runtime', 'browser', 'device', 'culture', 'app', 'trace', 'response'].includes(c))).toBe(true);
@@ -91,9 +99,9 @@ describe('the real @sentry/node SDK sends nothing personal', () => {
   it('no cookie, no authorization header, no body', async () => {
     const event = await capture(new Error('boom'));
     expect(Object.keys(event.request?.headers ?? {}).filter((h) => h.toLowerCase() !== 'user-agent')).toEqual([]);
-    expect(event.request).not.toHaveProperty('cookies');
-    expect(event.request).not.toHaveProperty('data');
-    expect(JSON.stringify(event)).not.toContain('secret-token');
+    expect(event.request ?? {}).not.toHaveProperty('cookies');
+    expect(event.request ?? {}).not.toHaveProperty('data');
+    expect(textOf(event)).not.toContain('secret-token');
   });
 
   it("a Prisma error's value is cut to its first line", async () => {
@@ -106,14 +114,14 @@ describe('the real @sentry/node SDK sends nothing personal', () => {
       type: 'PrismaClientKnownRequestError',
       value: 'Invalid `prisma.employee.create()` invocation:',
     });
-    expect(JSON.stringify(event)).not.toContain(FAKE.nationalId);
+    expect(textOf(event)).not.toContain(FAKE.nationalId);
   });
 
   it('a CHECK violation\'s "Failing row contains (…)" does not survive', async () => {
     const event = await capture(
       new Error(`new row for relation "employees" violates check constraint "x" DETAIL: Failing row contains (7f3c, ${FAKE.name}, ${FAKE.nationalId}, ${FAKE.email}).`),
     );
-    const text = JSON.stringify(event);
+    const text = textOf(event);
     expect(text).toContain('Failing row contains ([row])');
     for (const value of [FAKE.name, FAKE.nationalId, FAKE.email]) expect(text).not.toContain(value);
   });

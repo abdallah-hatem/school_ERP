@@ -425,6 +425,8 @@ export function errorTrackingOptions(settings: ErrorTrackingSettings) {
     // `sentry-trace` / `baggage` header on any outgoing request.
     tracesSampleRate: 0,
     tracePropagationTargets: [] as string[],
+    // No span streaming either (the Node SDK would otherwise add its span-streaming integration).
+    traceLifecycle: 'static',
     sendClientReports: false,
     maxBreadcrumbs: 30,
     // On shutdown, wait at most this long for unsent events: GlitchTip being down never holds a

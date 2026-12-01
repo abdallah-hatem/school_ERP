@@ -222,6 +222,7 @@ describe('errorTrackingOptions — the only way the SDKs are initialised', () =>
   it('keeps tracing off, pinned: sample rate 0 and no trace headers on any outgoing request', () => {
     expect(options.tracesSampleRate).toBe(0);
     expect(options.tracePropagationTargets).toEqual([]);
+    expect(options.traceLifecycle).toBe('static');
     expect(options).not.toHaveProperty('tracesSampler');
   });
 

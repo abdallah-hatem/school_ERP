@@ -37,6 +37,14 @@ const FAKE = { name: 'Mona Adel', nationalId: '29001011234567' };
 const REQUEST = { path: '/en/employees?q=Mona+Adel', method: 'GET', headers: { cookie: 'auth_token=secret-token' } };
 const CONTEXT = { routerKind: 'App Router', routePath: '/[locale]/employees', routeType: 'render' } as const;
 
+/**
+ * The event as text without the source lines around each frame: those are this file's own code
+ * (its fake values included), which ContextLines reads from disk — not data from the request.
+ */
+function textOf(event: SentEvent): string {
+  return JSON.stringify(event, (key, value: unknown) => (['pre_context', 'post_context', 'context_line'].includes(key) ? undefined : value));
+}
+
 async function capture(error: Error): Promise<SentEvent> {
   sent.length = 0;
   captureServerError(Sentry, error, REQUEST, CONTEXT);
@@ -61,7 +69,7 @@ describe('the web server SDK (@sentry/node, opt-in) sends nothing personal', () 
   it('tags the route template and sends no path, query, cookie or request context', async () => {
     const event = await capture(new Error('boom'));
     expect(event.tags).toMatchObject({ route: '/[locale]/employees', route_type: 'render', method: 'GET' });
-    const text = JSON.stringify(event);
+    const text = textOf(event);
     expect(text).not.toContain('Mona');
     expect(text).not.toContain('secret-token');
     expect(event.contexts ?? {}).not.toHaveProperty('nextjs');
@@ -73,12 +81,12 @@ describe('the web server SDK (@sentry/node, opt-in) sends nothing personal', () 
       new PrismaClientKnownRequestError(`\nInvalid \`prisma.employee.create()\` invocation:\n{ data: { nationalId: "${FAKE.nationalId}" } }`),
     );
     expect(event.exception?.values?.[0]?.value).toBe('Invalid `prisma.employee.create()` invocation:');
-    expect(JSON.stringify(event)).not.toContain(FAKE.nationalId);
+    expect(textOf(event)).not.toContain(FAKE.nationalId);
   });
 
   it('a CHECK violation\'s "Failing row contains (…)" does not survive', async () => {
     const event = await capture(new Error(`violates check constraint "x" DETAIL: Failing row contains (${FAKE.name}, ${FAKE.nationalId}).`));
-    const text = JSON.stringify(event);
+    const text = textOf(event);
     expect(text).toContain('Failing row contains ([row])');
     expect(text).not.toContain(FAKE.nationalId);
   });
