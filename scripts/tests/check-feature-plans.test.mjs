@@ -216,3 +216,4 @@ test('a new module without a plan still fails, even with "not needed"', () => {
 
   assert.equal(check(repo({ baseFiles: module }), { branch: 'docs/x' }).code, 0);
 });
+// probe: throwaway change for the plan-check live proof (never merged)
