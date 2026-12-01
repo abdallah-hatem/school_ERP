@@ -338,7 +338,9 @@ browser from a fully loaded list.
 
 ## Where tests run
 
-Lint, typecheck and unit tests run locally and in CI. Smoke specs and API e2e run locally for the
+Lint, typecheck and unit tests run locally and in CI. The owner's clone also skips the unit tests on
+push (`git config ci.skipUnitTests true`, see Before opening a PR), so on the owner's machine every
+test suite runs on CI only; the team keeps running them locally. Smoke specs and API e2e run locally for the
 team as usual. **On the owner's machine they run on GitHub CI only** (owner, 2026-11-21): a marker file
 `~/.config/school-erp/e2e-ci-only` makes `pnpm smoke`, the Playwright config and the API e2e setup
 refuse to start there unless `GITHUB_ACTIONS=true` — which also covers every Claude agent on that
