@@ -28,6 +28,12 @@ Each task with its class (`logic` / `ui` / `surface`) and what it depends on, e.
 
 For the logic tasks: each case with its expected outcome and its source (spec, §, owner decision).
 
+## Time walk
+
+One record's life with "today" moving: created → decided early → next period starts → ended →
+cancelled or undone, with the boundary days (the 1st, the last day of the month, the day before).
+At each step: what shows as current, which actions appear, what a second click does.
+
 ## Blind scenarios
 
 Required when the feature touches business rules or money: `docs/specs/YYYY-MM-DD-<feature>-scenarios.md`,
@@ -37,6 +43,10 @@ Otherwise "not needed — <reason>".
 ## Permissions and scope
 
 Who may do what (permission keys, new or existing), and the stage or team scope of each.
+
+## Audit
+
+Every write endpoint and its action name (`<module>.<record>.<verb>`), or `@NotAudited` with the reason.
 
 ## Notifications
 
