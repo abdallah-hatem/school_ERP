@@ -2,7 +2,7 @@
 // @vitest-environment-options {"url": "https://school.example.test/en/employees?q=Mona+Adel"}
 import * as SentryBrowser from '@sentry/browser';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { browserInitExtras, initErrorTracking } from './error-tracking';
+import { browserInitExtras, initErrorTracking, signedInUserProcessor, type TrackedUser } from './error-tracking';
 
 /*
  * The real browser SDK (`@sentry/browser`), initialised exactly as the web app does
@@ -16,6 +16,7 @@ type SentEvent = Record<string, unknown> & {
   request?: { url?: string; headers?: Record<string, string> };
   exception?: { values?: { type?: string; value?: string }[] };
   sdk?: { settings?: { infer_ip?: string } };
+  tags?: Record<string, string>;
 };
 
 const sent: Envelope[] = [];
@@ -26,6 +27,9 @@ const transport = () => ({
   },
   flush: () => Promise.resolve(true),
 });
+
+/** Who the web server says is signed in (`/api/error-tracking/user`); null after sign-out. */
+let signedIn: TrackedUser | null = { id: 'u-1', roles: ['system_admin', 'hr_manager'] };
 
 class PrismaClientKnownRequestError extends Error {
   override name = 'PrismaClientKnownRequestError';
@@ -48,7 +52,8 @@ describe('the real browser SDK sends nothing personal', () => {
       // Exactly as the app starts it (opt-in integrations), with only the transport swapped.
       { ...browserInitExtras(SentryBrowser as unknown as Record<string, unknown>), transport },
     );
-    SentryBrowser.setUser({ id: 'u-1', roles: ['system_admin'] });
+    // Who is signed in comes from the web server for each event, as in the app (a stand-in here).
+    SentryBrowser.addEventProcessor(signedInUserProcessor(() => Promise.resolve(signedIn)) as Parameters<typeof SentryBrowser.addEventProcessor>[0]);
   });
 
   afterAll(async () => {
@@ -58,8 +63,22 @@ describe('the real browser SDK sends nothing personal', () => {
   it('asks GlitchTip never to infer the IP, and sends none', async () => {
     const event = await capture(new Error('boom'));
     expect(event.sdk?.settings?.infer_ip).toBe('never');
-    expect(event.user).toEqual({ id: 'u-1', roles: ['system_admin'] });
     expect(event.user).not.toHaveProperty('ip_address');
+  });
+
+  it('says which user hit it: user { id } and the roles tag, no other user field', async () => {
+    signedIn = { id: 'u-1', roles: ['system_admin', 'hr_manager'] };
+    const event = await capture(new Error('boom'));
+    expect(event.user).toEqual({ id: 'u-1' });
+    expect(event.tags?.user_roles).toBe('system_admin,hr_manager');
+  });
+
+  it('after sign-out an event carries no user at all', async () => {
+    signedIn = null;
+    const event = await capture(new Error('boom'));
+    expect(event).not.toHaveProperty('user');
+    expect(event.tags ?? {}).not.toHaveProperty('user_roles');
+    signedIn = { id: 'u-1', roles: ['system_admin', 'hr_manager'] };
   });
 
   it("no query values anywhere: the page's search is dropped", async () => {

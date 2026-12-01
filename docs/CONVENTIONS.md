@@ -191,6 +191,26 @@ The API refuses anything undeclared (403) and CI fails on it (`docs/ARCHITECTURE
   account or user, with only a high per-IP ceiling. New limits are env values with their defaults
   in `env.validation.ts`, `.env.example` and the Security table.
 
+## Errors: bugs reach error tracking (owner, 2026-12-01)
+
+Every new feature and module follows these; the how is in `docs/ERROR_TRACKING.md`.
+
+- **Refusals vs bugs.** An expected refusal is a `CodedException` with a 4xx status (never reported).
+  An unexpected failure is left to throw and answers 5xx (reported). Never answer a user's mistake
+  with a 500, and never hide a bug behind a 4xx.
+- **Don't swallow errors.** A `catch` that logs and carries on calls `reportError`
+  (`common/error-tracking`) or re-throws. A catch-all that hides failures is a review finding.
+- **Background work runs through the job runner (`core/jobs`) or the outbox**, never a bare
+  `setInterval`, a timer or a fire-and-forget promise, so its failures are recorded and reported.
+- **Error messages carry ids and codes, never names or values:** "employee <id>", not their name.
+  Masking only catches national IDs, emails, phones and IBANs by pattern.
+- **A new outside integration** (a fingerprint device, a bank file, email, SMS) wraps its expected
+  failures in an error code and lets unexpected ones reach error tracking.
+- **No new SDK integrations, tracing or performance monitoring** without the no-effect proof:
+  identical headers, +0 bytes, crash behaviour unchanged, and the "GlitchTip down" CI legs green.
+- **A new runtime** (a worker, a separate process) starts error tracking the same way and gets a
+  debug kind on `/__debug/errors`.
+
 ## Lists: the server pages, searches, filters, sorts and totals (owner, 2026-11-21)
 
 **No list is paged, filtered, sorted or searched in the browser — anywhere.** Every table, card
@@ -286,6 +306,8 @@ What reviewers check:
 8. Every new screen is looked at in its **loading** state too, not only loaded: the skeleton traces the
    whole page — header buttons, status pills, tabs, filters — and the route is listed in the skeleton
    shape check (`apps/web/e2e/support/skeletons.ts`). Screenshots in the PR show loaded and loading.
+9. Error handling and tracking (Errors above): no swallowed errors, 4xx for refusals and 5xx for bugs,
+   no names or values in error messages, and new background work through the job runner or the outbox.
 
 How:
 

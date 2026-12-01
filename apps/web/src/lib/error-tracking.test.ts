@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import {
   debugRoutesEnabled,
+  errorTrackingUser,
+  signedInUserProcessor,
   errorTrackingOrigin,
   errorTrackingSettings,
   initErrorTracking,
@@ -89,5 +91,35 @@ describe('web error tracking (docs/ERROR_TRACKING.md)', () => {
     for (const f of files.filter((f) => /from '@sentry\/|import\('@sentry\//.test(readFileSync(f, 'utf8')))) {
       expect(readFileSync(f, 'utf8'), relative(src, f)).toMatch(/initErrorTracking\(|captureBoundaryError|captureRequestError/);
     }
+  });
+});
+
+describe('who hit a browser error (docs/ERROR_TRACKING.md)', () => {
+  it('the web server answers the id and role keys only', () => {
+    const session = { id: 'u-1', name: 'Mona Adel', email: 'mona@example.com', roles: [{ key: 'system_admin', nameEn: 'System admin' }] };
+    expect(errorTrackingUser(session)).toEqual({ id: 'u-1', roles: ['system_admin'] });
+    expect(errorTrackingUser(null)).toBeNull();
+  });
+
+  it('an event gets user { id } and the roles tag, and nothing else about the user', async () => {
+    const add = signedInUserProcessor(() => Promise.resolve({ id: 'u-1', roles: ['system_admin'] }));
+    const event = await add({ user: { id: 'old', email: 'x@example.com', ip_address: '1.2.3.4' }, tags: { route: 'r' } });
+    expect(event.user).toEqual({ id: 'u-1' });
+    expect(event.tags).toEqual({ route: 'r', user_roles: 'system_admin' });
+  });
+
+  it('sign-out clears it: signed out, the event carries no user', async () => {
+    let user: { id: string; roles: string[] } | null = { id: 'u-1', roles: ['system_admin'] };
+    const add = signedInUserProcessor(() => Promise.resolve(user));
+    expect((await add({} as { user?: unknown })).user).toEqual({ id: 'u-1' });
+    user = null; // signed out
+    const after = await add({ user: { id: 'u-1' } } as { user?: unknown; tags?: Record<string, unknown> });
+    expect(after).not.toHaveProperty('user');
+    expect(after.tags ?? {}).not.toHaveProperty('user_roles');
+  });
+
+  it('a failed lookup leaves the event without a user, and never throws', async () => {
+    const add = signedInUserProcessor(() => Promise.reject(new Error('offline')));
+    await expect(add({ user: { id: 'u-1' } })).resolves.not.toHaveProperty('user');
   });
 });

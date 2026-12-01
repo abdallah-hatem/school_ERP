@@ -1,7 +1,13 @@
 'use client';
 
 import { boundaryErrorFromConsole } from '@school-erp/shared/error-tracking';
-import { browserInitExtras, initErrorTracking } from './error-tracking';
+import {
+  browserInitExtras,
+  ERROR_TRACKING_USER_PATH,
+  initErrorTracking,
+  signedInUserProcessor,
+  type TrackedUser,
+} from './error-tracking';
 
 /*
  * The browser's error tracking (docs/ERROR_TRACKING.md). Loaded only by `src/instrumentation-client.ts`
@@ -13,15 +19,24 @@ import { browserInitExtras, initErrorTracking } from './error-tracking';
  * as `console.error('[error-ref <code>]', error)` (`useErrorReference`), so this listens to that line
  * rather than adding anything to the boundaries — they stay exactly as they are. Tracing and replay
  * stay off. Nothing here can throw into the page: every call is guarded.
+ *
+ * Who hit the error: each event asks the web server who is signed in (`/api/error-tracking/user`,
+ * the session cookie travels with it) and carries `user: { id }` plus the `user_roles` tag — no
+ * component, prop or layout change, and after sign-out the answer is "nobody".
  */
 
 type BrowserSdk = typeof import('@sentry/browser');
 
 let sdk: BrowserSdk | null = null;
-/** Set before the SDK finished loading: applied once it has. */
-let pendingUser: { id: string; roles: string[] } | null | undefined;
 
 const DSN = process.env.NEXT_PUBLIC_SENTRY_DSN;
+
+/** The signed-in user from the web server (null signed out); gives up after 2 s. */
+export function fetchSignedInUser(): Promise<TrackedUser | null> {
+  return fetch(ERROR_TRACKING_USER_PATH, { cache: 'no-store', signal: AbortSignal.timeout(2000) })
+    .then((res) => (res.ok ? (res.json() as Promise<TrackedUser | null>) : null))
+    .catch(() => null);
+}
 
 export function startClientErrorTracking(): void {
   if (!DSN) return;
@@ -40,7 +55,7 @@ export function startClientErrorTracking(): void {
       );
       if (!on) return;
       sdk = Sentry;
-      if (pendingUser !== undefined) applyUser(Sentry, pendingUser);
+      Sentry.addEventProcessor(signedInUserProcessor(fetchSignedInUser) as Parameters<BrowserSdk['addEventProcessor']>[0]);
       listenToErrorBoundaries();
     })
     .catch(() => undefined); // the SDK failing to load never affects the page
@@ -48,22 +63,6 @@ export function startClientErrorTracking(): void {
 
 export function clientErrorTrackingOn(): boolean {
   return Boolean(DSN);
-}
-
-/** The signed-in person on every later event: their id and role keys, nothing else. */
-export function setErrorTrackingUser(user: { id: string; roles: string[] } | null): void {
-  if (sdk) applyUser(sdk, user);
-  else pendingUser = user;
-}
-
-function applyUser(api: BrowserSdk, user: { id: string; roles: string[] } | null): void {
-  try {
-    api.setUser(user);
-    // GlitchTip keeps only a user's id (of what we send): the role keys go in a tag too.
-    api.setTag('user_roles', user ? user.roles.join(',') || '-' : undefined);
-  } catch {
-    // never affects the page
-  }
 }
 
 /**

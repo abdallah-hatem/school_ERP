@@ -32,7 +32,7 @@ export default async function DebugErrorsPage({
         <h1 className="text-2xl font-extrabold">{text.title}</h1>
         <p className="text-sm text-muted-foreground">{text.intro}</p>
       </header>
-      <DebugErrorsPanel user={{ id: user.id, roles: user.roles.map((r) => r.key) }} text={text} locale={locale} />
+      <DebugErrorsPanel text={text} locale={locale} />
     </main>
   );
 }

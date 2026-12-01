@@ -2,10 +2,10 @@
 
 import { DEBUG_ERROR_KINDS, type DebugErrorKind } from '@school-erp/shared/error-tracking';
 import Link from 'next/link';
-import { useEffect, useState, useTransition, type ReactNode } from 'react';
+import { useState, useTransition, type ReactNode } from 'react';
 import { Button } from '@/shared/components/ui/button';
 import type enText from '@school-erp/shared/locales/en/debug-errors.json';
-import { clientErrorTrackingOn, setErrorTrackingUser } from '@/lib/error-tracking-client';
+import { clientErrorTrackingOn } from '@/lib/error-tracking-client';
 import { TRIGGER_API_ERROR } from '../apis';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -26,17 +26,12 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 export type DebugErrorsText = typeof enText;
 
 export function DebugErrorsPanel({
-  user,
   text,
   locale,
 }: {
-  user: { id: string; roles: string[] };
   text: DebugErrorsText;
   locale: string;
 }) {
-  // This page's events carry who triggered them ({ id, roles } only).
-  const roles = user.roles.join(',');
-  useEffect(() => setErrorTrackingUser({ id: user.id, roles: roles ? roles.split(',') : [] }), [user.id, roles]);
   const [crash, setCrash] = useState(false);
   const [results, setResults] = useState<Partial<Record<DebugErrorKind, number>>>({});
   const [note, setNote] = useState<string | null>(null);

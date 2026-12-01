@@ -82,9 +82,12 @@ Every event carries:
   `event_name`, `listener`, `delivery_id`;
 - web: `route` (`/[locale]/employees/[id]`), `route_type` and the `reference` code the error screen
   shows (server: Next's digest; browser: the `C-…` code), so a code a person quotes finds the event;
-- API: the signed-in user as `{ id }`, and their role keys in the `user_roles` tag (GlitchTip keeps
-  only the id of a user object). Browser events carry no user (setting one would mean touching the
-  app's layout), except on the debug page.
+- the signed-in user as `{ id }`, and their role keys in the `user_roles` tag (GlitchTip keeps only
+  the id of a user object) — never a name, email or IP. API: from the request. Browser: for each
+  event the browser asks the web server who is signed in (`GET /api/error-tracking/user`, the session
+  cookie travels with it; `{ id, roles }` or `null`), so no component, prop or layout changes and
+  after sign-out events carry no user. That route answers 404 in a build without a DSN, and the
+  browser only asks while it is reporting an error.
 
 **Tracing and session replay are off.** GlitchTip supports performance tracing (transactions and
 spans); we keep it off, pinned: `tracesSampleRate: 0` (an unset rate would let a

@@ -106,6 +106,45 @@ export function captureServerError(
   }
 }
 
+/** Who is signed in, as error tracking may know it: the id and the role keys, nothing else. */
+export interface TrackedUser {
+  id: string;
+  roles: string[];
+}
+
+/** What `/api/error-tracking/user` answers for a session: the id and role keys, or null signed out. */
+export function errorTrackingUser(session: { id: string; roles: { key: string }[] } | null): TrackedUser | null {
+  return session ? { id: session.id, roles: session.roles.map((r) => r.key) } : null;
+}
+
+/** The path the browser asks for the signed-in user when it reports an error (only with a DSN). */
+export const ERROR_TRACKING_USER_PATH = '/api/error-tracking/user';
+
+/**
+ * A browser event processor: adds who was signed in when the error happened — `user: { id }` and the
+ * `user_roles` tag, never a name, email or IP — asked fresh for each event (`fetchUser`), so after
+ * sign-out events carry no user. Runs only in a build with a DSN; a failed lookup leaves the event
+ * without a user. The scrubber still runs after it (beforeSend).
+ */
+export function signedInUserProcessor(fetchUser: () => Promise<TrackedUser | null>) {
+  return async <E extends { user?: unknown; tags?: Record<string, unknown> }>(event: E): Promise<E> => {
+    let user: TrackedUser | null = null;
+    try {
+      user = await fetchUser();
+    } catch {
+      user = null;
+    }
+    const out = { ...event };
+    if (user && typeof user.id === 'string') {
+      out.user = { id: user.id };
+      out.tags = { ...event.tags, user_roles: (Array.isArray(user.roles) ? user.roles : []).join(',') || '-' };
+    } else {
+      delete out.user;
+    }
+    return out;
+  };
+}
+
 /** The web server's own settings: its runtime env first, the build-time public ones as fallback. */
 export function serverErrorTrackingEnv(env: Record<string, string | undefined>): ErrorTrackingEnv {
   return {
