@@ -834,6 +834,14 @@ phase live in `docs/build-log/`.
   conventions "Errors: bugs reach error tracking" + review item 9. The three "(GlitchTip down)" checks
   are now **required on `dev`** (branch protection). Next: GlitchTip on the VPS's dev environment.
 
+- 2026-12-02 — Merged into `dev`: **#346 plans before features** (owner): every `feature/` PR says
+  `Plan: docs/plans/<file>.md` or `Plan: not needed — <reason>` (small features need none; the AI
+  judges, the independent review checks the call); plans follow `docs/plans/TEMPLATE.md` (16 required
+  sections: spec, scope, design, tasks, edge cases, time walk, blind scenarios, permissions, audit,
+  notifications, i18n, errors, screens and loading, tests, review, log entry); CONVENTIONS now has the
+  blind-scenario and time-walk rules; `scripts/check-feature-plans.sh` enforces it on CI, proven live on
+  two throwaway PRs (#347, #348). "Where tests run" now says the owner's clone runs every suite on CI.
+
 ## Next up
 
 - **Contracts round 3** (owner, 2026-11-24): fix the rest of the time-walk review's findings (B1 done in
