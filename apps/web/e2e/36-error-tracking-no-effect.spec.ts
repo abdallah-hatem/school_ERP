@@ -1,4 +1,4 @@
-import { expect, test, type Request } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { settleStreams } from './support/stream';
 import { signIn } from './support/ui';
 
@@ -22,8 +22,10 @@ function traceHeaders(headers: Record<string, string>): string[] {
 }
 
 test('no tracing header on any response or any request the browser makes', async ({ page }) => {
-  const requests: Request[] = [];
-  page.on('request', (r) => requests.push(r));
+  // Each request's headers as the page sent them (what a `fetch` wrapper would add shows here),
+  // read when it starts: some requests never finish once the page has moved on.
+  const requests: { method: string; url: string; headers: Record<string, string> }[] = [];
+  page.on('request', (r) => requests.push({ method: r.method(), url: r.url(), headers: r.headers() }));
 
   const login = await page.goto(`/${locale}/login`);
   expect(traceHeaders(login?.headers() ?? {}), 'login response').toEqual([]);
@@ -39,12 +41,11 @@ test('no tracing header on any response or any request the browser makes', async
   await expect(page).toHaveURL(/\/employees/);
 
   // Our own origin only: what the app's pages, actions and navigations send.
-  const own = requests.filter((r) => new URL(r.url()).origin === new URL(page.url()).origin);
+  const own = requests.filter((r) => new URL(r.url).origin === new URL(page.url()).origin);
   expect(own.length).toBeGreaterThan(5);
-  const tagged = [];
-  for (const r of own) {
-    const found = traceHeaders(await r.allHeaders());
-    if (found.length) tagged.push(`${r.method()} ${new URL(r.url()).pathname}: ${found.join(', ')}`);
-  }
+  const tagged = own
+    .map((r) => ({ r, found: traceHeaders(r.headers) }))
+    .filter(({ found }) => found.length > 0)
+    .map(({ r, found }) => `${r.method} ${new URL(r.url).pathname}: ${found.join(', ')}`);
   expect(tagged).toEqual([]);
 });
