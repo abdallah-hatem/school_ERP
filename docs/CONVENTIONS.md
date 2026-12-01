@@ -44,7 +44,8 @@ Code moves one way: **`dev` → `testing` → `production`**. Each branch deploy
 - `testing` — release candidate, auto-deploys to the **testing** environment. Changed only by a
   PR from `dev`.
 - `production` — what the schools run. Changed only by a release PR from `testing`.
-- Work branches cut from `dev`: `feature/<name>`, `fix/<name>`, `chore/<name>`.
+- Work branches cut from `dev`: `feature/<name>`, `fix/<name>`, `chore/<name>`, `docs/<name>`,
+  `refactor/<name>`. A `feature/` branch starts with its plan unless it's small (see Plans below).
 - Commit messages: conventional (`feat:`, `fix:`, `chore:`, `docs:`, `refactor:`, `test:`).
 - Branch protection (owner, 2026-11-17):
 
@@ -79,7 +80,9 @@ up-to-date branch.
       merge origin/dev`, resolve conflicts, re-run the checks, then open the PR, so conflicts are
       solved on your branch. Later merges into `dev` don't make you update it again; `testing`,
       `production` and `demo` still refuse a branch that is behind. `pnpm ci:local` warns when it is.
-- [ ] A new module? Its plan is in `docs/plans/` (see Plans below).
+- [ ] A `feature/` branch? The PR body says `Plan: docs/plans/<file>.md` (every heading of
+      `docs/plans/TEMPLATE.md`, merged or in this PR) or `Plan: not needed — <reason>`. A new module
+      always has a plan (see Plans below).
 - [ ] One task per PR, small — aim for under ~400 changed lines. Split big features.
 - [ ] The push went through the local CI hook (and `pnpm ci:local --full` for API, DB or UI changes).
 - [ ] Every new user-facing string exists in both `en` and `ar`.
@@ -110,14 +113,81 @@ up-to-date branch.
       `column-skeletons` guard test fails otherwise — and table rows and list cards match their
       skeleton's height within ±2px in the skeleton spec (owner, 2026-11-25).
 
-## Plans: a new module starts with one
+## Plans: a feature starts with one, unless it's small (owner, 2026-12-02)
 
-A PR that adds a new module — a folder under `apps/api/src/modules/` or `apps/web/src/modules/` that
-`dev` doesn't have — must include (or find on `dev`) a plan in `docs/plans/` whose file name contains
-the module's name, e.g. `docs/plans/2026-11-18-accounting-plan.md`, with its **Spec** (link the spec
-and the business section), its **Tasks** (with classes) and the **Edge cases** of the logic tasks —
-the shape of `docs/plans/2026-11-17-audit-log-plan.md`. `pnpm ci:local` (push hook and CI) runs
-`scripts/check-module-plans.sh` and fails without it. The check doesn't judge the plan; review does.
+**A feature has a plan in `docs/plans/` before its code, and the plan holds everything we do for
+it.** A feature is a new module, or new behaviour in an existing one: a new payment method, a change
+to the payroll rules, a new screen. Writing it down first is what lets someone else — Tamer, an
+agent, a reviewer — build or check the feature without the lead's private notes, and it is where the
+questions get asked while they are still cheap. **A small feature needs no plan**; the author (a
+developer or the author agent) decides, says so in the PR, and the independent review checks the call.
+
+- **Start from `docs/plans/TEMPLATE.md`.** Copy it to `docs/plans/YYYY-MM-DD-<feature>-plan.md` (one
+  plan per feature) and fill in every heading: Spec, Scope, Design, Tasks, Edge cases, Time walk,
+  Blind scenarios, Permissions and scope, Audit, Notifications, i18n / RTL, Errors and monitoring,
+  Screens and loading states, Tests, Review, Log entry. A heading that doesn't apply stays and says
+  "not needed — <reason>", so it's clear it was thought about, not forgotten.
+- **The plan comes first:** merged into `dev`, or in the same PR as the first code. In review the
+  plan is read before the code (Review below).
+- **Every PR from a `feature/` branch records the decision** in its body, on one line (the PR template
+  has it):
+  - `Plan: docs/plans/<file>.md` — the plan, on `dev` or in the PR; or
+  - `Plan: not needed — <reason>` — why the feature is small.
+- **When a feature is small** (guidance, not a mechanical rule): it follows existing screens and
+  patterns, and adds no new business or money rule, no new role or permission, no new table and no
+  new kind of record. For example: a new column on an existing list, a filter, a field that changes
+  no calculation, copy. Anything touching money, business rules, permissions, the data model, or a
+  new screen or flow needs a plan. **When unsure, write the plan.**
+- **No plan and no `Plan:` line** for bug fixes (`fix/`), small changes (`chore/`), docs (`docs/`) and
+  refactors (`refactor/`). A fix still comes with a test that fails without it.
+- **A new module always has a plan** — a folder under `apps/api/src/modules/` or
+  `apps/web/src/modules/` that `dev` doesn't have needs a plan whose file name contains the module's
+  name, whatever the branch and whatever the `Plan:` line says.
+- The rules the template asks about live here: Design changes, Audit log, Permissions, Errors,
+  Lists, Review (the loading state and the independent review), and the two below.
+
+`pnpm ci:local` (push hook and CI) runs `scripts/check-feature-plans.sh` (`pnpm plans:check`). On CI,
+for a PR from a `feature/` branch, it reads the PR body and fails when there is no `Plan:` line,
+when "not needed" has no reason, or when the named plan doesn't exist (on the base or in the change)
+or — dated 2026-12-02 or later — misses a template heading or leaves one empty. Older plans are
+grandfathered: they only need a Spec, Tasks and Edge cases. Locally there is no PR body, so the push
+hook only warns. **Editing the PR body doesn't re-run CI: push again** (an empty commit is fine,
+`git commit --allow-empty -m "chore: re-run checks"`); re-running the job reuses the old body. The
+check doesn't judge the plan or whether the feature really is small; review does. Its tests are
+`scripts/tests/check-feature-plans.test.mjs` (`pnpm test:scripts`, part of `pnpm test`).
+
+### Blind scenarios: a second reader who never saw the code
+
+For a feature with business or money rules, a **second agent writes test scenarios from the spec and
+the business docs only — it never reads the code.** It writes numbered Given / When / Then scenarios
+with worked numbers (the money to the piastre, the dates, who clicks what), in
+`docs/specs/YYYY-MM-DD-<feature>-scenarios.md`; `docs/specs/2026-11-25-penalty-actions-scenarios.md`
+is the example. Then:
+
+- **Every scenario becomes a test named after it** (`S7 — % rounding on x.xx5`), so a reader can go
+  from the scenario to its test and back.
+- **Every disagreement between a scenario and the code is reported** as one of three: a **bug** (the
+  code is wrong — fix it, with that test), a **misread** (the scenario is wrong — say why), or a
+  **spec gap** (the spec doesn't say — the owner decides, and the spec and business doc are updated).
+
+Why: the author of the code and its tests reads the spec the way they built it, so their tests share
+their misreadings. A reader who only has the spec finds the places where the spec and the code tell
+different stories, before a school does — and working the numbers by hand catches the rounding and
+the part-timer cases nobody thought to try.
+
+### Time walk: the same record on different days
+
+Specs, tests and reviews **walk each record through time, with "today" moving**: it is created, it is
+decided early (approved or paid before its period), the next period starts, it ends, it is cancelled
+or undone. Include the **boundary days**: the 1st, the last day of a month, and the day before each.
+At each step ask: what is shown as current, which actions appear (and which must not), and what a
+second click on the same button does.
+
+Why: most of our bugs are not in the rule but in the calendar — a screen that is empty on the 1st, a
+warning that stays until another button is pressed, an action offered on a record that has already
+ended, a second click that does the work twice. A test written on one fixed day never sees them.
+In the plan, the Time walk heading lists the steps and days; the tests cover them with a fixed date
+per step (never "this month", which is empty on the 1st).
 
 ## Audit log: every write is an action
 
@@ -251,8 +321,9 @@ browser from a fully loaded list.
 ## The PR
 
 - Targets `dev`. Title: `feat: <what it does>` (or `fix:` / `chore:`).
-- Body (the template fills this in): what changed and why, the business rule (§ in the business
-  doc), the test command and its result, the edge cases covered, screenshots.
+- Body (the template fills this in): the `Plan:` line (for a feature), what changed and why,
+  the business rule (§ in the business doc), the test command and its result, the edge cases covered,
+  screenshots.
 - The body ends with a **Log entry**: two or three lines for the build log — what changed, decisions
   taken, anything left open.
 - **Merging (CLAUDE.md rule 5, 2026-11-20):** into `dev`, the owner or Claude on his behalf — green
@@ -267,7 +338,9 @@ browser from a fully loaded list.
 
 ## Where tests run
 
-Lint, typecheck and unit tests run locally and in CI. Smoke specs and API e2e run locally for the
+Lint, typecheck and unit tests run locally and in CI. The owner's clone also skips the unit tests on
+push (`git config ci.skipUnitTests true`, see Before opening a PR), so on the owner's machine every
+test suite runs on CI only; the team keeps running them locally. Smoke specs and API e2e run locally for the
 team as usual. **On the owner's machine they run on GitHub CI only** (owner, 2026-11-21): a marker file
 `~/.config/school-erp/e2e-ci-only` makes `pnpm smoke`, the Playwright config and the API e2e setup
 refuse to start there unless `GITHUB_ACTIONS=true` — which also covers every Claude agent on that
@@ -292,8 +365,16 @@ that look like app bugs (#229's penalties search returned 500 only because its t
 
 ## Review
 
-What reviewers check:
+What reviewers check — **the plan first** (Plans above), then the code:
 
+0. The plan: every template heading is filled in or "not needed — <reason>", the code does what the
+   plan says and nothing it leaves out of scope. **"Plan: not needed" is checked too: if the feature
+   touches money, business rules, permissions or the data model (or adds a screen or flow), the
+   missing plan is a must-fix finding.** For business or money rules, the [blind
+   scenarios](#blind-scenarios-a-second-reader-who-never-saw-the-code) exist, each became a test named
+   after it, and each disagreement was reported as a bug, a misread or a spec gap. The [time
+   walk](#time-walk-the-same-record-on-different-days) is covered: boundary days, actions shown at each
+   step, a second click.
 1. The rules match the business doc.
 2. Layers: no Prisma outside repositories and `database/`, no rules in controllers, no reaching into
    another module's repository.
@@ -312,7 +393,7 @@ What reviewers check:
 How:
 
 - **An independent review on every feature before merge** (owner, 2026-11-23): a fresh agent that wrote
-  none of it reads the diff cold — read-only, never switching a checkout — and reports findings ranked
+  none of it reads the plan and the diff cold — read-only, never switching a checkout — and reports findings ranked
   by severity with the exact path to each (access control, business rules, leaks). The author checks
   each in the code; real ones are fixed with a test that fails without the fix, the rest go to the
   owner.
@@ -392,5 +473,6 @@ Same path, faster: `fix/<name>` → PR into `dev` → check on dev → `dev` →
 
 - One shared board. The operations contact turns school requests into tickets.
 - Abdallah sizes each ticket and classifies it: **setting**, **change to an existing module**, or
-  **new module**.
+  **new module**. A change that adds behaviour is a feature: it starts with its plan unless it's
+  small, and every new module has one (Plans above).
 - The weekly sync reviews the board.

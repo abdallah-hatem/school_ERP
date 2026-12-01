@@ -67,6 +67,9 @@ from then on. The `pnpm --filter api db:*` scripts use port 5442 unless `DB_PORT
 - [`docs/BUSINESS_LOGIC.md`](docs/BUSINESS_LOGIC.md) — the business rules
 - [`CLAUDE.md`](CLAUDE.md) — the project rules for Claude Code (and a short list of facts for everyone)
 
+Start every feature with its plan ([`docs/plans/TEMPLATE.md`](docs/plans/TEMPLATE.md)) unless it is
+small, and say which in the PR's `Plan:` line — see [`docs/CONVENTIONS.md`](docs/CONVENTIONS.md) → Plans.
+
 ## Tests
 
 ```bash

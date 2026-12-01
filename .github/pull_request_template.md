@@ -2,6 +2,8 @@
 
 <!-- What this PR changes and why. Link the ticket. -->
 
+Plan: <!-- feature/ branches (CI checks it): docs/plans/YYYY-MM-DD-<feature>-plan.md, or "not needed — <why it is small>". Other branches: delete this line. -->
+
 Business rule: <!-- § in docs/BUSINESS_LOGIC.md, or "none" -->
 
 ## Tests
@@ -18,6 +20,7 @@ Edge cases covered:
 
 ## Checklist
 
+- [ ] A feature: the `Plan:` line names its plan (every heading of `docs/plans/TEMPLATE.md`, merged or in this PR) or says why it is small; blind scenarios each became a test
 - [ ] One task, under ~400 changed lines (or explained why not)
 - [ ] `lint`, `typecheck` and tests pass
 - [ ] Every new string in both `en` and `ar`
