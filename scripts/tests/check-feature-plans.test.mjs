@@ -68,7 +68,7 @@ const emptied = (heading) => template.replace(new RegExp(`(## ${heading}\\n\\n)[
 const oldPlan = '# Plan\n\n## Spec\n\nx\n\n## Tasks\n\nx\n\n## Edge cases\n\nx\n';
 const planBody = `## What and why\n\nPlan: ${PLAN}\n\n## Log entry\n\nx\n`;
 
-test('docs/, fix/, chore/ and refactor/ branches need no Plan: line', () => {
+test('fix/, chore/ and docs/ branches are exempt (refactor/ too)', () => {
   for (const branch of ['docs/plans', 'fix/payroll-rounding', 'chore/bump-deps', 'refactor/payroll']) {
     const r = check(repo(), { branch, body: 'no plan line' });
     assert.equal(r.code, 0, `${branch}: ${r.out}`);
@@ -76,13 +76,13 @@ test('docs/, fix/, chore/ and refactor/ branches need no Plan: line', () => {
   }
 });
 
-test('locally (no PR body) a feature branch only warns', () => {
+test('locally, with no PR body, it warns and does not fail', () => {
   const r = check(repo());
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /! feature\/fee-discounts: no PR body to read here/);
 });
 
-test('a feature PR without a Plan: line fails and points at the template', () => {
+test('a feature PR with no Plan: line fails', () => {
   const r = check(repo(), { body: '## What and why\n\nAdds discounts.\n' });
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /feature\/fee-discounts: the PR body has no "Plan:" line/);
@@ -95,7 +95,7 @@ test('the PR template left as it is fails', () => {
   assert.match(r.out, /names no plan/);
 });
 
-test('"Plan: not needed — <reason>" passes; without a reason it fails', () => {
+test('Plan: not needed — <reason> passes (and fails without a reason)', () => {
   const ok = check(repo(), { body: 'Plan: not needed — a new column on the employees list\n' });
   assert.equal(ok.code, 0, ok.out);
   assert.match(ok.out, /plan not needed — a new column on the employees list/);
@@ -107,7 +107,7 @@ test('"Plan: not needed — <reason>" passes; without a reason it fails', () => 
   }
 });
 
-test('a complete plan named in the body passes, from the change or the base', () => {
+test('a complete plan passes (in the change or on the base)', () => {
   const inChange = check(repo({ changeFiles: { [PLAN]: template } }), { body: planBody });
   assert.equal(inChange.code, 0, inChange.out);
   assert.match(inChange.out, /feature\/fee-discounts → docs\/plans\/2026-12-03-fee-discounts-plan\.md/);
@@ -123,7 +123,7 @@ test('the Plan: line may use bold, backticks or a link', () => {
   }
 });
 
-test('a Plan: path that does not exist fails', () => {
+test('Plan: naming a missing file fails', () => {
   const r = check(repo(), { body: planBody });
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /"Plan: docs\/plans\/2026-12-03-fee-discounts-plan\.md" doesn't exist on the base or in this change/);
@@ -153,7 +153,7 @@ test('on CI the body and branch come from the GitHub event and GITHUB_HEAD_REF',
   assert.equal(push.code, 0, push.out);
 });
 
-test('a missing heading fails, naming the heading and the template', () => {
+test('Plan: naming a plan that lacks a heading fails, and the message names the missing heading', () => {
   const r = check(repo({ changeFiles: { [PLAN]: without('Time walk') } }), { body: planBody });
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /2026-12-03-fee-discounts-plan\.md \(plan of feature\/fee-discounts\): no "## Time walk" heading/);
@@ -184,7 +184,7 @@ test('a "#" line inside a code block is not a heading', () => {
   assert.equal(check(repo({ changeFiles: { [PLAN]: plan } }), { body: planBody }).code, 0);
 });
 
-test('plans dated before 2026-12-02 are grandfathered: Spec, Tasks and Edge cases are enough', () => {
+test('a plan dated before 2026-12-02 passes without the new headings (grandfathered)', () => {
   const oldPath = 'docs/plans/2026-11-20-fee-discounts-plan.md';
   const old = repo({ baseFiles: { [oldPath]: oldPlan } });
   assert.equal(check(old, { body: `Plan: ${oldPath}` }).code, 0);
@@ -199,7 +199,7 @@ test('plans dated before 2026-12-02 are grandfathered: Spec, Tasks and Edge case
   assert.match(r.out, /has no edge case section/);
 });
 
-test('a new module always needs a plan, on any branch, whatever the Plan: line says', () => {
+test('a new module without a plan still fails, even with "not needed"', () => {
   const module = { 'apps/api/src/modules/library/library.module.ts': 'export {};\n' };
   const none = check(repo({ changeFiles: module }), { branch: 'docs/x' });
   assert.equal(none.code, 1, none.out);
