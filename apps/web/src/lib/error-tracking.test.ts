@@ -30,7 +30,7 @@ describe('web error tracking (docs/ERROR_TRACKING.md)', () => {
     expect(options).toMatchObject({ dsn: DSN, environment: 'dev', release: 'abc123', dataCollection: { userInfo: false, cookies: false } });
     expect(options.beforeSend).toBe(scrubEvent);
     expect(options.beforeBreadcrumb).toBe(scrubBreadcrumb);
-    expect(options).not.toHaveProperty('tracesSampleRate');
+    expect(options).toMatchObject({ tracesSampleRate: 0, tracePropagationTargets: [], defaultIntegrations: false });
   });
 
   it('extra options can never replace the scrubber', () => {
