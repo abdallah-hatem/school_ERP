@@ -92,7 +92,7 @@ export function CashListView({ runId, month, data, query, basePath }: CashListVi
       <div data-skeleton-block="cash-list-actions" className="no-print flex flex-wrap items-center justify-between gap-3">
         {loading ? (
           <>
-            <SkeletonButton>
+            <SkeletonButton variant="ghost">
               <ChevronStartIcon />
               {t('payroll.actions.backToRun')}
             </SkeletonButton>
@@ -101,7 +101,7 @@ export function CashListView({ runId, month, data, query, basePath }: CashListVi
                 <ExportIcon />
                 {t('payroll.actions.exportCashList')}
               </SkeletonButton>
-              <SkeletonButton>
+              <SkeletonButton variant="primary">
                 <PrintIcon />
                 {t('payroll.actions.print')}
               </SkeletonButton>

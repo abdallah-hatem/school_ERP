@@ -162,7 +162,7 @@ function ProfileSkeleton({ body }: { body?: ReactNode }) {
           can('hr.employees.edit') || can('hr.employees.change_status') ? (
             <>
               {can('hr.employees.edit') ? (
-                <SkeletonButton>
+                <SkeletonButton variant="primary">
                   <EditIcon />
                   {t('employees.profile.edit')}
                 </SkeletonButton>

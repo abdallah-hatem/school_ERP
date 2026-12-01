@@ -34,6 +34,18 @@ export async function openDay(api: Api): Promise<IsoDate> {
 }
 
 /**
+ * The Penalties list at the newest month that has penalties (`?month=`), or the list's default
+ * month when none has. The list opens on the current month, which is empty on the 1st of a month
+ * until something is recorded (the phone pass records nothing: CI 2026-12-01 found December empty
+ * and the rows a spec looked for gone). Pinning the month keeps a spec off today's date.
+ */
+export async function penaltiesListPath(api: Api): Promise<string> {
+  // Newest first (date, then created).
+  const [newest] = await api.get<PenaltyRecord[]>('/hr/penalties', { limit: 1 });
+  return newest ? `/penalties?month=${newest.date.slice(0, 7)}` : '/penalties';
+}
+
+/**
  * Records a pending penalty through the API on the latest open day, on an employee and violation
  * that day doesn't refuse (an earlier spec may have taken a "once per day" pair).
  */
