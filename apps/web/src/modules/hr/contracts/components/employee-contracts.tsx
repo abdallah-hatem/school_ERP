@@ -173,7 +173,7 @@ export function EmployeeContracts({ employeeId, employee, basePath, rows, total,
       // — in their own words.
       skeleton: (
         <span className="flex flex-nowrap items-center justify-end gap-2">
-          <SkeletonButton size="sm">
+          <SkeletonButton size="sm" variant="soft">
             <RecalculateIcon />
             {t('contracts.actions.renew')}
           </SkeletonButton>

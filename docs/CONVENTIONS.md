@@ -102,7 +102,9 @@ up-to-date branch.
 - [ ] Changed a component → updated its skeleton in the same PR, and the skeleton spec passes
       (the `23-skeletons` smoke spec, on CI; owner, 2026-11-18). A new main block gets the same
       `data-skeleton-block` on both sides; a new screen with a skeleton is added to the spec
-      (`docs/ARCHITECTURE.md` → Skeletons match their screens).
+      (`docs/ARCHITECTURE.md` → Skeletons match their screens). A spec opens a screen at a fixed
+      month that has data (`?month=` from the API), never at "this month", which is empty on the
+      1st (CI 2026-12-01).
 - [ ] Every table column whose cell isn't one line of text (a pill, badge, avatar, button, identity,
       two-line or icon-and-text cell) declares `skeleton:` in its loaded shape — the
       `column-skeletons` guard test fails otherwise — and table rows and list cards match their

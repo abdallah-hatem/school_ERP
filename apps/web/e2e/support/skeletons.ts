@@ -3,8 +3,9 @@ import { expect, request, test, type Browser, type Page, type TestInfo } from '@
 import { AccountingPayrollStatus, monthOf, PAGINATION, PayrollStatus, PenaltyStatus, type AccountingPayrollMonthSummary, type Language, type PayrollRun, type PayrollRunSummary, type EmployeeSummary, type PenaltyRecord, type UserAccount } from '@school-erp/shared';
 import { join } from 'node:path';
 import { Api } from './api';
+import { penaltiesListPath } from './penalties';
 import { SKELETON_SCREENS, type SkeletonScreenName } from './skeleton-screens';
-import { diff, type MeasuredBlock } from './skeleton-diff';
+import { diff, tolerance, type MeasuredBlock } from './skeleton-diff';
 
 export { SKELETON_SCREENS, type SkeletonScreenName } from './skeleton-screens';
 import { env } from './env';
@@ -104,20 +105,69 @@ export async function compareScreen(browser: Browser, page: Page, locale: Langua
     locale: locale === 'ar' ? 'ar-EG' : 'en-US',
     baseURL: new URL(page.url()).origin,
   });
-  const skeletonPage = await noScript.newPage();
-  await skeletonPage.goto(url);
-  await expect(skeletonPage.locator('#main [aria-busy="true"]').first(), `${screen.name}: a skeleton is drawn`).toBeAttached();
-  const skeleton = await blocksOf(skeletonPage);
-  const shotDir = `${info.project.name}/skeletons`;
-  await skeletonPage.screenshot({ path: shotPath(`${shotDir}/${screen.name}-${locale}-skeleton.png`), fullPage: true });
-  await noScript.close();
+  try {
+    const skeletonPage = await noScript.newPage();
+    await skeletonPage.goto(url);
+    await expect(skeletonPage.locator('#main [aria-busy="true"]').first(), `${screen.name}: a skeleton is drawn`).toBeAttached();
+    const skeleton = await blocksOf(skeletonPage);
+    const shotDir = `${info.project.name}/skeletons`;
+    await skeletonPage.screenshot({ path: shotPath(`${shotDir}/${screen.name}-${locale}-skeleton.png`), fullPage: true });
 
-  await page.goto(url);
-  await settled(page);
-  const loaded = await blocksOf(page);
-  await page.screenshot({ path: shotPath(`${shotDir}/${screen.name}-${locale}-loaded.png`), fullPage: true });
+    await page.goto(url);
+    await settled(page);
+    const loaded = await blocksOf(page);
+    await page.screenshot({ path: shotPath(`${shotDir}/${screen.name}-${locale}-loaded.png`), fullPage: true });
 
-  return diff(skeleton, loaded);
+    return [...diff(skeleton, loaded), ...(await compareHeaderAtFit(skeletonPage, page))];
+  } finally {
+    await noScript.close();
+  }
+}
+
+/**
+ * A header that keeps its title on one line (`PageHeader keepTitleLine`) puts its buttons beside
+ * the title only while title + buttons fit, so where it wraps depends on the title — a month's name,
+ * a person's. Approved payroll's skeleton wrapped and the loaded header didn't for "December 2026"
+ * in Arabic only (CI 2026-12-01): the skeleton's buttons were 2px wider, and only that title came
+ * within 2px of the edge. So both are also measured with the header exactly as wide as the loaded
+ * title and buttons need on one row (+1px): any skeleton wider than the loaded one wraps there,
+ * whatever this month is called. Empty when the header has no such title line or no buttons.
+ */
+async function compareHeaderAtFit(skeletonPage: Page, page: Page): Promise<string[]> {
+  // The drawn header (not the hidden streamed copy of the content).
+  const fit = await page.evaluate(() => {
+    const header = Array.from(document.querySelectorAll<HTMLElement>('#main [data-skeleton-block="header"]')).find((el) => el.getBoundingClientRect().width > 0);
+    const title = header?.querySelector<HTMLElement>('[data-keep-title-line]');
+    const actions = header?.querySelector<HTMLElement>('[data-skeleton-block="header-actions"]');
+    if (!title || !actions || actions.getBoundingClientRect().width === 0) return null;
+    // Each one's width on a row of its own (the title block's flex basis is its content: PageHeader).
+    const natural = (el: HTMLElement) => {
+      const { width, flex } = el.style;
+      el.style.width = 'max-content';
+      el.style.flex = 'none';
+      const w = el.getBoundingClientRect().width;
+      el.style.width = width;
+      el.style.flex = flex;
+      return w;
+    };
+    const gap = parseFloat(getComputedStyle(title.parentElement!).columnGap) || 0;
+    return Math.ceil(natural(title) + gap + natural(actions)) + 1;
+  });
+  if (fit === null) return [];
+  const heightAt = (p: Page) =>
+    p.evaluate((w) => {
+      const header = Array.from(document.querySelectorAll<HTMLElement>('#main [data-skeleton-block="header"]')).find((el) => el.getBoundingClientRect().width > 0);
+      if (!header) return 0;
+      header.style.width = `${w}px`;
+      header.style.maxWidth = 'none';
+      return Math.round(header.getBoundingClientRect().height * 10) / 10;
+    }, fit);
+  const skeleton = await heightAt(skeletonPage);
+  const loaded = await heightAt(page);
+  const limit = tolerance(skeleton, loaded);
+  return Math.abs(skeleton - loaded) > limit
+    ? [`header at its one-row width (${fit}px): skeleton ${skeleton} vs loaded ${loaded} tall (±${Math.round(limit * 10) / 10}) — the skeleton's title or buttons are wider than the loaded ones`]
+    : [];
 }
 
 function shotPath(name: string): string {
@@ -251,7 +301,9 @@ async function readPaths(): Promise<Record<SkeletonScreenName, string | null>> {
       'employee-new': '/employees/new',
       'employee-edit': `${e}/edit`,
       contracts: '/contracts',
-      penalties: '/penalties',
+      // The newest month with penalties: the list opens on the current month, empty on its first
+      // days (the phone pass records none) — an empty list is a state the skeleton can't know.
+      penalties: await penaltiesListPath(api),
       // The newest open month before this one (above): an approved month locks its lateness board
       // and drops its Save button — a state the skeleton can't know.
       lateness: `/lateness?month=${latenessMonth}`,

@@ -316,7 +316,7 @@ function ActionsSkeleton() {
         <ExcelIcon />
         {t('accounting.payrollTaxes.actions.excel')}
       </SkeletonButton>
-      <SkeletonButton>
+      <SkeletonButton variant="primary">
         <PdfIcon />
         {t('accounting.payrollTaxes.actions.print')}
       </SkeletonButton>

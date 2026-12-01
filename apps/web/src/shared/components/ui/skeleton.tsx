@@ -1,4 +1,5 @@
 import type { ComponentProps, ReactNode } from 'react';
+import { BORDERED_VARIANTS, type ButtonVariant } from '@/shared/components/ui/button';
 import { cn } from '@/shared/lib/utils';
 import { useTranslation } from '@/shared/providers/i18n-provider';
 
@@ -122,16 +123,20 @@ export function SkeletonPill({ className, children, icon = false }: { className?
  * A button's shape. Without `children`: a small button (`size="sm"`: 36px) of a fixed width. With
  * them — the loaded button's icon and label — the real button's box (`size`, default `md`: 44px)
  * with that content laid out invisibly, so a header's buttons row is as wide as the loaded one in
- * every language.
+ * every language. Pass the loaded button's `variant` (default `secondary`, as `Button`'s): only a
+ * bordered one is 2px wider (`BORDERED_VARIANTS`) — a skeleton Finalize 2px wider than the loaded
+ * primary one wrapped Approved payroll's header for December only (smoke, 2026-12-01).
  */
 export function SkeletonButton({
   className,
   children,
   size = 'md',
+  variant = 'secondary',
 }: {
   className?: string;
   children?: ReactNode;
   size?: 'sm' | 'md';
+  variant?: ButtonVariant;
 }) {
   if (children === undefined) return <Skeleton className={cn('h-9 w-24 rounded-lg', className)} />;
   return (
@@ -139,8 +144,9 @@ export function SkeletonButton({
       data-slot="skeleton"
       aria-hidden="true"
       className={cn(
-        // Button's box: a 1px border, gap-2, bold text; `md` h-11 px-4, `sm` h-9 px-3.
-        'inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-transparent bg-secondary font-bold whitespace-nowrap text-transparent select-none',
+        // Button's box: gap-2, bold text, a 1px border when its variant has one; `md` h-11 px-4, `sm` h-9 px-3.
+        'inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-secondary font-bold whitespace-nowrap text-transparent select-none',
+        BORDERED_VARIANTS.has(variant) && 'border border-transparent',
         "motion-safe:animate-pulse motion-safe:[animation-duration:1.8s] [&_svg]:invisible [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-[1.15em]",
         size === 'md' ? 'h-11 px-4 text-sm' : 'h-9 px-3 text-sm',
         className,

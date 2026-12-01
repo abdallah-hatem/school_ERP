@@ -158,7 +158,7 @@ export function ContractsTable({
       card: 'actions',
       skeleton: (
         <span className="flex items-center justify-end gap-2">
-          <SkeletonButton size="sm">
+          <SkeletonButton size="sm" variant="soft">
             <RecalculateIcon />
             {t('contracts.actions.renew')}
           </SkeletonButton>

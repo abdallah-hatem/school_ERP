@@ -1530,7 +1530,8 @@ doesn't update its skeleton fails CI (owner, 2026-11-18).
   `header-breadcrumbs`, `header-status` and `header-actions` — so a skeleton missing the status pill
   or the buttons row, or drawing it at another width, fails; owner, 2026-11-21: draw them with
   `SkeletonPill` / `SkeletonButton` around the loaded wording and icon, which lays it out invisibly
-  so the bar is as wide in every language, and trace the state most people open: a pending
+  so the bar is as wide in every language — give `SkeletonButton` the loaded button's `variant`, as
+  only a bordered one is 2px wider (the `skeleton-button` guard test; CI 2026-12-01) — and trace the state most people open: a pending
   approved month, an approved run, an active employee), `DataTable`
   (`table`, `table-toolbar`, `table-head`, `table-row`, `table-card`, and with a `footer` totals row
   `table-foot` / `table-card-foot`), `Pagination`
