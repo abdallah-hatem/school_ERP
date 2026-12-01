@@ -813,6 +813,15 @@ phase live in `docs/build-log/`.
   export buttons hidden without every salary. 16 blind scenarios as tests. Open for the HR session:
   cheques, the bank's own transfer file format.
 
+- 2026-12-01 — Merged into `dev`: **#342 smoke fix at the month boundary** — dev's smoke went red on
+  1 Dec after docs-only merges: skeleton buttons drew a 1px border the borderless loaded buttons lack
+  (2px wider), so December's shorter Arabic month let the loaded header fit on one line and the
+  skeleton's didn't; phone specs opened December's empty penalties. Skeleton buttons now take the
+  loaded variant; specs open the newest month with penalties. Guards: every Button variant's skeleton
+  matches its border/height/padding, and keepTitleLine headers are also compared at the exact one-row
+  width. Error tracking #340: second review found the SDK defaults change the app when on (crash
+  handling, Server-Timing, trace headers); being reworked as opt-in, not merged (owner merges).
+
 ## Next up
 
 - **Contracts round 3** (owner, 2026-11-24): fix the rest of the time-walk review's findings (B1 done in
