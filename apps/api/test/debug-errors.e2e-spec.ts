@@ -1,5 +1,5 @@
 import { INestApplication } from '@nestjs/common';
-import { DEBUG_ERROR_KINDS, debugErrorMethod } from '@school-erp/shared';
+import { DEBUG_ERROR_KINDS, debugErrorMethod } from '@school-erp/shared/error-tracking';
 import { http } from './helpers';
 import { ANONYMOUS_HEADER, createAppAsTestUser } from './helpers/as-test-user';
 

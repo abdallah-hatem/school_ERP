@@ -348,6 +348,9 @@ export function errorTrackingOptions(settings: ErrorTrackingSettings) {
     serverName: settings.environment,
     dataCollection: ERROR_TRACKING_DATA_COLLECTION,
     maxBreadcrumbs: 30,
+    // On shutdown, wait at most this long for unsent events: GlitchTip being down never holds a
+    // deploy or a restart (the Node SDKs read it; the browser ignores it).
+    shutdownTimeout: 500,
     beforeSend: scrubEvent,
     beforeBreadcrumb: scrubBreadcrumb,
   } as const;

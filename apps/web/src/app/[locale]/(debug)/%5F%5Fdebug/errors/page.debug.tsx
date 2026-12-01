@@ -1,10 +1,10 @@
 import { SYSTEM_ADMIN_ROLE } from '@school-erp/shared';
 import { notFound } from 'next/navigation';
-import { ErrorTrackingUser, getSession } from '@/core/auth';
+import { getSession } from '@/core/auth';
 import { DebugErrorsPanel } from '@/core/diagnostics/components/debug-errors-panel';
 import { debugRoutesEnabled } from '@/lib/error-tracking';
-import arUi from '@school-erp/shared/locales/ar/ui.json';
-import enUi from '@school-erp/shared/locales/en/ui.json';
+import arText from '@school-erp/shared/locales/ar/debug-errors.json';
+import enText from '@school-erp/shared/locales/en/debug-errors.json';
 import { isLocale } from '@/shared/lib/i18n';
 
 /**
@@ -24,7 +24,7 @@ export default async function DebugErrorsPage({
   const [{ locale }, query, user] = await Promise.all([params, searchParams, getSession()]);
   if (!isLocale(locale) || !user?.roles.some((r) => r.key === SYSTEM_ADMIN_ROLE)) notFound();
   if (query.throw === 'server-component') throw new Error('Debug: thrown in a server component');
-  const text = (locale === 'ar' ? arUi : enUi).debugErrors;
+  const text = locale === 'ar' ? arText : enText;
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col gap-4 bg-background px-4 py-8 sm:px-6">
@@ -32,8 +32,7 @@ export default async function DebugErrorsPage({
         <h1 className="text-2xl font-extrabold">{text.title}</h1>
         <p className="text-sm text-muted-foreground">{text.intro}</p>
       </header>
-      <ErrorTrackingUser user={user} />
-      <DebugErrorsPanel />
+      <DebugErrorsPanel user={{ id: user.id, roles: user.roles.map((r) => r.key) }} text={text} locale={locale} />
     </main>
   );
 }

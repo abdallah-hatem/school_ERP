@@ -7,12 +7,43 @@ Errors from the API and the web app go to **GlitchTip, self-hosted on our own se
 **Off by default.** Without a DSN nothing is initialised and nothing is sent — CI, every test run
 and any machine that doesn't set one. The browser doesn't even download the SDK.
 
+## It never affects the app (owner, 2026-12-01)
+
+Error tracking only looks on: with it off or on, with GlitchTip up, slow or down, every API answer
+(status, body, headers) and every screen is exactly what it is without it.
+
+- **Off (no DSN): nothing is loaded.** The API `require`s `@sentry/nestjs` only once a DSN is set;
+  the browser `import()`s its SDK behind `NEXT_PUBLIC_SENTRY_DSN`, which a build without a DSN
+  inlines as `''`, so that code is removed from the bundle. Measured 2026-12-01 against `origin/dev`
+  (Turbopack builds with the same `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`, which makes two builds
+  byte-comparable): every one of the 43 routes' first-load JS is **+0 bytes** (raw and gzip). API
+  start-up to a healthy `/health`, same folder, 9 alternating runs: 744 ms on dev, 745 ms with this.
+  No CSP origin is added without a DSN.
+- **The debug page exists only in a build made with `ERROR_TEST_ROUTES=1`** (`page.debug.tsx`, like
+  the smoke-only `page.e2e.tsx`), so no other build carries its route or its words
+  (`locales/<lang>/debug-errors.json`).
+- **Nothing in the app's own code paths changed behaviour.** The error boundaries, the layouts and
+  `useErrorReference` are untouched: the browser SDK picks up a boundary's crash from the
+  `[error-ref <code>]` line every boundary already logs. A Prisma validation error still answers
+  400 `PRISMA_VALIDATION`, as before; it is reported anyway (it is our bug).
+- **On, reporting is after the fact and can't throw.** The API filter reports once the answer has
+  been sent, on a later turn of the event loop; the user's role lookup runs there too, gives up after
+  500 ms, and is skipped when Prisma can't reach the database. Every capture is wrapped: a failure is
+  logged once and swallowed. The SDKs send in the background (never awaited on a request) and wait
+  at most 500 ms for unsent events on shutdown (`shutdownTimeout`). A broken SDK or DSN leaves
+  tracking off; the app starts as it would without it.
+- **Proved on every PR:** CI runs API e2e and both smoke jobs a second time with
+  `SENTRY_DSN=http://key@127.0.0.1:9/1` (a port that refuses every connection) and
+  `SENTRY_ENVIRONMENT=dev` — the jobs named "(GlitchTip down)" — with the same specs and time
+  budget. `test/error-tracking-down.e2e-spec.ts` points the API at a server that accepts and never
+  answers: a 500 still answers at once, with the same body as with tracking off.
+
 ## What is captured
 
 | Where | What | Not captured |
 |---|---|---|
-| API | unhandled errors and every **5xx** answer, through the one `AllExceptionsFilter`; failed scheduled jobs (`JobRunner`); outbox deliveries marked **dead** | any **4xx** — a `CodedException` with a 4xx status is an expected refusal |
-| Web, browser | crashes caught by the error boundaries (`error.tsx`, `global-error.tsx`, through `useErrorReference`), uncaught errors, unhandled promise rejections | a boundary error that came from the server (it has a `digest`): the server already sent it |
+| API | unhandled errors and every **5xx** answer, through the one `AllExceptionsFilter`, plus a query Prisma refused to build (still answered 400); failed scheduled jobs (`JobRunner`); outbox deliveries marked **dead** | any other **4xx** — a `CodedException` with a 4xx status is an expected refusal |
+| Web, browser | crashes caught by the error boundaries (`error.tsx`, `global-error.tsx` — from the `[error-ref <code>]` line `useErrorReference` logs), uncaught errors, unhandled promise rejections | a boundary error that came from the server (it has a `digest`): the server already sent it |
 | Web, server | errors in server components, server actions, route handlers and the proxy (`onRequestError`) | — |
 
 Every event carries:
@@ -24,8 +55,9 @@ Every event carries:
   `event_name`, `listener`, `delivery_id`;
 - web: `route` (`/[locale]/employees/[id]`), `route_type` and the `reference` code the error screen
   shows (server: Next's digest; browser: the `C-…` code), so a code a person quotes finds the event;
-- the signed-in user as `{ id }`, and their role keys in the `user_roles` tag (GlitchTip keeps only
-  the id of a user object).
+- API: the signed-in user as `{ id }`, and their role keys in the `user_roles` tag (GlitchTip keeps
+  only the id of a user object). Browser events carry no user (setting one would mean touching the
+  app's layout), except on the debug page.
 
 **Tracing and session replay are off.** GlitchTip supports performance tracing (transactions and
 spans); we keep it off for now (no `tracesSampleRate`, so the SDKs don't create spans). Its docs
@@ -68,9 +100,9 @@ their `beforeBreadcrumb`). It removes the same again, whatever an integration ad
   (`Key (name)=(…)` → `([value])`).
 
 The API's filter also reports a Prisma validation error with only its first line and the stack
-(`reportable()`); such an error is now a 500 (our bug), not a 400. When Prisma can't reach the
-database, a report goes without the user's role keys (looking them up would wait on the same
-database); otherwise that lookup gives up after 500 ms.
+(`reportable()`); its answer stays 400 `PRISMA_VALIDATION`. When Prisma can't reach the database, a
+report goes without the user's role keys (looking them up would wait on the same database);
+otherwise that lookup gives up after 500 ms.
 
 Checked against the real SDKs, not only the options: `error-tracking.sdk.spec.ts` (API,
 `@sentry/nestjs`), `error-tracking.sdk-server.test.ts` (web server, `@sentry/nextjs`) and
@@ -140,7 +172,9 @@ must be reachable from the users' browsers on that origin.
 Only when `ERROR_TEST_ROUTES=1`, and **never on testing or prod**: the API and the web server refuse
 to start with the flag unless `SENTRY_ENVIRONMENT` is named `local` or `dev` (an unset environment
 could be prod, so it is refused too). Without the flag the API never registers the route (404) and
-the page is the plain not-found. Both need the **System admin**.
+the web build has no such page (the plain not-found). Both need the **System admin** (the API route
+also declares `core.roles.manage`, an administrator's key, for the guard). The web page needs the
+flag **at build** (`page.debug.tsx`) and at run time.
 
 - **API** — `GET /__debug/errors/:kind` for the kinds that only throw, `POST` (`@NotAudited`) for the
   two that run a failing job, since each adds one `job_runs` row:
@@ -148,16 +182,17 @@ the page is the plain not-found. Both need the **System admin**.
   | kind | method | what happens | in GlitchTip |
   |---|---|---|---|
   | `server-error` | GET | a plain thrown `Error` → 500 | yes |
-  | `db-error` | GET | an invalid Prisma query → 500 | yes, without the query |
+  | `db-error` | GET | an invalid Prisma query → 400 `PRISMA_VALIDATION`, as always | yes, without the query |
   | `coded-4xx` | GET | a `CodedException` 409 | **no** — proves 4xx are left out |
   | `masked-message` | GET | an error whose message holds a fake national ID, email and phone | yes, masked |
   | `job-error` | POST | runs a scheduled job that throws; answers 200, the run is `failed` | yes, tagged `job` |
-  | `job-constraint` | POST | runs a job that breaks a CHECK constraint (a temporary table, a fake row) | yes, the first line only — no row |
+  | `job-constraint` | POST | runs a job that breaks a CHECK constraint (a temporary table in one `DO` block, a fake row) | yes, the first line only — no row |
 
 - **Web** — `/en/__debug/errors` (`/ar/…`): buttons that throw in the browser (a render crash the
   error boundary catches), reject a promise, call each API kind (showing the status it answered) and
-  throw in a server component. The folder is `app/[locale]/(debug)/%5F%5Fdebug` because Next treats
-  a folder starting with `_` as private.
+  throw in a server component (`?throw=server-component`). The folder is
+  `app/[locale]/(debug)/%5F%5Fdebug` because Next treats a folder starting with `_` as private; the
+  file is `page.debug.tsx`, a page only when the build has `ERROR_TEST_ROUTES=1`.
 
 Check in GlitchTip that each appears **once**, with the environment and release, that `coded-4xx`
 doesn't appear, and that the masked message shows `[national-id]`, `[email]` and `[phone]`.

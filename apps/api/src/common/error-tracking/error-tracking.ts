@@ -1,4 +1,5 @@
-import { assertScrubbed, errorTrackingOptions, ROUTE_TAG, type ErrorTrackingEnvironment } from '@school-erp/shared';
+import { Logger } from '@nestjs/common';
+import { assertScrubbed, errorTrackingOptions, ROUTE_TAG, type ErrorTrackingEnvironment } from '@school-erp/shared/error-tracking';
 
 /*
  * Error tracking for the API (docs/ERROR_TRACKING.md): unhandled errors and 5xx answers, failed
@@ -37,6 +38,14 @@ export const ROLES_LOOKUP_TIMEOUT_MS = 500;
 
 let sdk: ErrorTrackingSdk | null = null;
 let rolesOf: ((userId: string) => Promise<string[]>) | null = null;
+let warned = false;
+
+/** A failure of error tracking itself is logged once, then swallowed: it never reaches the app. */
+function warnOnce(what: string, e: unknown): void {
+  if (warned) return;
+  warned = true;
+  new Logger('ErrorTracking').warn(`${what} failed; error tracking goes on without it: ${e instanceof Error ? e.message : String(e)}`);
+}
 
 function loadSdk(): SentrySdk {
   // Loaded only when a DSN is set, so a server without error tracking never loads the SDK.
@@ -60,10 +69,17 @@ export function initErrorTracking(
   }
   const options = { ...extra, ...errorTrackingOptions({ dsn: config.dsn, environment: config.environment, release: config.release }) };
   assertScrubbed(options);
-  const target = api ?? loadSdk();
-  target.init(options);
-  sdk = target;
-  return true;
+  try {
+    const target = api ?? loadSdk();
+    target.init(options);
+    sdk = target;
+    return true;
+  } catch (e) {
+    // A broken SDK or DSN leaves error tracking off; the API starts as it would without it.
+    warnOnce('Starting error tracking', e);
+    sdk = null;
+    return false;
+  }
 }
 
 export function errorTrackingEnabled(): boolean {
@@ -74,6 +90,7 @@ export function errorTrackingEnabled(): boolean {
 export function resetErrorTracking(): void {
   sdk = null;
   rolesOf = null;
+  warned = false;
 }
 
 /**
@@ -98,8 +115,9 @@ export function reportError(error: unknown, report: ErrorReport): void {
       }
       api.captureException(error);
     });
-  } catch {
+  } catch (e) {
     // Reporting must never break the request or the job that failed.
+    warnOnce('Reporting an error', e);
   }
 }
 

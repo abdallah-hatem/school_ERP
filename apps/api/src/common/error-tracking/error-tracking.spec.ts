@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { scrubBreadcrumb, scrubEvent } from '@school-erp/shared';
+import { scrubBreadcrumb, scrubEvent } from '@school-erp/shared/error-tracking';
 import {
   errorTrackingEnabled,
   initErrorTracking,
@@ -49,17 +49,30 @@ describe('error tracking (API)', () => {
   });
 
   it('off without a DSN: the SDK module is never even loaded', () => {
+    let loads = 0;
     jest.isolateModules(() => {
       jest.doMock('@sentry/nestjs', () => {
+        loads += 1;
         throw new Error('@sentry/nestjs was loaded');
       });
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const fresh = require('./error-tracking') as typeof import('./error-tracking');
       expect(fresh.initErrorTracking({ dsn: null, environment: 'dev', release: undefined })).toBe(false);
-      expect(() => fresh.initErrorTracking({ dsn: 'https://k@gt.example.test/1', environment: 'dev', release: undefined })).toThrow(
-        /was loaded/,
-      );
+      expect(loads).toBe(0);
+      // With a DSN it is loaded; a broken SDK leaves tracking off instead of failing the start.
+      expect(fresh.initErrorTracking({ dsn: 'https://k@gt.example.test/1', environment: 'dev', release: undefined })).toBe(false);
+      expect(loads).toBe(1);
+      expect(fresh.errorTrackingEnabled()).toBe(false);
     });
+  });
+
+  it('a failing SDK never throws into the caller', () => {
+    const sdk = fakeSdk();
+    sdk.captureException.mockImplementation(() => {
+      throw new Error('transport broken');
+    });
+    initErrorTracking({ dsn: 'https://k@gt.example.test/1', environment: 'dev', release: undefined }, sdk as unknown as ErrorTrackingSdk);
+    expect(() => reportError(new Error('boom'), { tags: {} })).not.toThrow();
   });
 
   it('only 5xx is reported', () => {
@@ -91,6 +104,6 @@ describe('error tracking (API)', () => {
     expect(initialising.map((f) => relative(src, f))).toEqual(['common/error-tracking/error-tracking.ts']);
     const text = readFileSync(initialising[0], 'utf8');
     expect(text).toMatch(/errorTrackingOptions\(/);
-    expect(text).toMatch(/assertScrubbed\(options\);\s*const target = api \?\? loadSdk\(\);\s*target\.init\(options/);
+    expect(text).toMatch(/assertScrubbed\(options\);\s*try \{\s*const target = api \?\? loadSdk\(\);\s*target\.init\(options\)/);
   });
 });

@@ -46,8 +46,13 @@ export async function register(): Promise<void> {
   }
   const env = serverErrorTrackingEnv(process.env);
   if (!env.dsn) return;
-  const Sentry = await import('@sentry/nextjs');
-  if (initErrorTracking(Sentry, env)) sentry = Sentry;
+  try {
+    const Sentry = await import('@sentry/nextjs');
+    if (initErrorTracking(Sentry, env)) sentry = Sentry;
+  } catch (e) {
+    // A broken SDK or DSN leaves error tracking off; the server starts as it would without it.
+    console.warn(`Error tracking not started: ${e instanceof Error ? e.message : String(e)}`);
+  }
 }
 
 /**
@@ -59,14 +64,23 @@ export const onRequestError: Instrumentation.onRequestError = (err, request, con
   console.error(errorLogLine(err, request, context));
   const api = sentry;
   if (!api) return;
-  const digest = typeof err === 'object' && err !== null && 'digest' in err ? String(err.digest) : undefined;
-  api.withScope((scope) => {
-    scope.setTags({
-      route: context.routePath,
-      route_type: context.routeType,
-      method: request.method,
-      ...(digest ? { reference: digest } : {}),
+  try {
+    const digest = typeof err === 'object' && err !== null && 'digest' in err ? String(err.digest) : undefined;
+    api.withScope((scope) => {
+      scope.setTags({
+        route: context.routePath,
+        route_type: context.routeType,
+        method: request.method,
+        ...(digest ? { reference: digest } : {}),
+      });
+      // Queues the event; sending happens in the background and is never awaited here.
+      void api.captureRequestError(err, request, context);
     });
-    api.captureRequestError(err, request, context);
-  });
+  } catch (e) {
+    if (!reportFailed) console.warn(`Error tracking failed to report; going on without it: ${String(e)}`);
+    reportFailed = true;
+  }
 };
+
+/** A failure of error tracking itself is logged once. */
+let reportFailed = false;

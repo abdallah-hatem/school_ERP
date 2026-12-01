@@ -87,26 +87,5 @@
     "referenceHelp": "Quote this code if you contact support.",
     "globalBody": "The app couldn't load. Please try again in a moment.",
     "globalCode": "Code"
-  },
-  "debugErrors": {
-    "title": "Error tracking test",
-    "intro": "Each button below breaks something on purpose, so you can check that it reaches GlitchTip. Only for local and dev.",
-    "browserSection": "In the browser",
-    "apiSection": "In the API",
-    "serverSection": "On the web server",
-    "throwInBrowser": "Throw in the browser",
-    "rejectPromise": "Reject a promise",
-    "throwInServerComponent": "Throw in a server component",
-    "kinds": {
-      "server-error": "Plain error (500)",
-      "db-error": "Invalid database query (500)",
-      "job-error": "Background job that fails",
-      "job-constraint": "Background job that fails on a database rule (row masked)",
-      "coded-4xx": "Expected refusal (409, not sent)",
-      "masked-message": "Error with fake personal data (masked)"
-    },
-    "result": "Answered {status}",
-    "rejected": "A promise was rejected without a handler.",
-    "trackingOff": "Error tracking is off in this browser (no DSN): errors are not sent."
   }
 }

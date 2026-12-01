@@ -7,7 +7,7 @@ import {
   scrubBreadcrumb,
   scrubEvent,
   type ScrubbableEvent,
-} from '../src';
+} from '../src/error-tracking';
 
 /*
  * The error-tracking scrubber (docs/ERROR_TRACKING.md → What is scrubbed): one test per rule, named

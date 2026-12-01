@@ -1,33 +1,29 @@
 import { Injectable } from '@nestjs/common';
-import { DatabaseService } from '../../../database/database.service';
+import { TransactionHost } from '@nestjs-cls/transactional';
+import type { DbAdapter } from '../../../database/transactions';
 
-/**
- * Fake values the `job-constraint` kind puts in the row Postgres refuses (never real data): the
- * scrubber must keep them out of the event (docs/ERROR_TRACKING.md).
- */
-export const FAKE_ROW = { name: 'Mona Adel', nationalId: '29001011234567' } as const;
-
-/** The database-side debug kinds (docs/ERROR_TRACKING.md). Nothing here leaves a row behind. */
+/** The database-side debug kinds (docs/ERROR_TRACKING.md). Nothing here writes or leaves anything. */
 @Injectable()
 export class DebugErrorsRepository {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(private readonly txHost: TransactionHost<DbAdapter>) {}
 
   /** `db-error`: throws `PrismaClientValidationError` (an unknown field) — reads and writes nothing. */
   async invalidQuery(): Promise<never> {
-    await this.db.user.findFirst({ where: { noSuchField: 'debug' } as never });
+    await this.txHost.tx.user.findFirst({ where: { noSuchField: 'debug' } as never });
     throw new Error('The invalid query was accepted');
   }
 
   /**
    * `job-constraint`: a CHECK violation, whose Postgres detail quotes the whole refused row
-   * ("Failing row contains (…)"). The row goes into a temporary table inside a transaction that
-   * fails, so nothing stays.
+   * ("Failing row contains (…)") — here fake values (never real data). One statement: a
+   * temporary table and the refused row inside a DO block, which fails as a whole, so the table
+   * never exists afterwards.
    */
   async checkViolation(): Promise<never> {
-    await this.db.$transaction(async (tx) => {
-      await tx.$executeRaw`CREATE TEMP TABLE debug_check (name text, national_id text CHECK (national_id = '')) ON COMMIT DROP`;
-      await tx.$executeRaw`INSERT INTO debug_check VALUES (${FAKE_ROW.name}, ${FAKE_ROW.nationalId})`;
-    });
+    await this.txHost.tx.$executeRaw`DO $$ BEGIN
+      CREATE TEMP TABLE debug_check (name text, national_id text CHECK (national_id = '')) ON COMMIT DROP;
+      INSERT INTO debug_check VALUES ('Mona Adel', '29001011234567');
+    END $$`;
     throw new Error('The CHECK violation was accepted');
   }
 }

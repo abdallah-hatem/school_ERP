@@ -3,13 +3,15 @@
 import { initErrorTracking } from './error-tracking';
 
 /*
- * The browser's error tracking (docs/ERROR_TRACKING.md). `src/instrumentation-client.ts` calls
- * `startClientErrorTracking` before the app runs. Without NEXT_PUBLIC_SENTRY_DSN (inlined at build)
- * the SDK is never downloaded and every function here does nothing.
+ * The browser's error tracking (docs/ERROR_TRACKING.md). Loaded only by `src/instrumentation-client.ts`
+ * in a build made with NEXT_PUBLIC_SENTRY_DSN (a dynamic import behind the inlined value), and by the
+ * debug page. Without a DSN no route's bundle contains it.
  *
- * Captured: render crashes caught by the error boundaries (`captureBoundaryError`, from
- * `useErrorReference`), and — by the SDK's global handlers — uncaught errors and unhandled promise
- * rejections. Tracing and replay stay off (no sample rate, no replay integration).
+ * Captured: uncaught errors and unhandled promise rejections (the SDK's global handlers), and render
+ * crashes the error boundaries catch. Those never reach a global handler; every boundary logs them
+ * as `console.error('[error-ref <code>]', error)` (`useErrorReference`), so this listens to that line
+ * rather than adding anything to the boundaries — they stay exactly as they are. Tracing and replay
+ * stay off. Nothing here can throw into the page: every call is guarded.
  */
 
 type BrowserSdk = typeof import('@sentry/nextjs');
@@ -19,26 +21,30 @@ let sdk: BrowserSdk | null = null;
 let pendingUser: { id: string; roles: string[] } | null | undefined;
 
 const DSN = process.env.NEXT_PUBLIC_SENTRY_DSN;
+const REFERENCE_LINE = /^\[error-ref ([\w-]+)\]$/;
 
 export function startClientErrorTracking(): void {
   if (!DSN) return;
-  void import('@sentry/nextjs').then((Sentry) => {
-    const on = initErrorTracking(
-      Sentry,
-      {
-        dsn: DSN,
-        environment: process.env.NEXT_PUBLIC_SENTRY_ENVIRONMENT,
-        release: process.env.NEXT_PUBLIC_SENTRY_RELEASE,
-      },
-      {
-        // No session pings: GlitchTip tracks errors, and a session per page view is noise.
-        integrations: (defaults: { name: string }[]) => defaults.filter((i) => i.name !== 'BrowserSession'),
-      },
-    );
-    if (!on) return;
-    sdk = Sentry;
-    if (pendingUser !== undefined) applyUser(Sentry, pendingUser);
-  });
+  import('@sentry/nextjs')
+    .then((Sentry) => {
+      const on = initErrorTracking(
+        Sentry,
+        {
+          dsn: DSN,
+          environment: process.env.NEXT_PUBLIC_SENTRY_ENVIRONMENT,
+          release: process.env.NEXT_PUBLIC_SENTRY_RELEASE,
+        },
+        {
+          // No session pings: GlitchTip tracks errors, and a session per page view is noise.
+          integrations: (defaults: { name: string }[]) => defaults.filter((i) => i.name !== 'BrowserSession'),
+        },
+      );
+      if (!on) return;
+      sdk = Sentry;
+      if (pendingUser !== undefined) applyUser(Sentry, pendingUser);
+      listenToErrorBoundaries();
+    })
+    .catch(() => undefined); // the SDK failing to load never affects the page
 }
 
 export function clientErrorTrackingOn(): boolean {
@@ -52,9 +58,13 @@ export function setErrorTrackingUser(user: { id: string; roles: string[] } | nul
 }
 
 function applyUser(api: BrowserSdk, user: { id: string; roles: string[] } | null): void {
-  api.setUser(user);
-  // GlitchTip keeps only a user's id (of what we send): the role keys go in a tag too.
-  api.setTag('user_roles', user ? user.roles.join(',') || '-' : undefined);
+  try {
+    api.setUser(user);
+    // GlitchTip keeps only a user's id (of what we send): the role keys go in a tag too.
+    api.setTag('user_roles', user ? user.roles.join(',') || '-' : undefined);
+  } catch {
+    // never affects the page
+  }
 }
 
 /**
@@ -62,10 +72,28 @@ function applyUser(api: BrowserSdk, user: { id: string; roles: string[] } | null
  * `digest` came from the server, which reported it already (`onRequestError`): not sent twice.
  */
 export function captureBoundaryError(error: Error & { digest?: string }, reference: string): void {
-  if (!sdk || error.digest) return;
   const api = sdk;
-  api.withScope((scope) => {
-    scope.setTags({ reference, boundary: 'error-boundary' });
-    api.captureException(error);
-  });
+  if (!api || error.digest) return;
+  try {
+    api.withScope((scope) => {
+      scope.setTags({ reference, boundary: 'error-boundary' });
+      api.captureException(error);
+    });
+  } catch {
+    // never affects the page
+  }
+}
+
+/** Wraps `console.error` once: the `[error-ref …]` line of a boundary is captured, then logged as before. */
+function listenToErrorBoundaries(): void {
+  const original = console.error.bind(console);
+  console.error = (...args: unknown[]) => {
+    try {
+      const match = typeof args[0] === 'string' ? REFERENCE_LINE.exec(args[0]) : null;
+      if (match?.[1] && args[1] instanceof Error) captureBoundaryError(args[1], match[1]);
+    } catch {
+      // never affects the page
+    }
+    original(...args);
+  };
 }

@@ -11,7 +11,13 @@ import { Prisma } from '@prisma/client';
 import { ErrorCode, type ErrorParams } from '@school-erp/shared';
 import type { Request, Response } from 'express';
 import { CodedException } from '../errors/coded.exception';
-import { isReportedStatus, reportRequestError, ROUTE_TAG, routeTemplateOf } from '../error-tracking';
+import {
+  errorTrackingEnabled,
+  isReportedStatus,
+  reportRequestError,
+  ROUTE_TAG,
+  routeTemplateOf,
+} from '../error-tracking';
 import { resolveLanguage, translateError } from '../i18n/i18n';
 import { ResponseUtil } from '../utils/response.util';
 
@@ -68,6 +74,29 @@ export function databaseUnreachable(exception: unknown): boolean {
 }
 
 /**
+ * Reports a failed request to error tracking, once its answer has been sent: a 5xx, or a query
+ * Prisma refused to build — our bug, though it still answers 400 as it always has. A 4xx is an
+ * expected refusal and never sent. Off (no DSN): returns at once. The report itself runs on a later
+ * turn of the event loop (`setImmediate`), so neither it nor the user's role lookup can delay or
+ * fail the response; it never throws.
+ */
+export function trackError(exception: unknown, status: number, error: string, req: Request): void {
+  if (!errorTrackingEnabled()) return;
+  if (!isReportedStatus(status) && !(exception instanceof Prisma.PrismaClientValidationError)) return;
+  try {
+    const tags = { error_code: error, status_code: String(status), [ROUTE_TAG]: routeTemplateOf(req), method: req.method };
+    const userId = (req as Request & { user?: { id?: string } }).user?.id;
+    const lookUpRoles = !databaseUnreachable(exception);
+    const payload = reportable(exception);
+    setImmediate(() => {
+      reportRequestError(payload, tags, userId, lookUpRoles).catch(() => undefined);
+    });
+  } catch {
+    // Error tracking never affects the request.
+  }
+}
+
+/**
  * Turns every failure into the envelope, with a stable `error` code and a `message` translated
  * from that code by `Accept-Language` (same code in every language; message EN or AR).
  */
@@ -89,25 +118,20 @@ export class AllExceptionsFilter implements ExceptionFilter {
       params,
     );
 
-    // Only 5xx is our bug — 4xx is the caller's and would just be noise (never sent to error
-    // tracking either: an expected refusal, docs/ERROR_TRACKING.md).
-    if (isReportedStatus(status)) {
+    // Only 5xx is our bug — 4xx is the caller's and would just be noise.
+    if (status >= 500) {
       this.logger.error(
         `${req.method} ${req.url} -> ${status}`,
         exception instanceof Error ? exception.stack : String(exception),
-      );
-      const route = routeTemplateOf(req);
-      void reportRequestError(
-        reportable(exception),
-        { error_code: error, status_code: String(status), [ROUTE_TAG]: route, method: req.method },
-        (req as Request & { user?: { id?: string } }).user?.id,
-        !databaseUnreachable(exception),
       );
     }
 
     res
       .status(status)
       .json(ResponseUtil.error(translated ?? message, status, error, req.url, details, params, data));
+
+    // Error tracking (docs/ERROR_TRACKING.md) only looks on, after the answer: it changes nothing above.
+    trackError(exception, status, error, req);
   }
 
   private normalize(exception: unknown): Normalized {
@@ -146,28 +170,22 @@ export class AllExceptionsFilter implements ExceptionFilter {
       return this.fromPrisma(exception);
     }
 
-    // A query Prisma refuses to build is our bug, never the caller's (the ValidationPipe checks
-    // input first): a 500 that is reported, its detail hidden in production like any other.
     if (exception instanceof Prisma.PrismaClientValidationError) {
       return {
-        status: HttpStatus.INTERNAL_SERVER_ERROR,
-        message: this.isProduction() ? 'Internal server error' : 'Invalid query',
-        error: ErrorCode.INTERNAL_ERROR,
+        status: HttpStatus.BAD_REQUEST,
+        message: 'Invalid query',
+        error: ErrorCode.PRISMA_VALIDATION,
       };
     }
 
     // Unknown: never leak an internal message or stack to the client in production.
-    const isProduction = this.isProduction();
+    const isProduction = this.config.get<string>('nodeEnv') === 'production';
     return {
       status: HttpStatus.INTERNAL_SERVER_ERROR,
       message:
         !isProduction && exception instanceof Error ? exception.message : 'Internal server error',
       error: ErrorCode.INTERNAL_ERROR,
     };
-  }
-
-  private isProduction(): boolean {
-    return this.config.get<string>('nodeEnv') === 'production';
   }
 
   private fromPrisma(e: Prisma.PrismaClientKnownRequestError): Normalized {

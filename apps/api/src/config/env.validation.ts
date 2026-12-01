@@ -12,11 +12,7 @@ import {
   MinLength,
   validateSync,
 } from 'class-validator';
-import {
-  ERROR_TRACKING_ENVIRONMENTS,
-  errorTestRoutesRefusal,
-  type ErrorTrackingEnvironment,
-} from '@school-erp/shared';
+import { ERROR_TRACKING_ENVIRONMENTS, errorTestRoutesRefusal, type ErrorTrackingEnvironment } from '@school-erp/shared/error-tracking';
 
 export const NODE_ENVS = ['development', 'test', 'production'] as const;
 export type NodeEnv = (typeof NODE_ENVS)[number];

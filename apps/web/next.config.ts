@@ -8,10 +8,21 @@ import { STATIC_SECURITY_HEADERS } from './src/lib/security-headers';
  */
 const E2E_PAGE_EXTENSIONS = process.env.NEXT_PUBLIC_E2E_HOOKS === 'true' ? ['e2e.tsx'] : [];
 
+/**
+ * Error tracking's debug page (`page.debug.tsx`, docs/ERROR_TRACKING.md) is a page only in a build
+ * made with ERROR_TEST_ROUTES=1 (local or dev). Every other build doesn't read it — the route doesn't
+ * exist and the build is exactly as without it.
+ */
+const DEBUG_PAGE_EXTENSIONS = process.env.ERROR_TEST_ROUTES === '1' ? ['debug.tsx'] : [];
+
 const nextConfig: NextConfig = {
   transpilePackages: ['@school-erp/shared'],
   poweredByHeader: false,
-  pageExtensions: ['tsx', 'ts', 'jsx', 'js', ...E2E_PAGE_EXTENSIONS],
+  pageExtensions: ['tsx', 'ts', 'jsx', 'js', ...E2E_PAGE_EXTENSIONS, ...DEBUG_PAGE_EXTENSIONS],
+  // Error tracking (docs/ERROR_TRACKING.md): a build without a DSN gets it as an empty string, so
+  // `if (process.env.NEXT_PUBLIC_SENTRY_DSN)` in the browser is dead code the build removes — the
+  // bundle stays exactly as without error tracking. (Unset, Next would leave a run-time lookup.)
+  ...(process.env.NEXT_PUBLIC_SENTRY_DSN ? {} : { env: { NEXT_PUBLIC_SENTRY_DSN: '' } }),
   // Every Server Action — the sign-in one too — may carry at most 3 MB: enough for the uploads that
   // are still actions (the 2 MB employee photo and school logo) and Next's 1 MB default refused
   // them. Larger uploads (a contract's signed copy, its letters) go through the upload Route

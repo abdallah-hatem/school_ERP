@@ -1,11 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseEnv } from 'node:util';
-import {
-  errorTestRoutesRefusal,
-  isErrorTrackingEnvironment,
-  type ErrorTrackingEnvironment,
-} from '@school-erp/shared';
+import { errorTestRoutesRefusal, isErrorTrackingEnvironment, type ErrorTrackingEnvironment } from '@school-erp/shared/error-tracking';
 
 /**
  * Error tracking (docs/ERROR_TRACKING.md), read straight from the environment: the SDK is set up in

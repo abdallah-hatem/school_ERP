@@ -1,11 +1,6 @@
 import { HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
-import {
-  DEBUG_ERROR_KINDS,
-  debugErrorMethod,
-  ErrorCode,
-  type AuthUser,
-  type DebugErrorKind,
-} from '@school-erp/shared';
+import { ErrorCode, type AuthUser } from '@school-erp/shared';
+import { DEBUG_ERROR_KINDS, debugErrorMethod, type DebugErrorKind } from '@school-erp/shared/error-tracking';
 import { CodedException } from '../../common/errors/coded.exception';
 import { JobRunner, type JobRunOutcome } from '../jobs';
 import { PermissionsService } from '../permissions';

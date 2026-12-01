@@ -1,6 +1,6 @@
 'use server';
 
-import { DEBUG_ERROR_KINDS, debugErrorMethod, type DebugErrorKind } from '@school-erp/shared';
+import { DEBUG_ERROR_KINDS, debugErrorMethod, type DebugErrorKind } from '@school-erp/shared/error-tracking';
 import { apiFetch } from '@/lib/api';
 import { debugRoutesEnabled } from '@/lib/error-tracking';
 

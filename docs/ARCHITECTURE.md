@@ -98,13 +98,15 @@ backups proven by a restore).
   server or Telegram was unreachable. Built from the `deploying-to-vps` daily-report template; the
   bot token lives only on the server and in local secrets.
 - **Error tracking: GlitchTip, self-hosted** (owner, 2026-12-01; `docs/ERROR_TRACKING.md`) — the
-  API's unhandled errors and 5xx answers (never a 4xx), failed jobs and dead outbox deliveries, and
+  API's unhandled errors and 5xx answers (no 4xx but a query Prisma refused to build), failed jobs and dead outbox deliveries, and
   the web app's browser and server crashes, through the Sentry SDKs. It runs on our own server, so
   error data stays there. Off without a DSN. One shared scrubber runs before anything leaves: no
   request bodies, cookies, headers (but the user agent), query values, local variables or breadcrumb
   data, nor contexts beyond the runtime ones; the SDKs themselves collect no user data or IP
   (`dataCollection`); the user is `{ id, roles }` only; a Prisma error keeps its first line; national
   IDs, IBANs, emails, phone numbers and quoted rows are masked in messages. Tracing and replay are off.
+  It never affects the app: off, nothing is loaded (bundles +0 bytes, same start-up); on, reports go
+  after the answer and can't throw; CI reruns API e2e and the smoke specs with GlitchTip down.
 - **Uptime monitor on each school's `/api/health`**, with alerts. Watch the server's CPU, RAM and
   disk, and upgrade before they become a problem.
 - **`docs/SERVER.md`** records what is configured and why, and where each secret lives. Never the
@@ -144,8 +146,8 @@ per-account lockout (Sign-in limits); every endpoint declares its permission (Pe
   'unsafe-inline'`**: React renders `style={…}` as inline style attributes (chart sizes, sidebar
   widths, branding colours) and a nonce can't cover an attribute; styles run no script, so the
   script policy stays whole. **No eval in the browser:** zod probes `new Function` when a schema is
-  built, which the policy reports as a violation on every page, so `src/lib/zod-jitless.ts`, imported
-  first by `src/instrumentation-client.ts`, sets `z.config({ jitless: true })` before any app code (same validation, no probe). Every page is dynamic (it reads the session cookie), which a nonce
+  built, which the policy reports as a violation on every page, so `src/instrumentation-client.ts`
+  sets `z.config({ jitless: true })` before any app code (same validation, no probe). Every page is dynamic (it reads the session cookie), which a nonce
   needs — a statically prerendered page would carry no nonce and its scripts would be blocked.
 - **Every web response** (`next.config.ts` `headers()`): `X-Content-Type-Options: nosniff`,
   `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`,

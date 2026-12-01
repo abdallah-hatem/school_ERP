@@ -39,3 +39,12 @@ for (const key of ['RATE_LIMIT_GLOBAL', 'RATE_LIMIT_GLOBAL_IP', 'RATE_LIMIT_AUTH
 }
 // The seed suite's HR admin password (test only; the real one comes from the operator's env).
 process.env.SEED_ADMIN_PASSWORD = process.env.SEED_ADMIN_PASSWORD ?? 'e2e-only-seed-password';
+
+// Error tracking (docs/ERROR_TRACKING.md): the "GlitchTip down" CI leg sets SENTRY_DSN to an address
+// that refuses every connection. Every e2e app then reports exactly as main.ts makes it do, and the
+// suite must give the same results in the same time. Without SENTRY_DSN (the normal run) nothing
+// is loaded.
+if (process.env.SENTRY_DSN) {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  require('../src/instrument');
+}

@@ -9,4 +9,3 @@ export { requirePermission, requireScreen } from './require-permission';
 export { homeFor, loginPathFor, safeNextPath } from './paths';
 export { can, canAny, type PermissionRequirement } from './permissions';
 export { Can, SessionProvider, useCan, useSession } from './session-context';
-export { ErrorTrackingUser } from './components/error-tracking-user';
