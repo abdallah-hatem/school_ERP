@@ -6,6 +6,7 @@ export {
   reportError,
   reportRequestError,
   resetErrorTracking,
+  ROLES_LOOKUP_TIMEOUT_MS,
   routeTemplateOf,
   ROUTE_TAG,
   type ErrorReport,

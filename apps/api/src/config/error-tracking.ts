@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { parseEnv } from 'node:util';
 import {
   errorTestRoutesRefusal,
   isErrorTrackingEnvironment,
@@ -38,4 +41,29 @@ export function errorTrackingConfig(env: Record<string, string | undefined> = pr
     release: blank(env.SENTRY_RELEASE),
     testRoutes: flag === '1',
   };
+}
+
+/**
+ * Reads `.env` (the working directory's, as ConfigModule does) into `env` before error tracking
+ * starts — `src/instrument.ts` runs before ConfigModule has loaded it, so a DSN set only in `.env`
+ * would otherwise be missed. A variable already set (the real environment) is never overridden; no
+ * file is fine. Returns the names it set.
+ */
+export function loadDotEnv(
+  path: string = join(process.cwd(), '.env'),
+  env: Record<string, string | undefined> = process.env,
+): string[] {
+  let text: string;
+  try {
+    text = readFileSync(path, 'utf8');
+  } catch {
+    return [];
+  }
+  const set: string[] = [];
+  for (const [name, value] of Object.entries(parseEnv(text))) {
+    if (env[name] !== undefined) continue;
+    env[name] = value;
+    set.push(name);
+  }
+  return set;
 }

@@ -3,7 +3,13 @@ import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { ErrorCode } from '@school-erp/shared';
 import { CodedException } from '../errors/coded.exception';
-import { initErrorTracking, resetErrorTracking, type ErrorTrackingSdk } from '../error-tracking';
+import {
+  initErrorTracking,
+  registerErrorUserRoles,
+  resetErrorTracking,
+  ROLES_LOOKUP_TIMEOUT_MS,
+  type ErrorTrackingSdk,
+} from '../error-tracking';
 import { translateError } from '../i18n/i18n';
 import { AllExceptionsFilter } from './all-exceptions.filter';
 
@@ -123,7 +129,9 @@ describe('AllExceptionsFilter', () => {
     const e = new Prisma.PrismaClientValidationError('Unknown argument `nope`', { clientVersion: 'x' });
     const { status, body } = run(e, 'production');
     expect(status).toBe(500);
-    expect(body).toMatchObject({ error: 'INTERNAL_ERROR', message: 'Internal server error' });
+    // The message is INTERNAL_ERROR's translated one; never the query.
+    expect(body).toMatchObject({ error: 'INTERNAL_ERROR', message: translateError(ErrorCode.INTERNAL_ERROR, 'en') });
+    expect(JSON.stringify(body)).not.toContain('nope');
   });
 });
 
@@ -189,6 +197,36 @@ describe('AllExceptionsFilter → error tracking (docs/ERROR_TRACKING.md)', () =
     expect(sent.message).toBe('Invalid `prisma.employee.findFirst()` invocation: (the query and its values are not sent)');
     expect(sent.name).toBe('PrismaClientValidationError');
     expect(`${sent.message}${sent.stack}`).not.toMatch(/Mona|29001011234567/);
+  });
+
+  const signedIn = { url: '/x', baseUrl: '', route: { path: '/x' }, user: { id: 'u-1' } };
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+  it("looks up the user's role keys for a report", async () => {
+    const roles = jest.fn(() => Promise.resolve(['system_admin']));
+    registerErrorUserRoles(roles);
+    run(new Error('boom'), 'development', 'en', {}, signedIn);
+    await settle();
+    expect(roles).toHaveBeenCalledWith('u-1');
+    expect(captured[0].user).toEqual({ id: 'u-1', roles: ['system_admin'] });
+  });
+
+  it('does not ask the database for roles when Prisma cannot reach it', async () => {
+    const roles = jest.fn(() => Promise.resolve(['system_admin']));
+    registerErrorUserRoles(roles);
+    run(new Prisma.PrismaClientInitializationError("Can't reach database server", 'x'), 'development', 'en', {}, signedIn);
+    await settle();
+    expect(roles).not.toHaveBeenCalled();
+    expect(captured).toHaveLength(1);
+    expect(captured[0].user).toEqual({ id: 'u-1' });
+  });
+
+  it('a role lookup that hangs is given up after the timeout: the report goes without roles', async () => {
+    registerErrorUserRoles(() => new Promise<string[]>(() => undefined));
+    run(new Error('boom'), 'development', 'en', {}, signedIn);
+    await new Promise((resolve) => setTimeout(resolve, ROLES_LOOKUP_TIMEOUT_MS + 100));
+    expect(captured).toHaveLength(1);
+    expect(captured[0].user).toEqual({ id: 'u-1' });
   });
 
   it('sends nothing when tracking is off (no DSN)', async () => {

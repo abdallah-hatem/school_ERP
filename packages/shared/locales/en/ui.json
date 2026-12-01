@@ -101,6 +101,7 @@
       "server-error": "Plain error (500)",
       "db-error": "Invalid database query (500)",
       "job-error": "Background job that fails",
+      "job-constraint": "Background job that fails on a database rule (row masked)",
       "coded-4xx": "Expected refusal (409, not sent)",
       "masked-message": "Error with fake personal data (masked)"
     },

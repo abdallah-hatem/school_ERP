@@ -37,10 +37,29 @@ describe('error tracking (API)', () => {
     initErrorTracking({ dsn: 'https://k@gt.example.test/1', environment: 'dev', release: 'abc123' }, sdk as unknown as ErrorTrackingSdk);
     expect(sdk.init).toHaveBeenCalledTimes(1);
     const options = sdk.init.mock.calls[0]![0] as Record<string, unknown>;
-    expect(options).toMatchObject({ environment: 'dev', release: 'abc123', sendDefaultPii: false, includeLocalVariables: false });
+    expect(options).toMatchObject({
+      environment: 'dev',
+      release: 'abc123',
+      serverName: 'dev',
+      dataCollection: { userInfo: false, cookies: false, urlQueryParams: false, stackFrameVariables: false },
+    });
     expect(options.beforeSend).toBe(scrubEvent);
     expect(options.beforeBreadcrumb).toBe(scrubBreadcrumb);
     expect(options).not.toHaveProperty('tracesSampleRate');
+  });
+
+  it('off without a DSN: the SDK module is never even loaded', () => {
+    jest.isolateModules(() => {
+      jest.doMock('@sentry/nestjs', () => {
+        throw new Error('@sentry/nestjs was loaded');
+      });
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const fresh = require('./error-tracking') as typeof import('./error-tracking');
+      expect(fresh.initErrorTracking({ dsn: null, environment: 'dev', release: undefined })).toBe(false);
+      expect(() => fresh.initErrorTracking({ dsn: 'https://k@gt.example.test/1', environment: 'dev', release: undefined })).toThrow(
+        /was loaded/,
+      );
+    });
   });
 
   it('only 5xx is reported', () => {
@@ -72,6 +91,6 @@ describe('error tracking (API)', () => {
     expect(initialising.map((f) => relative(src, f))).toEqual(['common/error-tracking/error-tracking.ts']);
     const text = readFileSync(initialising[0], 'utf8');
     expect(text).toMatch(/errorTrackingOptions\(/);
-    expect(text).toMatch(/assertScrubbed\(options\);\s*api\.init\(options\)/);
+    expect(text).toMatch(/assertScrubbed\(options\);\s*const target = api \?\? loadSdk\(\);\s*target\.init\(options/);
   });
 });

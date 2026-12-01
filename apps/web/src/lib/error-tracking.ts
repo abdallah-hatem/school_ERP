@@ -4,9 +4,12 @@ import {
   errorTrackingOptions,
   isErrorTrackingEnvironment,
   type ErrorTrackingSettings,
-} from '@school-erp/shared';
+} from '@school-erp/shared/error-tracking';
 
 /*
+ * (Imports `@school-erp/shared/error-tracking`, not the barrel: the browser loads this before the
+ * app, and the barrel builds zod schemas — see `src/lib/zod-jitless.ts`.)
+ *
  * Error tracking for the web app (docs/ERROR_TRACKING.md), shared by the browser
  * (`src/instrumentation-client.ts`) and the server (`src/instrumentation.ts`). Pure apart from the
  * SDK passed in, so it is tested alone.

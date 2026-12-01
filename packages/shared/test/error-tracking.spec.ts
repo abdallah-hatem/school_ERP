@@ -101,6 +101,8 @@ describe('scrubEvent — what leaves for GlitchTip', () => {
   it('masks IBAN-looking strings in error messages', () => {
     expect(maskPersonalText('IBAN EG380019000500000000263180002 refused')).toBe('IBAN [iban] refused');
     expect(maskPersonalText('IBAN EG38 0019 0005 0000 0000 2631 8000 2 refused')).toBe('IBAN [iban] refused');
+    // In any case when written as one run.
+    expect(maskPersonalText('iban eg380019000500000000263180002 here')).toBe('iban [iban] here');
   });
 
   it('masks emails in error messages', () => {
@@ -117,6 +119,50 @@ describe('scrubEvent — what leaves for GlitchTip', () => {
   it('leaves dates, uuids, ports and status codes alone', () => {
     const text = 'Month 2026-12-01, id 123e4567-e89b-12d3-a456-426614174000, port 5432, status 500, 10000 ms';
     expect(maskPersonalText(text)).toBe(text);
+  });
+
+  it('masks the row Postgres quotes in a CHECK violation ("Failing row contains (…)")', () => {
+    const detail = `violates check constraint "x"\nDETAIL: Failing row contains (7f3c, Mona Adel, ${FAKE_NATIONAL_ID}).`;
+    expect(maskPersonalText(detail)).toBe('violates check constraint "x"\nDETAIL: Failing row contains ([row])');
+  });
+
+  it('masks the value Postgres quotes in a unique violation ("Key (…)=(…)")', () => {
+    expect(maskPersonalText('Key (name)=(Mona Adel) already exists.')).toBe('Key (name)=([value]) already exists.');
+  });
+
+  it("cuts a Prisma error's message to its first line", () => {
+    const value = '\nInvalid `prisma.employee.create()` invocation:\n{ data: { name: "Mona Adel" } }';
+    const out = scrubEvent(event({ exception: { values: [{ type: 'PrismaClientKnownRequestError', value }] } }));
+    expect(out.exception!.values![0]!.value).toBe('Invalid `prisma.employee.create()` invocation:');
+  });
+
+  it('keeps only the runtime contexts and the response status', () => {
+    const out = scrubEvent(
+      event({
+        contexts: {
+          os: { name: 'Linux' },
+          runtime: { name: 'node' },
+          trace: { trace_id: 't' },
+          nextjs: { request_path: '/en/employees?q=Mona+Adel', router_path: '/[locale]/employees' },
+          response: { status_code: 500, headers: { 'set-cookie': 'x' } },
+          cloud_resource: { 'host.id': 'h' },
+        },
+      }),
+    );
+    expect(out.contexts).toEqual({ os: { name: 'Linux' }, runtime: { name: 'node' }, trace: { trace_id: 't' }, response: { status_code: 500 } });
+  });
+
+  it('masks personal values in a URL path', () => {
+    const out = scrubEvent(event({ request: { url: `https://x.test/employees/${FAKE_NATIONAL_ID}?q=Mona` } }));
+    expect(out.request!.url).toBe('https://x.test/employees/[national-id]?q=');
+  });
+
+  it('drops console breadcrumb messages entirely', () => {
+    expect(scrubBreadcrumb({ category: 'console', message: 'plain words' })).toEqual({ category: 'console' });
+  });
+
+  it('sets server_name to the environment, never the host name', () => {
+    expect(scrubEvent(event({ environment: 'dev', server_name: 'my-laptop.local' })).server_name).toBe('dev');
   });
 
   it('masks tag values and log messages too', () => {
@@ -139,8 +185,17 @@ describe('errorTrackingOptions — the only way the SDKs are initialised', () =>
   it('runs the scrubber on every event and breadcrumb, with no default PII', () => {
     expect(options.beforeSend).toBe(scrubEvent);
     expect(options.beforeBreadcrumb).toBe(scrubBreadcrumb);
-    expect(options.sendDefaultPii).toBe(false);
-    expect(options.includeLocalVariables).toBe(false);
+    expect(options).not.toHaveProperty('sendDefaultPii'); // gone in SDK v11: dataCollection replaces it
+    expect(options.dataCollection).toMatchObject({
+      userInfo: false,
+      cookies: false,
+      httpHeaders: { allow: ['user-agent'] },
+      httpBodies: [],
+      urlQueryParams: false,
+      stackFrameVariables: false,
+      databaseQueryData: false,
+    });
+    expect(options.serverName).toBe('dev');
     expect(() => assertScrubbed(options)).not.toThrow();
   });
 
@@ -151,7 +206,13 @@ describe('errorTrackingOptions — the only way the SDKs are initialised', () =>
 
   it('assertScrubbed refuses options without the scrubber', () => {
     expect(() => assertScrubbed({ ...options, beforeSend: (e: unknown) => e })).toThrow(/scrubber/);
-    expect(() => assertScrubbed({ ...options, sendDefaultPii: true })).toThrow(/scrubber/);
+    const collecting = (change: Record<string, unknown>) => ({ ...options, dataCollection: { ...options.dataCollection, ...change } });
+    expect(() => assertScrubbed(collecting({ userInfo: true }))).toThrow(/scrubber/);
+    expect(() => assertScrubbed(collecting({ cookies: true }))).toThrow(/scrubber/);
+    expect(() => assertScrubbed(collecting({ urlQueryParams: true }))).toThrow(/scrubber/);
+    expect(() => assertScrubbed(collecting({ httpHeaders: true }))).toThrow(/scrubber/);
+    expect(() => assertScrubbed(collecting({ httpBodies: ['incomingRequest'] }))).toThrow(/scrubber/);
+    expect(() => assertScrubbed({ ...options, dataCollection: undefined })).toThrow(/scrubber/);
   });
 });
 

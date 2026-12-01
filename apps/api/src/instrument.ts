@@ -4,6 +4,8 @@
  * this also refuses to boot when ERROR_TEST_ROUTES=1 on testing or prod.
  */
 import { initErrorTracking } from './common/error-tracking';
-import { errorTrackingConfig } from './config/error-tracking';
+import { errorTrackingConfig, loadDotEnv } from './config/error-tracking';
 
+// ConfigModule reads `.env` only later; error tracking needs SENTRY_DSN now (real env vars win).
+loadDotEnv();
 initErrorTracking(errorTrackingConfig());

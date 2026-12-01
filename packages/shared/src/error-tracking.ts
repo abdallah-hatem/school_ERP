@@ -27,9 +27,26 @@ export function errorTestRoutesRefusal(flag: string | undefined, environment: st
   return `ERROR_TEST_ROUTES=1 is allowed only on local or dev, not on "${environment ?? '(unset)'}": the debug routes throw on purpose`;
 }
 
-/** The kinds of error the debug routes throw (`GET /__debug/errors/:kind`). */
-export const DEBUG_ERROR_KINDS = ['server-error', 'db-error', 'job-error', 'coded-4xx', 'masked-message'] as const;
+/**
+ * The kinds of error the debug routes throw: `GET /__debug/errors/:kind`, and `POST` for the two
+ * that run a failing job (each adds a `job_runs` row, so no GET has a side effect).
+ */
+export const DEBUG_ERROR_KINDS = [
+  'server-error',
+  'db-error',
+  'job-error',
+  'job-constraint',
+  'coded-4xx',
+  'masked-message',
+] as const;
 export type DebugErrorKind = (typeof DEBUG_ERROR_KINDS)[number];
+/** The kinds that run a failing scheduled job: `POST /__debug/errors/:kind`. */
+export const DEBUG_JOB_KINDS: readonly DebugErrorKind[] = ['job-error', 'job-constraint'];
+
+/** The method the debug route of a kind answers to. */
+export function debugErrorMethod(kind: DebugErrorKind): 'GET' | 'POST' {
+  return DEBUG_JOB_KINDS.includes(kind) ? 'POST' : 'GET';
+}
 
 // ── The event shapes the scrubber reads (a subset of Sentry's `Event`) ─────────────────────────────
 
@@ -78,6 +95,8 @@ export interface ScrubbableEvent {
   extra?: Record<string, unknown>;
   contexts?: Record<string, Record<string, unknown> | undefined>;
   transaction?: string;
+  environment?: string;
+  server_name?: string;
 }
 
 // ── The rules ─────────────────────────────────────────────────────────────────────────────────────
@@ -92,7 +111,13 @@ const KEPT_HEADERS = new Set(['user-agent']);
  * What looks personal in free text. The order matters: an IBAN holds digits a phone rule would
  * take; a national ID (14 digits) is longer than a phone number.
  */
-const IBAN = /\b[A-Z]{2}\d{2}(?:[ -]?[A-Z0-9]){11,30}\b/g;
+// An IBAN written as one run, in any case (`EG38…`, `eg38…`), or in upper-case groups of four.
+const IBAN = /\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b/gi;
+const IBAN_GROUPED = /\b[A-Z]{2}\d{2}(?: [A-Z0-9]{4}){2,7}(?: [A-Z0-9]{1,4})?\b/g;
+/* Postgres quoting a row or a key in its error detail: a CHECK or NOT NULL violation prints the
+ * whole row, a unique violation the duplicated value. */
+const FAILING_ROW = /Failing row contains \(.*$/gim;
+const KEY_VALUE = /Key \(([^)]*)\)=\(.*?\)(?= already exists| is not present|$)/gm;
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
 const NATIONAL_ID = /(?<!\d)\d{14}(?!\d)/g;
 const PHONE = [
@@ -106,10 +131,15 @@ const PHONE = [
 
 /**
  * Masks a 14-digit number (national ID), IBAN-looking strings, emails and phone numbers in free
- * text (error messages, breadcrumb messages, tag values).
+ * text (error messages, breadcrumb messages, tag values), and the row or key value Postgres quotes
+ * in a constraint error ("Failing row contains (…)", "Key (national_id)=(…)").
  */
 export function maskPersonalText(text: string): string {
-  let out = text.replace(IBAN, '[iban]').replace(EMAIL, '[email]').replace(NATIONAL_ID, '[national-id]');
+  let out = text
+    .replace(FAILING_ROW, 'Failing row contains ([row])')
+    .replace(KEY_VALUE, 'Key ($1)=([value])')
+    .replace(IBAN_GROUPED, '[iban]')
+    .replace(IBAN, '[iban]').replace(EMAIL, '[email]').replace(NATIONAL_ID, '[national-id]');
   for (const phone of PHONE) out = out.replace(phone, '[phone]');
   return out;
 }
@@ -137,11 +167,12 @@ export function dropQueryValues(query: QueryParams): QueryParams {
   return Object.fromEntries(Object.keys(query).map((key) => [key, '']));
 }
 
-/** A URL without its fragment and with its query values dropped. */
+/** A URL without its fragment, with its query values dropped and anything personal in its path masked. */
 export function scrubUrl(url: string): string {
   const [withoutHash] = url.split('#');
-  const [base, query] = (withoutHash ?? '').split('?');
-  return query === undefined ? (base ?? '') : `${base}?${dropQueryValues(query) as string}`;
+  const [rawBase, query] = (withoutHash ?? '').split('?');
+  const base = maskPersonalText(rawBase ?? '');
+  return query === undefined ? base : `${base}?${dropQueryValues(query) as string}`;
 }
 
 /** Keeps only `{ id, roles }` of the user: no name, no email, no IP. */
@@ -153,11 +184,16 @@ export function scrubUser(user: Record<string, unknown> | undefined): { id?: str
   return out.id === undefined && out.roles === undefined ? undefined : out;
 }
 
-/** A breadcrumb with its data dropped, its message kept only when it holds no values. */
+/**
+ * A breadcrumb with its data dropped, its message kept only when it holds no values — and never a
+ * console line's (whatever the app logged).
+ */
 export function scrubBreadcrumb<B extends ScrubbableBreadcrumb>(breadcrumb: B): B {
   const out: ScrubbableBreadcrumb = { ...breadcrumb };
   delete out.data;
-  if (typeof out.message === 'string' && !breadcrumbMessageIsSafe(out.message)) delete out.message;
+  if (typeof out.message === 'string' && (out.category === 'console' || !breadcrumbMessageIsSafe(out.message))) {
+    delete out.message;
+  }
   return out as B;
 }
 
@@ -188,9 +224,20 @@ function routeUrl(url: string, route: string): string {
   }
 }
 
+/**
+ * A Prisma error's message (`PrismaClient…Error`) prints the query with its values, or the row
+ * Postgres refused: only its first non-empty line goes, masked.
+ */
+export function firstLineOfPrismaMessage(value: string): string {
+  return value.split('\n').map((line) => line.trim()).find(Boolean) ?? '';
+}
+
 function scrubStack(holder: StackHolder): StackHolder {
   const out: StackHolder = { ...holder };
-  if (typeof out.value === 'string') out.value = maskPersonalText(out.value);
+  if (typeof out.value === 'string') {
+    const value = typeof out.type === 'string' && out.type.startsWith('PrismaClient') ? firstLineOfPrismaMessage(out.value) : out.value;
+    out.value = maskPersonalText(value);
+  }
   if (out.stacktrace?.frames) {
     out.stacktrace = {
       ...out.stacktrace,
@@ -204,14 +251,29 @@ function scrubStack(holder: StackHolder): StackHolder {
   return out;
 }
 
+/** The contexts that may leave (runtime facts, no request data); of `response`, the status only. */
+const KEPT_CONTEXTS = new Set(['os', 'runtime', 'browser', 'device', 'culture', 'app', 'trace']);
+
+function scrubContexts(contexts: NonNullable<ScrubbableEvent['contexts']>): NonNullable<ScrubbableEvent['contexts']> {
+  const out: NonNullable<ScrubbableEvent['contexts']> = {};
+  for (const [name, value] of Object.entries(contexts)) {
+    if (KEPT_CONTEXTS.has(name)) out[name] = value;
+  }
+  const status = contexts.response?.status_code;
+  if (status !== undefined) out.response = { status_code: status };
+  return out;
+}
+
 /**
  * `beforeSend` of both SDKs: what leaves for GlitchTip. Pure (returns a new event).
  * - request: no body, no cookies, no headers but `user-agent`, query values dropped (keys kept), the
  *   route template instead of the raw path when tagged;
- * - no local variables in stack frames; no `extra`;
- * - breadcrumbs without their data, their message only when it holds no values;
- * - the user is `{ id, roles }` only;
- * - national IDs, IBANs, emails and phone numbers masked in messages and tag values.
+ * - no local variables in stack frames; no `extra`; only the runtime contexts (os, runtime, browser,
+ *   device, culture, app, trace) and the response's status — never `nextjs` (its raw request path);
+ * - breadcrumbs without their data, their message only when it holds no values (never a console's);
+ * - the user is `{ id, roles }` only; `server_name` is the environment, not the host;
+ * - a Prisma error's message cut to its first line;
+ * - national IDs, IBANs, emails, phone numbers and quoted rows masked in messages, tag values and URLs.
  */
 export function scrubEvent<E extends ScrubbableEvent>(event: E): E {
   const out: ScrubbableEvent = { ...event };
@@ -236,10 +298,9 @@ export function scrubEvent<E extends ScrubbableEvent>(event: E): E {
     );
   }
   delete out.extra;
-  if (out.contexts?.response) {
-    const { status_code } = out.contexts.response;
-    out.contexts = { ...out.contexts, response: status_code === undefined ? {} : { status_code } };
-  }
+  if (out.contexts) out.contexts = scrubContexts(out.contexts);
+  // The machine's host name says nothing we need: the environment instead.
+  if ('server_name' in out) out.server_name = out.environment ?? 'server';
   if (typeof out.transaction === 'string') out.transaction = maskPersonalText(scrubUrl(out.transaction));
   return out as E;
 }
@@ -254,27 +315,61 @@ export interface ErrorTrackingSettings {
 }
 
 /**
+ * What the SDKs (v11 `dataCollection`) may collect on their own: nothing about the user (no IP —
+ * the browser sends `infer_ip: "never"`), no cookies, no headers but the user agent, no bodies, no
+ * query values, no local variables, no query data. The scrubber removes the same again.
+ */
+export const ERROR_TRACKING_DATA_COLLECTION = {
+  userInfo: false,
+  cookies: false,
+  httpHeaders: { allow: ['user-agent'] },
+  httpBodies: [] as never[],
+  urlQueryParams: false,
+  stackFrameVariables: false,
+  databaseQueryData: false,
+  queues: false,
+  graphQL: { document: false, variables: false },
+  genAI: { inputs: false, outputs: false },
+  mcp: { inputs: false, outputs: false },
+};
+
+/**
  * The options both SDKs are initialised with — the only way they are (a guard test in each app
- * fails on an `init(` that doesn't use this). The scrubber runs on every event and breadcrumb; no
- * default PII (no IP, no cookies); no local variables. Tracing and replay stay off: no
- * `tracesSampleRate` (even 0 would turn the span machinery on) and no replay integration.
+ * fails on an `init(` that doesn't use this). The scrubber runs on every event and breadcrumb; the
+ * SDKs collect nothing personal on their own (`dataCollection`); `serverName` is the environment.
+ * Tracing and replay stay off: no `tracesSampleRate` (even 0 would turn the span machinery on) and
+ * no replay integration.
  */
 export function errorTrackingOptions(settings: ErrorTrackingSettings) {
   return {
     dsn: settings.dsn,
     environment: settings.environment,
     ...(settings.release ? { release: settings.release } : {}),
-    sendDefaultPii: false,
-    includeLocalVariables: false,
+    serverName: settings.environment,
+    dataCollection: ERROR_TRACKING_DATA_COLLECTION,
     maxBreadcrumbs: 30,
     beforeSend: scrubEvent,
     beforeBreadcrumb: scrubBreadcrumb,
   } as const;
 }
 
-/** Throws unless `options` carry the scrubber: called by each app right before the SDK's `init`. */
-export function assertScrubbed(options: { beforeSend?: unknown; beforeBreadcrumb?: unknown; sendDefaultPii?: unknown }): void {
-  if (options.beforeSend !== scrubEvent || options.beforeBreadcrumb !== scrubBreadcrumb || options.sendDefaultPii !== false) {
-    throw new Error('Error tracking must be initialised with errorTrackingOptions() (the scrubber)');
-  }
+/** Throws unless `options` carry the scrubber and collect nothing personal: called right before `init`. */
+export function assertScrubbed(options: { beforeSend?: unknown; beforeBreadcrumb?: unknown; dataCollection?: unknown }): void {
+  const d = options.dataCollection as Partial<typeof ERROR_TRACKING_DATA_COLLECTION> | undefined;
+  const headers = d?.httpHeaders as { allow?: unknown } | undefined;
+  const ok =
+    options.beforeSend === scrubEvent &&
+    options.beforeBreadcrumb === scrubBreadcrumb &&
+    d !== undefined &&
+    d.userInfo === false &&
+    d.cookies === false &&
+    d.urlQueryParams === false &&
+    d.stackFrameVariables === false &&
+    d.databaseQueryData === false &&
+    Array.isArray(d.httpBodies) &&
+    d.httpBodies.length === 0 &&
+    Array.isArray(headers?.allow) &&
+    headers.allow.length === 1 &&
+    headers.allow[0] === 'user-agent';
+  if (!ok) throw new Error('Error tracking must be initialised with errorTrackingOptions() (the scrubber)');
 }

@@ -1,16 +1,25 @@
 import { HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
-import { DEBUG_ERROR_KINDS, ErrorCode, type AuthUser, type DebugErrorKind } from '@school-erp/shared';
+import {
+  DEBUG_ERROR_KINDS,
+  debugErrorMethod,
+  ErrorCode,
+  type AuthUser,
+  type DebugErrorKind,
+} from '@school-erp/shared';
 import { CodedException } from '../../common/errors/coded.exception';
 import { JobRunner, type JobRunOutcome } from '../jobs';
 import { PermissionsService } from '../permissions';
 import { DebugErrorsRepository } from './repositories/debug-errors.repository';
 
-/** The job the `job-error` kind runs: registered on first use, never on a clock. */
-export const DEBUG_JOB_NAME = 'diagnostics.debug-error';
+/** The jobs the job kinds run: registered on first use, never on a clock. */
+const DEBUG_JOBS: Record<'job-error' | 'job-constraint', string> = {
+  'job-error': 'diagnostics.debug-error',
+  'job-constraint': 'diagnostics.debug-constraint',
+};
 
 /**
  * Text the `masked-message` kind throws: fake personal values the scrubber must mask before the
- * event leaves (docs/ERROR_TRACKING.md → Prove it). Never real data.
+ * event leaves (docs/ERROR_TRACKING.md → The debug routes). Never real data.
  */
 export const FAKE_PERSONAL_MESSAGE =
   'Debug: masked-message for national ID 29001011234567, email someone@example.com, phone 01012345678';
@@ -21,7 +30,7 @@ export const FAKE_PERSONAL_MESSAGE =
  */
 @Injectable()
 export class DebugErrorsService {
-  private jobRegistered = false;
+  private readonly registered = new Set<string>();
 
   constructor(
     private readonly permissions: PermissionsService,
@@ -29,14 +38,19 @@ export class DebugErrorsService {
     private readonly repository: DebugErrorsRepository,
   ) {}
 
-  async trigger(user: AuthUser, kind: string): Promise<{ kind: DebugErrorKind; outcome: JobRunOutcome }> {
+  /** `kind` checked: known, asked with its own method, by a System admin. */
+  private async allowed(user: AuthUser, kind: string, method: 'GET' | 'POST'): Promise<DebugErrorKind> {
     if (!(await this.permissions.heldGrants(user)).isSystemAdmin) {
       throw new CodedException(HttpStatus.FORBIDDEN, ErrorCode.FORBIDDEN);
     }
-    if (!(DEBUG_ERROR_KINDS as readonly string[]).includes(kind)) throw new NotFoundException();
-    switch (kind as DebugErrorKind) {
-      case 'server-error':
-        throw new Error('Debug: a plain thrown error (server-error)');
+    const known = (DEBUG_ERROR_KINDS as readonly string[]).includes(kind) ? (kind as DebugErrorKind) : null;
+    if (!known || debugErrorMethod(known) !== method) throw new NotFoundException();
+    return known;
+  }
+
+  /** `GET /__debug/errors/:kind`: the kinds that only throw (nothing is written). */
+  async throwKind(user: AuthUser, kind: string): Promise<never> {
+    switch (await this.allowed(user, kind, 'GET')) {
       case 'db-error':
         return this.repository.invalidQuery();
       case 'coded-4xx':
@@ -44,22 +58,31 @@ export class DebugErrorsService {
         throw new CodedException(HttpStatus.CONFLICT, ErrorCode.CONFLICT);
       case 'masked-message':
         throw new Error(FAKE_PERSONAL_MESSAGE);
-      case 'job-error':
-        return { kind: 'job-error', outcome: await this.runFailingJob() };
+      default:
+        throw new Error('Debug: a plain thrown error (server-error)');
     }
   }
 
-  /** Runs a scheduled job that throws; the runner records it as failed and reports it. */
-  private runFailingJob(): Promise<JobRunOutcome> {
-    if (!this.jobRegistered) {
+  /**
+   * `POST /__debug/errors/:kind`: runs a scheduled job that fails — the runner records the run as
+   * failed (one `job_runs` row) and reports it. `job-constraint`'s job fails on a CHECK violation,
+   * so its Prisma error carries a refused row the scrubber must cut.
+   */
+  async runJob(user: AuthUser, kind: string): Promise<{ kind: DebugErrorKind; outcome: JobRunOutcome }> {
+    const known = (await this.allowed(user, kind, 'POST')) as keyof typeof DEBUG_JOBS;
+    const name = DEBUG_JOBS[known];
+    if (!this.registered.has(name)) {
       this.jobs.register(
-        { name: DEBUG_JOB_NAME, cron: '0 0 1 1 *', lock: false },
+        { name, cron: '0 0 1 1 *', lock: false },
         {
-          run: () => Promise.reject(new Error('Debug: a scheduled job that throws (job-error)')),
+          run: () =>
+            known === 'job-constraint'
+              ? this.repository.checkViolation()
+              : Promise.reject(new Error('Debug: a scheduled job that throws (job-error)')),
         },
       );
-      this.jobRegistered = true;
+      this.registered.add(name);
     }
-    return this.jobs.run(DEBUG_JOB_NAME);
+    return { kind: known, outcome: await this.jobs.run(name) };
   }
 }

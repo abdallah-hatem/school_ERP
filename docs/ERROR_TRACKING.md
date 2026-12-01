@@ -34,24 +34,49 @@ option in `errorTrackingOptions` plus a sample rate.
 
 ## What is scrubbed
 
-One pure function, `scrubEvent` (`packages/shared/src/error-tracking.ts`), is the `beforeSend` of
-both SDKs, and `scrubBreadcrumb` their `beforeBreadcrumb`. Both SDKs are initialised only through
-`errorTrackingOptions()`, and a guard test in each app fails on any other `init(`. It:
+Two layers, both from `packages/shared/src/error-tracking.ts` (importable alone as
+`@school-erp/shared/error-tracking`). Both SDKs are initialised only through `errorTrackingOptions()`,
+checked by `assertScrubbed()` right before `init`, and a guard test in each app fails on any other
+`init(`.
+
+**1. The SDKs collect nothing personal themselves** (`dataCollection`, SDK v11 — it replaced
+`sendDefaultPii`, which v11 no longer reads): `userInfo: false` (no IP: the browser tells GlitchTip
+`infer_ip: "never"`), `cookies: false`, `httpHeaders: { allow: ['user-agent'] }`, `httpBodies: []`,
+`urlQueryParams: false`, `stackFrameVariables: false`, `databaseQueryData: false` (and GraphQL, AI,
+MCP and queue data off). `serverName` is the environment, never the host name.
+
+**2. One pure function, `scrubEvent`, is the `beforeSend` of both SDKs** (and `scrubBreadcrumb`
+their `beforeBreadcrumb`). It removes the same again, whatever an integration added:
 
 - drops request bodies, cookies, and every header but `user-agent` (so `authorization` goes);
 - drops query-string values and keeps the keys (`?q=Mona&page=2` → `?q=&page=`), in `query_string`
-  and in the URL;
-- drops local variables (`includeLocalVariables: false`, and `vars` removed from every frame) and
-  `extra`;
+  and in every URL; the API's request URL becomes the route template;
+- keeps only the runtime contexts — `os`, `runtime`, `browser`, `device`, `culture`, `app`, `trace` —
+  and the response's status code; everything else goes (e.g. `nextjs`, which holds the raw request
+  path with its query);
+- drops local variables (`vars` of every frame) and `extra`;
 - drops breadcrumbs' data; keeps their category, and their message only when it holds no field
-  values (plain words only: no digits, quotes, `=`, `:`, `@` or Arabic text);
-- sets the user to `{ id, roles }` only — no name, email or IP (`sendDefaultPii: false`);
-- masks, in error messages, log messages and tag values: 14-digit numbers (national IDs) →
-  `[national-id]`, IBAN-looking strings → `[iban]`, emails → `[email]`, phone numbers → `[phone]`.
+  values (plain words only: no digits, quotes, `=`, `:`, `@` or Arabic text) — never a console
+  line's;
+- sets the user to `{ id, roles }` only, and `server_name` to the environment;
+- cuts any Prisma error's message (`PrismaClient…Error`) to its first line — the rest prints the
+  query with its values, or the row Postgres refused — from every path: requests, jobs, the outbox,
+  uncaught errors;
+- masks, in error messages, log messages, tag values and URL paths: 14-digit numbers (national IDs)
+  → `[national-id]`, IBAN-looking strings (any case) → `[iban]`, emails → `[email]`, phone numbers →
+  `[phone]`, a constraint error's quoted row (`Failing row contains (…)` → `([row])`) and key value
+  (`Key (name)=(…)` → `([value])`).
 
-The API also never sends a Prisma validation error's message — it prints the whole query with its
-values — only its first line and the stack (`reportable()` in the filter). Such an error is now a
-500 (our bug), not a 400.
+The API's filter also reports a Prisma validation error with only its first line and the stack
+(`reportable()`); such an error is now a 500 (our bug), not a 400. When Prisma can't reach the
+database, a report goes without the user's role keys (looking them up would wait on the same
+database); otherwise that lookup gives up after 500 ms.
+
+Checked against the real SDKs, not only the options: `error-tracking.sdk.spec.ts` (API,
+`@sentry/nestjs`), `error-tracking.sdk-server.test.ts` (web server, `@sentry/nextjs`) and
+`error-tracking.sdk-browser.test.ts` (browser) initialise each SDK as the app does with a transport
+that keeps the envelopes, and check that no IP, query value, cookie, authorization header, Prisma
+query or refused row is in them.
 
 ## Running GlitchTip locally
 
@@ -83,14 +108,17 @@ docker compose -f deploy/glitchtip/docker-compose.yml exec web ./manage.py creat
 
 ### Pointing the apps at it
 
-`apps/api/.env`:
+`apps/api/.env` (read by `src/instrument.ts` before anything else — the real environment wins over
+it):
 
 ```bash
 SENTRY_DSN=http://<api key>@localhost:8010/1
 SENTRY_ENVIRONMENT=local
-SENTRY_RELEASE=$(git rev-parse --short HEAD)   # or leave unset locally
-ERROR_TEST_ROUTES=1                            # only to use the debug routes below
+# SENTRY_RELEASE=<git sha>   # a .env file isn't a shell: write the value, or leave it unset locally
+ERROR_TEST_ROUTES=1          # only to use the debug routes below
 ```
+
+Or for one run: `SENTRY_RELEASE=$(git rev-parse --short HEAD) pnpm --filter api start`.
 
 `apps/web/.env.local` — the `NEXT_PUBLIC_*` values are **baked into the build**; the server reads
 `SENTRY_*` at run time first and falls back to them:
@@ -114,15 +142,17 @@ to start with the flag unless `SENTRY_ENVIRONMENT` is named `local` or `dev` (an
 could be prod, so it is refused too). Without the flag the API never registers the route (404) and
 the page is the plain not-found. Both need the **System admin**.
 
-- **API** — `GET /__debug/errors/:kind`:
+- **API** — `GET /__debug/errors/:kind` for the kinds that only throw, `POST` (`@NotAudited`) for the
+  two that run a failing job, since each adds one `job_runs` row:
 
-  | kind | what happens | in GlitchTip |
-  |---|---|---|
-  | `server-error` | a plain thrown `Error` → 500 | yes |
-  | `db-error` | an invalid Prisma query → 500 | yes, without the query |
-  | `job-error` | runs a scheduled job that throws; the request answers 200, the job run is `failed` | yes, tagged `job` |
-  | `coded-4xx` | a `CodedException` 409 | **no** — proves 4xx are left out |
-  | `masked-message` | an error whose message holds a fake national ID, email and phone | yes, masked |
+  | kind | method | what happens | in GlitchTip |
+  |---|---|---|---|
+  | `server-error` | GET | a plain thrown `Error` → 500 | yes |
+  | `db-error` | GET | an invalid Prisma query → 500 | yes, without the query |
+  | `coded-4xx` | GET | a `CodedException` 409 | **no** — proves 4xx are left out |
+  | `masked-message` | GET | an error whose message holds a fake national ID, email and phone | yes, masked |
+  | `job-error` | POST | runs a scheduled job that throws; answers 200, the run is `failed` | yes, tagged `job` |
+  | `job-constraint` | POST | runs a job that breaks a CHECK constraint (a temporary table, a fake row) | yes, the first line only — no row |
 
 - **Web** — `/en/__debug/errors` (`/ar/…`): buttons that throw in the browser (a render crash the
   error boundary catches), reject a promise, call each API kind (showing the status it answered) and
@@ -136,7 +166,8 @@ doesn't appear, and that the masked message shows `[national-id]`, `[email]` and
 
 So stack traces show `src/…ts(x)` files and lines instead of built ones. Each build uploads its maps
 **only when `SENTRY_AUTH_TOKEN` and `SENTRY_URL` are set** (plus `SENTRY_ORG`, `SENTRY_PROJECT`);
-otherwise it skips them and says so.
+otherwise it skips them and says so. **An upload never fails a build**: a missing setting or a
+failed upload is a warning.
 
 - **API** — `pnpm --filter api build` runs `apps/api/scripts/upload-sourcemaps.sh` after
   `nest build`: `sentry-cli sourcemaps inject` (a debug ID in each `dist` file and its map) and
@@ -147,7 +178,7 @@ otherwise it skips them and says so.
 - **Web** — with the token set, `next.config.ts` turns on browser source maps with Turbopack's own
   debug IDs, and `pnpm --filter web build` runs `apps/web/scripts/upload-sourcemaps.sh`: upload
   `.next/static` under `NEXT_PUBLIC_SENTRY_RELEASE`, then **delete every map** and its
-  `sourceMappingURL` comment, so no map is ever served. Not the Sentry plugin (`withSentryConfig`):
+  `sourceMappingURL` comment — on exit, whatever happened (a trap), so no map is ever served. Not the Sentry plugin (`withSentryConfig`):
   with Turbopack it added a second debug-ID line to every chunk and its uploaded maps were one line
   off.
 

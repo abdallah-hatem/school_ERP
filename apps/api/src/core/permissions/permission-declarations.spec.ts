@@ -107,6 +107,7 @@ describe('every endpoint declares its permission (R4)', () => {
         // Error tracking's debug routes (docs/ERROR_TRACKING.md): registered only with
         // ERROR_TEST_ROUTES=1 on local or dev, and the service refuses anyone but the System admin.
         'GET /__debug/errors/:kind',
+        'POST /__debug/errors/:kind',
       ].sort(),
     );
   });

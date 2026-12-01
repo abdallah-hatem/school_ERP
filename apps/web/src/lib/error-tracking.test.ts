@@ -1,4 +1,4 @@
-import { scrubBreadcrumb, scrubEvent } from '@school-erp/shared';
+import { scrubBreadcrumb, scrubEvent } from '@school-erp/shared/error-tracking';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,7 +27,7 @@ describe('web error tracking (docs/ERROR_TRACKING.md)', () => {
     const sdk = { init: vi.fn() };
     expect(initErrorTracking(sdk, { dsn: DSN, environment: 'dev', release: 'abc123' })).toBe(true);
     const options = sdk.init.mock.calls[0]![0] as Record<string, unknown>;
-    expect(options).toMatchObject({ dsn: DSN, environment: 'dev', release: 'abc123', sendDefaultPii: false });
+    expect(options).toMatchObject({ dsn: DSN, environment: 'dev', release: 'abc123', dataCollection: { userInfo: false, cookies: false } });
     expect(options.beforeSend).toBe(scrubEvent);
     expect(options.beforeBreadcrumb).toBe(scrubBreadcrumb);
     expect(options).not.toHaveProperty('tracesSampleRate');
@@ -35,10 +35,10 @@ describe('web error tracking (docs/ERROR_TRACKING.md)', () => {
 
   it('extra options can never replace the scrubber', () => {
     const sdk = { init: vi.fn() };
-    initErrorTracking(sdk, { dsn: DSN }, { beforeSend: (e: unknown) => e, sendDefaultPii: true });
+    initErrorTracking(sdk, { dsn: DSN }, { beforeSend: (e: unknown) => e, dataCollection: { userInfo: true } });
     const options = sdk.init.mock.calls[0]![0] as Record<string, unknown>;
     expect(options.beforeSend).toBe(scrubEvent);
-    expect(options.sendDefaultPii).toBe(false);
+    expect(options.dataCollection).toMatchObject({ userInfo: false });
   });
 
   it('the server reads its own env first, the public build-time values as fallback', () => {

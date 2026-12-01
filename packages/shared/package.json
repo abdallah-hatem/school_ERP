@@ -9,6 +9,9 @@
     "*": {
       "testing": [
         "dist/testing/index.d.ts"
+      ],
+      "error-tracking": [
+        "dist/error-tracking.d.ts"
       ]
     }
   },
@@ -20,6 +23,10 @@
     "./testing": {
       "types": "./dist/testing/index.d.ts",
       "default": "./dist/testing/index.js"
+    },
+    "./error-tracking": {
+      "types": "./dist/error-tracking.d.ts",
+      "default": "./dist/error-tracking.js"
     },
     "./locales/*": "./locales/*"
   },

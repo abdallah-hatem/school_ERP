@@ -56,6 +56,18 @@ export function reportable(exception: unknown): unknown {
 }
 
 /**
+ * Prisma can't reach or start the database: a report then goes without the user's role keys
+ * (looking them up would ask the same database and only wait).
+ */
+export function databaseUnreachable(exception: unknown): boolean {
+  return (
+    exception instanceof Prisma.PrismaClientInitializationError ||
+    exception instanceof Prisma.PrismaClientRustPanicError ||
+    (exception instanceof Prisma.PrismaClientKnownRequestError && /^P1\d{3}$/.test(exception.code))
+  );
+}
+
+/**
  * Turns every failure into the envelope, with a stable `error` code and a `message` translated
  * from that code by `Accept-Language` (same code in every language; message EN or AR).
  */
@@ -89,6 +101,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         reportable(exception),
         { error_code: error, status_code: String(status), [ROUTE_TAG]: route, method: req.method },
         (req as Request & { user?: { id?: string } }).user?.id,
+        !databaseUnreachable(exception),
       );
     }
 
