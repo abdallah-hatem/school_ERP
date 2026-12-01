@@ -11,14 +11,15 @@
     "build": "turbo run build",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
-    "test": "turbo run test",
+    "test": "turbo run test && pnpm -s test:scripts",
+    "test:scripts": "node --test scripts/tests/*.test.mjs",
     "test:e2e": "turbo run test:e2e --concurrency=1",
     "deps:check": "depcruise apps/api/src --config .dependency-cruiser.cjs --ts-config tsconfig.depcruise-api.json && depcruise apps/web/src --config .dependency-cruiser.cjs --ts-config tsconfig.depcruise-web.json && depcruise packages/shared/src --config .dependency-cruiser.cjs",
     "deps:graph": "depcruise apps/api/src --config .dependency-cruiser.cjs --ts-config tsconfig.depcruise-api.json --output-type dot > deps-graph.dot",
     "smoke": "bash scripts/smoke.sh",
     "ci:local": "bash scripts/ci-local.sh",
     "prepare": "simple-git-hooks",
-    "plans:check": "bash scripts/check-module-plans.sh"
+    "plans:check": "bash scripts/check-feature-plans.sh"
   },
   "devDependencies": {
     "dependency-cruiser": "16.10.4",
