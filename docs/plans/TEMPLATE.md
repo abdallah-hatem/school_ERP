@@ -1,7 +1,7 @@
 # Plan — <feature> (YYYY-MM-DD)
 
-Copy this file to `docs/plans/YYYY-MM-DD-<feature>-plan.md` (the branch is `feature/<feature>`) and
-merge it, or put it in the same PR, **before** any code. Replace each line of guidance with the
+Copy this file to `docs/plans/YYYY-MM-DD-<feature>-plan.md` and merge it, or put it in the same PR,
+**before** any code; the PR body names it (`Plan: docs/plans/<file>.md`). Replace each line of guidance with the
 real content. Keep every heading: one that doesn't apply says "not needed — <reason>".
 `pnpm plans:check` fails on a missing or empty heading. Rules: `docs/CONVENTIONS.md` → Plans.
 

@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const script = join(here, '..', 'check-feature-plans.sh');
 const template = readFileSync(join(here, '..', '..', 'docs', 'plans', 'TEMPLATE.md'), 'utf8');
+const PLAN = 'docs/plans/2026-12-03-fee-discounts-plan.md';
 
 function git(cwd, ...args) {
   execFileSync(
@@ -40,71 +41,120 @@ function repo({ baseFiles = {}, changeFiles = {}, remove = [] } = {}) {
   return root;
 }
 
-/** Runs the check; `branch` goes in PLANS_BRANCH unless `headRef` (GITHUB_HEAD_REF) is given. */
-function check(root, { branch, headRef } = {}) {
+/**
+ * Runs the check. `body` goes in PLANS_PR_BODY (undefined = local, no PR body); `event` is written
+ * as the GitHub event file instead. `branch` goes in PLANS_BRANCH unless `headRef` is given.
+ */
+function check(root, { branch = 'feature/fee-discounts', headRef, body, event } = {}) {
   const env = { ...process.env, PLANS_ROOT: root, PLANS_BASE_REF: 'base' };
-  delete env.GITHUB_HEAD_REF;
-  delete env.PLANS_BRANCH;
-  if (branch !== undefined) env.PLANS_BRANCH = branch;
+  for (const name of ['GITHUB_HEAD_REF', 'GITHUB_EVENT_PATH', 'PLANS_BRANCH', 'PLANS_PR_BODY']) delete env[name];
   if (headRef !== undefined) env.GITHUB_HEAD_REF = headRef;
+  else env.PLANS_BRANCH = branch;
+  if (body !== undefined) env.PLANS_PR_BODY = body;
+  let eventDir;
+  if (event !== undefined) {
+    eventDir = mkdtempSync(join(tmpdir(), 'plans-event-'));
+    env.GITHUB_EVENT_PATH = join(eventDir, 'event.json');
+    writeFileSync(env.GITHUB_EVENT_PATH, JSON.stringify(event));
+  }
   const run = spawnSync('bash', [script], { env, encoding: 'utf8' });
   rmSync(root, { recursive: true, force: true });
+  if (eventDir) rmSync(eventDir, { recursive: true, force: true });
   return { code: run.status, out: run.stdout + run.stderr };
 }
 
 const without = (heading) => template.replace(new RegExp(`## ${heading}\\n\\n[^#]*`), '');
 const emptied = (heading) => template.replace(new RegExp(`(## ${heading}\\n\\n)[^#]*`), '$1');
 const oldPlan = '# Plan\n\n## Spec\n\nx\n\n## Tasks\n\nx\n\n## Edge cases\n\nx\n';
+const planBody = `## What and why\n\nPlan: ${PLAN}\n\n## Log entry\n\nx\n`;
 
-test('a docs/ branch needs no plan', () => {
-  const r = check(repo(), { branch: 'docs/plans-for-every-feature' });
-  assert.equal(r.code, 0, r.out);
-  assert.match(r.out, /not a feature\/ branch/);
-});
-
-test('fix/, chore/ and refactor/ branches need no plan', () => {
-  for (const branch of ['fix/payroll-rounding', 'chore/bump-deps', 'refactor/payroll-service']) {
-    assert.equal(check(repo(), { branch }).code, 0, branch);
+test('docs/, fix/, chore/ and refactor/ branches need no Plan: line', () => {
+  for (const branch of ['docs/plans', 'fix/payroll-rounding', 'chore/bump-deps', 'refactor/payroll']) {
+    const r = check(repo(), { branch, body: 'no plan line' });
+    assert.equal(r.code, 0, `${branch}: ${r.out}`);
+    assert.match(r.out, /not a feature\/ branch/);
   }
 });
 
-test('a feature branch without a plan fails and points at the template', () => {
-  const r = check(repo(), { branch: 'feature/fee-discounts' });
-  assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /feature\/fee-discounts: no plan in docs\/plans\/ whose file name contains "fee-discounts"/);
-  assert.match(r.out, /copy docs\/plans\/TEMPLATE\.md to docs\/plans\/\d{4}-\d{2}-\d{2}-fee-discounts-plan\.md/);
-});
-
-test('the template itself is not a plan', () => {
-  assert.equal(check(repo(), { branch: 'feature/TEMPLATE' }).code, 1);
-});
-
-test('a complete plan added in the change passes', () => {
-  const root = repo({ changeFiles: { 'docs/plans/2026-12-03-fee-discounts-plan.md': template } });
-  const r = check(root, { branch: 'feature/fee-discounts' });
+test('locally (no PR body) a feature branch only warns', () => {
+  const r = check(repo());
   assert.equal(r.code, 0, r.out);
-  assert.match(r.out, /feature\/fee-discounts → docs\/plans\/2026-12-03-fee-discounts-plan\.md/);
+  assert.match(r.out, /! feature\/fee-discounts: no PR body to read here/);
 });
 
-test('a complete plan already on the base passes', () => {
-  const plan = 'docs/plans/2026-12-03-fee-discounts-plan.md';
-  const root = repo({ baseFiles: { [plan]: template }, remove: [plan] });
-  assert.equal(check(root, { branch: 'feature/fee-discounts' }).code, 0);
+test('a feature PR without a Plan: line fails and points at the template', () => {
+  const r = check(repo(), { body: '## What and why\n\nAdds discounts.\n' });
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /feature\/fee-discounts: the PR body has no "Plan:" line/);
+  assert.match(r.out, /docs\/plans\/TEMPLATE\.md/);
 });
 
-test('the branch comes from GITHUB_HEAD_REF on CI', () => {
-  assert.equal(check(repo(), { headRef: 'feature/fee-discounts' }).code, 1);
-  assert.equal(check(repo(), { headRef: 'fix/fee-discounts' }).code, 0);
+test('the PR template left as it is fails', () => {
+  const r = check(repo(), { body: 'Plan: <!-- docs/plans/<file>.md, or "not needed — <reason>" -->\n' });
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /names no plan/);
 });
 
-test('a task branch of a bigger plan matches it', () => {
-  const root = repo({ baseFiles: { 'docs/plans/2026-12-03-fee-discounts-plan.md': template } });
-  assert.equal(check(root, { branch: 'feature/fee-discounts-t2' }).code, 0);
+test('"Plan: not needed — <reason>" passes; without a reason it fails', () => {
+  const ok = check(repo(), { body: 'Plan: not needed — a new column on the employees list\n' });
+  assert.equal(ok.code, 0, ok.out);
+  assert.match(ok.out, /plan not needed — a new column on the employees list/);
+
+  for (const body of ['Plan: not needed', 'Plan: not needed — <reason>', 'Plan: Not needed -  ']) {
+    const r = check(repo(), { body });
+    assert.equal(r.code, 1, `${body}: ${r.out}`);
+    assert.match(r.out, /"Plan: not needed" without a reason/);
+  }
+});
+
+test('a complete plan named in the body passes, from the change or the base', () => {
+  const inChange = check(repo({ changeFiles: { [PLAN]: template } }), { body: planBody });
+  assert.equal(inChange.code, 0, inChange.out);
+  assert.match(inChange.out, /feature\/fee-discounts → docs\/plans\/2026-12-03-fee-discounts-plan\.md/);
+
+  const onBase = check(repo({ baseFiles: { [PLAN]: template }, remove: [PLAN] }), { body: planBody });
+  assert.equal(onBase.code, 0, onBase.out);
+});
+
+test('the Plan: line may use bold, backticks or a link', () => {
+  for (const body of [`**Plan:** \`${PLAN}\``, `Plan: [the plan](${PLAN})`, `- Plan: ${PLAN}\r\n`]) {
+    const r = check(repo({ changeFiles: { [PLAN]: template } }), { body });
+    assert.equal(r.code, 0, `${body}: ${r.out}`);
+  }
+});
+
+test('a Plan: path that does not exist fails', () => {
+  const r = check(repo(), { body: planBody });
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /"Plan: docs\/plans\/2026-12-03-fee-discounts-plan\.md" doesn't exist on the base or in this change/);
+});
+
+test('the template is not a plan', () => {
+  const r = check(repo(), { body: 'Plan: docs/plans/TEMPLATE.md' });
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /points at the template/);
+});
+
+test('on CI the body and branch come from the GitHub event and GITHUB_HEAD_REF', () => {
+  const fails = check(repo(), { headRef: 'feature/fee-discounts', event: { pull_request: { body: 'nothing' } } });
+  assert.equal(fails.code, 1, fails.out);
+  assert.match(fails.out, /has no "Plan:" line/);
+
+  const nullBody = check(repo(), { headRef: 'feature/fee-discounts', event: { pull_request: { body: null } } });
+  assert.equal(nullBody.code, 1, nullBody.out);
+
+  const ok = check(repo(), {
+    headRef: 'feature/fee-discounts',
+    event: { pull_request: { body: 'Plan: not needed — copy only' } },
+  });
+  assert.equal(ok.code, 0, ok.out);
+
+  const push = check(repo(), { event: { ref: 'refs/heads/dev' } }); // not a PR: only warns
+  assert.equal(push.code, 0, push.out);
 });
 
 test('a missing heading fails, naming the heading and the template', () => {
-  const root = repo({ changeFiles: { 'docs/plans/2026-12-03-fee-discounts-plan.md': without('Time walk') } });
-  const r = check(root, { branch: 'feature/fee-discounts' });
+  const r = check(repo({ changeFiles: { [PLAN]: without('Time walk') } }), { body: planBody });
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /2026-12-03-fee-discounts-plan\.md \(plan of feature\/fee-discounts\): no "## Time walk" heading/);
   assert.match(r.out, /docs\/plans\/TEMPLATE\.md/);
@@ -114,53 +164,55 @@ test('every required heading is checked', () => {
   const headings = [...template.matchAll(/^## (.+)$/gm)].map((m) => m[1]);
   assert.equal(headings.length, 16);
   for (const heading of headings) {
-    const escaped = heading.replace(/[/]/g, '\\/');
-    const root = repo({ changeFiles: { 'docs/plans/2026-12-03-x-plan.md': without(escaped) } });
-    const r = check(root, { branch: 'feature/x' });
+    const r = check(repo({ changeFiles: { [PLAN]: without(heading) } }), { body: planBody });
     assert.equal(r.code, 1, `${heading}: ${r.out}`);
     assert.ok(r.out.includes(`"## ${heading}"`), `${heading}: ${r.out}`);
   }
 });
 
-test('an empty heading fails; "not needed — <reason>" passes', () => {
-  const empty = repo({ changeFiles: { 'docs/plans/2026-12-03-x-plan.md': emptied('Notifications') } });
-  const r = check(empty, { branch: 'feature/x' });
+test('an empty heading fails; "not needed — <reason>" under a heading passes', () => {
+  const r = check(repo({ changeFiles: { [PLAN]: emptied('Notifications') } }), { body: planBody });
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /"## Notifications" is empty — fill it in, or write "not needed — <reason>"/);
 
   const notNeeded = template.replace(/(## Blind scenarios\n\n)[^#]*/, '$1not needed — no business rules or money.\n\n');
-  const ok = repo({ changeFiles: { 'docs/plans/2026-12-03-x-plan.md': notNeeded } });
-  assert.equal(check(ok, { branch: 'feature/x' }).code, 0);
+  assert.equal(check(repo({ changeFiles: { [PLAN]: notNeeded } }), { body: planBody }).code, 0);
 });
 
 test('a "#" line inside a code block is not a heading', () => {
   const plan = template.replace(/(## Audit\n\n)[^#]*/, '$1```bash\n# a comment\n```\n\n');
-  const root = repo({ changeFiles: { 'docs/plans/2026-12-03-x-plan.md': plan } });
-  assert.equal(check(root, { branch: 'feature/x' }).code, 0);
+  assert.equal(check(repo({ changeFiles: { [PLAN]: plan } }), { body: planBody }).code, 0);
 });
 
 test('plans dated before 2026-12-02 are grandfathered: Spec, Tasks and Edge cases are enough', () => {
-  const old = repo({ baseFiles: { 'docs/plans/2026-11-20-fee-discounts-plan.md': oldPlan } });
-  assert.equal(check(old, { branch: 'feature/fee-discounts' }).code, 0);
+  const oldPath = 'docs/plans/2026-11-20-fee-discounts-plan.md';
+  const old = repo({ baseFiles: { [oldPath]: oldPlan } });
+  assert.equal(check(old, { body: `Plan: ${oldPath}` }).code, 0);
 
-  const sameShapeNew = repo({ changeFiles: { 'docs/plans/2026-12-02-fee-discounts-plan.md': oldPlan } });
-  assert.equal(check(sameShapeNew, { branch: 'feature/fee-discounts' }).code, 1);
+  const newPath = 'docs/plans/2026-12-02-fee-discounts-plan.md';
+  const sameShapeNew = repo({ changeFiles: { [newPath]: oldPlan } });
+  assert.equal(check(sameShapeNew, { body: `Plan: ${newPath}` }).code, 1);
 
-  const noEdgeCases = repo({ changeFiles: { 'docs/plans/2026-11-20-x-plan.md': '# Plan\n\n## Spec\n\n## Tasks\n' } });
-  const r = check(noEdgeCases, { branch: 'feature/x' });
+  const noEdgeCases = repo({ changeFiles: { [oldPath]: '# Plan\n\n## Spec\n\n## Tasks\n' } });
+  const r = check(noEdgeCases, { body: `Plan: ${oldPath}` });
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /has no edge case section/);
 });
 
-test('a new module still needs a plan, on any branch', () => {
+test('a new module always needs a plan, on any branch, whatever the Plan: line says', () => {
   const module = { 'apps/api/src/modules/library/library.module.ts': 'export {};\n' };
   const none = check(repo({ changeFiles: module }), { branch: 'docs/x' });
   assert.equal(none.code, 1, none.out);
   assert.match(none.out, /new module "library" \(apps\/api\/src\/modules\) has no plan/);
 
+  const small = check(repo({ changeFiles: module }), { body: 'Plan: not needed — small' });
+  assert.equal(small.code, 1, small.out);
+
   const withPlan = repo({ changeFiles: { ...module, 'docs/plans/2026-12-03-library-plan.md': template } });
   assert.equal(check(withPlan, { branch: 'docs/x' }).code, 0);
 
-  const existing = repo({ baseFiles: module });
-  assert.equal(check(existing, { branch: 'docs/x' }).code, 0);
+  const incomplete = repo({ changeFiles: { ...module, 'docs/plans/2026-12-03-library-plan.md': without('Audit') } });
+  assert.equal(check(incomplete, { branch: 'docs/x' }).code, 1);
+
+  assert.equal(check(repo({ baseFiles: module }), { branch: 'docs/x' }).code, 0);
 });

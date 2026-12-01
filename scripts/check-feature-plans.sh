@@ -1,23 +1,25 @@
 #!/usr/bin/env bash
-# No feature starts without its plan (owner, 2026-12-02; docs/CONVENTIONS.md → Plans).
+# A feature starts with its plan unless it's small (owner, 2026-12-02; docs/CONVENTIONS.md → Plans).
 # Runs in `pnpm ci:local` (push hook + CI) as `pnpm plans:check`.
 #
-# 1. A branch named `feature/<name>` needs a plan in docs/plans/ whose file name contains <name>
-#    (docs/plans/2026-12-03-fee-discounts-plan.md for feature/fee-discounts). A task branch of a
-#    bigger plan may add a suffix: feature/fee-discounts-t2 also matches that plan. The plan may be
-#    on the base branch already or added in the same change. Other prefixes (fix/, chore/, docs/,
-#    refactor/, …) are exempt. The branch is GITHUB_HEAD_REF on CI, the current branch locally.
+# 1. A PR from a `feature/` branch says in its body, on one line, either
+#      Plan: docs/plans/<file>.md       — the plan, on the base branch or in the change, or
+#      Plan: not needed — <reason>      — why the feature is small.
+#    On CI the body is read from GITHUB_EVENT_PATH (pull_request.body) and the branch from
+#    GITHUB_HEAD_REF. Locally there is no PR body, so the check only warns. Other branch prefixes
+#    (fix/, chore/, docs/, refactor/, …) are exempt. Editing the body doesn't re-run CI; a push does.
 # 2. A new module — a folder under apps/api/src/modules/ or apps/web/src/modules/ that the base
-#    branch doesn't have — needs a plan whose file name contains the module's name.
+#    branch doesn't have — always needs a plan whose file name contains the module's name.
 # 3. A plan dated 2026-12-02 or later must have every heading of docs/plans/TEMPLATE.md, each with
 #    something under it ("not needed — <reason>" is fine). Older plans are grandfathered and only
 #    need Spec, Tasks and Edge cases somewhere.
-# The check doesn't judge the plan; review does.
+# The check doesn't judge the plan, or whether a feature really is small; review does.
 #
 # Overrides (used by scripts/tests/check-feature-plans.test.mjs):
 #   PLANS_ROOT      the repo to check (default: this script's repo)
 #   PLANS_BASE_REF  the base to compare with, used as-is without fetching (default: origin/<base>)
 #   PLANS_BRANCH    the branch name (default: GITHUB_HEAD_REF, else the current branch)
+#   PLANS_PR_BODY   the PR body, when set (default: pull_request.body in GITHUB_EVENT_PATH)
 set -uo pipefail
 cd "${PLANS_ROOT:-$(dirname "$0")/..}" || exit 2
 
@@ -72,26 +74,16 @@ all_plans() {
   } | grep -E '\.md$' | grep -v "^$template\$" | sort -u
 }
 
+plan_exists() { # <path> — in this checkout or on the base
+  [[ -f "$1" ]] || { $have_base && git cat-file -e "$base:$1" 2>/dev/null; }
+}
+
 plan_text() { # <path> — this checkout's copy, else the base's
   if [[ -f "$1" ]]; then cat "$1"; else git show "$base:$1" 2>/dev/null; fi
 }
 
 plan_date() { # <path> → YYYY-MM-DD from the file name, or nothing
   basename "$1" | grep -oE '^[0-9]{4}-[0-9]{2}-[0-9]{2}'
-}
-
-plan_slug() { # docs/plans/2026-12-03-fee-discounts-plan.md → fee-discounts
-  basename "$1" .md | sed -E 's/^[0-9]{4}-[0-9]{2}-[0-9]{2}-//; s/-plan$//'
-}
-
-# Plans that belong to <name>: the file name contains it, or <name> is <plan's slug>-<suffix>.
-plans_for() { # <name>
-  local plan
-  for plan in $(all_plans); do
-    if [[ "$(basename "$plan")" == *"$1"* || "$1" == "$(plan_slug "$plan")"-* ]]; then
-      echo "$plan"
-    fi
-  done
 }
 
 failed=0
@@ -140,20 +132,58 @@ check_plan() { # <path> <what it is for>
   fi
 }
 
-# --- 1. the feature branch ------------------------------------------------------------------------
+# --- 1. the feature branch's "Plan:" line ---------------------------------------------------------
 branch="${PLANS_BRANCH:-${GITHUB_HEAD_REF:-$(git rev-parse --abbrev-ref HEAD 2>/dev/null)}}"
+have_body=false
+body=""
+if [[ -n "${PLANS_PR_BODY+set}" ]]; then
+  have_body=true
+  body="$PLANS_PR_BODY"
+elif [[ -n "${GITHUB_EVENT_PATH:-}" && -f "$GITHUB_EVENT_PATH" ]] && command -v node >/dev/null; then
+  # exit 3: not a pull_request event (a push to dev) — no body to check.
+  if body=$(node -e '
+      const e = require(process.argv[1]);
+      if (!e.pull_request) process.exit(3);
+      process.stdout.write(e.pull_request.body || "");' "$GITHUB_EVENT_PATH" 2>/dev/null); then
+    have_body=true
+  fi
+fi
+
+plan_line_hint='add "Plan: docs/plans/<file>.md" (start from '"$template"') or "Plan: not needed — <why it is small>"'
 checked_feature=""
+feature_note=""
 if [[ "$branch" == feature/* ]]; then
-  name="${branch#feature/}"
-  matches=$(plans_for "$name")
-  if [[ -z "$matches" ]]; then
-    fail "$branch: no plan in docs/plans/ whose file name contains \"$name\"" \
-      "copy $template to docs/plans/$(date +%F)-$name-plan.md, fill it in, and commit it before the code"
+  if ! $have_body; then
+    printf '  ! %s: no PR body to read here — on CI the PR body must say "Plan: docs/plans/<file>.md" or "Plan: not needed — <reason>" (CONVENTIONS → Plans)\n' "$branch"
+    feature_note="Plan: line not checked locally (no PR body)"
   else
-    # The newest matching plan is the feature's plan.
-    plan=$(printf '%s\n' "$matches" | sort | tail -1)
-    check_plan "$plan" "plan of $branch"
-    checked_feature="$plan"
+    # The first "Plan:" line, without HTML comments; then its value without backticks or bold.
+    line=$(printf '%s\n' "$body" | tr -d '\r' | sed -E 's/<!--.*-->//g' |
+      grep -iE '^[[:space:]>*_-]*plan[*_]*[[:space:]]*:' | head -1)
+    value=$(printf '%s' "$line" | sed -E 's/^[^:]*:[*_]*[[:space:]]*//; s/[`*]//g; s/[[:space:]]+$//')
+    lower=$(printf '%s' "$value" | tr '[:upper:]' '[:lower:]')
+    path=$(printf '%s' "$value" | grep -oE 'docs/plans/[^] )>"]+\.md' | head -1)
+    if [[ -z "$line" ]]; then
+      fail "$branch: the PR body has no \"Plan:\" line" "$plan_line_hint"
+    elif [[ "$lower" == "not needed"* ]]; then
+      reason=$(printf '%s' "$value" | cut -c11- | sed -E 's/^[[:space:]]*//; s/^(—|–|-|:)+[[:space:]]*//')
+      if [[ -z "$reason" || "$reason" == "<"*">" ]]; then
+        fail "$branch: \"Plan: not needed\" without a reason" \
+          "say why the feature is small: \"Plan: not needed — <reason>\" (CONVENTIONS → Plans)"
+      else
+        feature_note="plan not needed — $reason"
+      fi
+    elif [[ -z "$path" ]]; then
+      fail "$branch: the PR body's \"Plan:\" line names no plan (\"${value:-empty}\")" "$plan_line_hint"
+    elif [[ "$path" == "$template" ]]; then
+      fail "$branch: \"Plan:\" points at the template — copy it to docs/plans/$(date +%F)-<feature>-plan.md"
+    elif ! plan_exists "$path"; then
+      fail "$branch: \"Plan: $path\" doesn't exist on the base or in this change" \
+        "add it (start from $template), or fix the path in the PR body and push again"
+    else
+      check_plan "$path" "plan of $branch"
+      checked_feature="$path"
+    fi
   fi
 fi
 
@@ -185,14 +215,14 @@ fi
 # --- result ---------------------------------------------------------------------------------------
 if [[ $failed -ne 0 ]]; then
   echo
-  echo "No feature starts without its plan. Start from $template; the rules are in"
-  echo "docs/CONVENTIONS.md → Plans. A heading that doesn't apply says \"not needed — <reason>\"."
+  echo "A feature starts with its plan unless it's small (docs/CONVENTIONS.md → Plans). Plans start"
+  echo "from $template; a heading that doesn't apply says \"not needed — <reason>\"."
   exit 1
 fi
 if [[ -n "$checked_feature" ]]; then
-  echo "feature plans: ok — $branch → $checked_feature"
-elif [[ "$branch" == feature/* ]]; then
-  echo "feature plans: ok"
+  echo "feature plans: ok — $branch → $checked_feature; new modules: $new_modules"
+elif [[ -n "$feature_note" ]]; then
+  echo "feature plans: ok — $branch: $feature_note; new modules: $new_modules"
 else
-  echo "feature plans: ok — $branch is not a feature/ branch (no plan needed); new modules: $new_modules"
+  echo "feature plans: ok — $branch is not a feature/ branch (no Plan: line needed); new modules: $new_modules"
 fi
