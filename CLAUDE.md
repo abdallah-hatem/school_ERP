@@ -39,6 +39,9 @@ skills. **Where this file differs from a skill, this file wins.**
    (table → cards, list → board) or the navigation (sidebar groups/order) is a big design change:
    show mockups (three options, AR + EN, phone + desktop) **before** building, without being asked,
    and build only the picked option.
+10. **Start every feature with its plan** (`docs/plans/TEMPLATE.md`) unless it's small; every
+   `feature/` PR says `Plan: docs/plans/<file>.md` or `Plan: not needed — <reason>`
+   (`docs/CONVENTIONS.md` → Plans). The AI judges what is small; the independent review checks the call.
 
 ## Facts the skill cannot know
 
