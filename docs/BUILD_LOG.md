@@ -822,6 +822,13 @@ phase live in `docs/build-log/`.
   width. Error tracking #340: second review found the SDK defaults change the app when on (crash
   handling, Server-Timing, trace headers); being reworked as opt-in, not merged (owner merges).
 
+- 2026-12-01 — **#340 error tracking** ready for the owner (all CI green, incl. the new "GlitchTip
+  down" legs): opt-in only — `@sentry/node` on the API and web server, `@sentry/browser` in the browser,
+  every default integration off, tracing pinned off; crash behaviour, response headers, outgoing
+  requests and bundles proven unchanged (+0 bytes on all 43 routes; start-up 763 vs 762 ms); no IP,
+  query value or row data stored (checked on GlitchTip 7.0.0). **Owner merges it himself.** Owner to add
+  the three "(GlitchTip down)" checks to branch protection.
+
 ## Next up
 
 - **Contracts round 3** (owner, 2026-11-24): fix the rest of the time-walk review's findings (B1 done in
@@ -847,7 +854,7 @@ phase live in `docs/build-log/`.
 - **Error tracking, self-hosted GlitchTip** (owner, 2026-12-01: "lets try full error tracking … on
   dev, and we break things intentionally"): Sentry SDKs in the API and web, off without a DSN, 5xx and
   crashes only, personal data scrubbed; debug routes to break things on purpose (never in prod); proven
-  locally first, then on the VPS's dev. **Being built** on `feature/error-tracking`.
+  locally first, then on the VPS's dev. #340 ready, waiting for the owner's merge; next: GlitchTip on the VPS's dev.
 - **Load check at the school's size** (2026-11-28; owner 2026-11-30: after the HR session, once the
   flows are confirmed): on a throwaway database seed 700 employees and
   ~5,000 students; time payroll month generation and approval, printing a whole payroll month (every
