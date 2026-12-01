@@ -88,6 +88,15 @@ backups proven by a restore).
   unreachable) alerts us and the copy is re-sent.
 - **A backup counts only once a restore has been tested:** restore into a throwaway database and
   compare row counts. Do this before the first school goes live, then regularly.
+- **Daily report on Telegram** (owner, 2026-12-01), sent from the server every morning at 9:00 AM
+  Cairo time, one message per school deployment: the app's last 24 hours from the database (new or
+  changed user accounts and roles, admins flagged; sign-ins by admins with their device; locked
+  accounts; employees added or deactivated; penalties recorded and approved; payroll months approved;
+  contract decisions) and the server's health (the health check that touches the database, last
+  night's backup to the school's server, disk, memory, stopped or unhealthy containers, a pending
+  restart). A failure of the report itself sends "report failed at line N"; no message means the
+  server or Telegram was unreachable. Built from the `deploying-to-vps` daily-report template; the
+  bot token lives only on the server and in local secrets.
 - **Uptime monitor on each school's `/api/health`**, with alerts. Watch the server's CPU, RAM and
   disk, and upgrade before they become a problem.
 - **`docs/SERVER.md`** records what is configured and why, and where each secret lives. Never the

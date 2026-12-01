@@ -832,6 +832,9 @@ phase live in `docs/build-log/`.
   GUESS). Make it required (14 digits, unique) on add and edit; existing employees without one are
   listed for HR to fill, not blocked from other edits until then. After `feature/payment-method`
   merges (same form). Not started.
+- **Telegram daily report from the VPS** (owner, 2026-12-01): content and time in ARCHITECTURE →
+  Backups and monitoring. Built with the server setup (needs the rented server, a bot from
+  @BotFather and the owner's chat ID). Not started.
 - **Load check at the school's size** (2026-11-28; owner 2026-11-30: after the HR session, once the
   flows are confirmed): on a throwaway database seed 700 employees and
   ~5,000 students; time payroll month generation and approval, printing a whole payroll month (every
