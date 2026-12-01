@@ -835,6 +835,10 @@ phase live in `docs/build-log/`.
 - **Telegram daily report from the VPS** (owner, 2026-12-01): content and time in ARCHITECTURE →
   Backups and monitoring. Built with the server setup (needs the rented server, a bot from
   @BotFather and the owner's chat ID). Not started.
+- **Error tracking, self-hosted GlitchTip** (owner, 2026-12-01: "lets try full error tracking … on
+  dev, and we break things intentionally"): Sentry SDKs in the API and web, off without a DSN, 5xx and
+  crashes only, personal data scrubbed; debug routes to break things on purpose (never in prod); proven
+  locally first, then on the VPS's dev. **Being built** on `feature/error-tracking`.
 - **Load check at the school's size** (2026-11-28; owner 2026-11-30: after the HR session, once the
   flows are confirmed): on a throwaway database seed 700 employees and
   ~5,000 students; time payroll month generation and approval, printing a whole payroll month (every
