@@ -24,7 +24,7 @@ describe('skeleton button guard', () => {
   for (const variant of BUTTON_VARIANTS) {
     for (const size of ['sm', 'md'] as const) {
       it(`${variant} ${size}: the skeleton draws the loaded button's box (border, height, padding, gap)`, () => {
-        const { getByRole, container } = render(
+        const { container, unmount } = render(
           <>
             <Button variant={variant} size={size}>
               Save
@@ -34,9 +34,13 @@ describe('skeleton button guard', () => {
             </SkeletonButton>
           </>,
         );
+        // Within this render only (the suite doesn't clean up between tests).
         const skeleton = container.querySelector('[data-slot="skeleton"]');
+        const button = container.querySelector('button');
         expect(skeleton).not.toBeNull();
-        expect(box(skeleton!)).toEqual(box(getByRole('button')));
+        expect(button).not.toBeNull();
+        expect(box(skeleton!)).toEqual(box(button!));
+        unmount();
       });
     }
   }
