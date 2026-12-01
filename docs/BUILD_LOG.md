@@ -829,6 +829,11 @@ phase live in `docs/build-log/`.
   query value or row data stored (checked on GlitchTip 7.0.0). **Owner merges it himself.** Owner to add
   the three "(GlitchTip down)" checks to branch protection.
 
+- 2026-12-01 — Merged into `dev` (owner's go): **#340 error tracking** — self-hosted GlitchTip,
+  opt-in SDKs, proven to change nothing in the app; browser errors carry the user's id and roles;
+  conventions "Errors: bugs reach error tracking" + review item 9. The three "(GlitchTip down)" checks
+  are now **required on `dev`** (branch protection). Next: GlitchTip on the VPS's dev environment.
+
 ## Next up
 
 - **Contracts round 3** (owner, 2026-11-24): fix the rest of the time-walk review's findings (B1 done in
@@ -851,10 +856,8 @@ phase live in `docs/build-log/`.
 - **Telegram daily report from the VPS** (owner, 2026-12-01): content and time in ARCHITECTURE →
   Backups and monitoring. Built with the server setup (needs the rented server, a bot from
   @BotFather and the owner's chat ID). Not started.
-- **Error tracking, self-hosted GlitchTip** (owner, 2026-12-01: "lets try full error tracking … on
-  dev, and we break things intentionally"): Sentry SDKs in the API and web, off without a DSN, 5xx and
-  crashes only, personal data scrubbed; debug routes to break things on purpose (never in prod); proven
-  locally first, then on the VPS's dev. #340 ready, waiting for the owner's merge; next: GlitchTip on the VPS's dev.
+- **Error tracking on the VPS's dev** (owner, 2026-12-01): run GlitchTip next to dev and break things
+  on purpose there; decide the browser route if dev sits behind Cloudflare Access. With the server setup.
 - **Load check at the school's size** (2026-11-28; owner 2026-11-30: after the HR session, once the
   flows are confirmed): on a throwaway database seed 700 employees and
   ~5,000 students; time payroll month generation and approval, printing a whole payroll month (every
