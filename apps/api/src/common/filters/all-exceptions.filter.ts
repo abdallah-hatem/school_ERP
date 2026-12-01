@@ -62,14 +62,17 @@ export function reportable(exception: unknown): unknown {
 }
 
 /**
- * Prisma can't reach or start the database: a report then goes without the user's role keys
- * (looking them up would ask the same database and only wait).
+ * Any Prisma error: a report then goes without the user's role keys. The database may be the
+ * problem (unreachable, its pool exhausted — P2024 / P2028), and looking them up would add a query
+ * to it.
  */
 export function databaseUnreachable(exception: unknown): boolean {
   return (
     exception instanceof Prisma.PrismaClientInitializationError ||
     exception instanceof Prisma.PrismaClientRustPanicError ||
-    (exception instanceof Prisma.PrismaClientKnownRequestError && /^P1\d{3}$/.test(exception.code))
+    exception instanceof Prisma.PrismaClientKnownRequestError ||
+    exception instanceof Prisma.PrismaClientUnknownRequestError ||
+    exception instanceof Prisma.PrismaClientValidationError
   );
 }
 

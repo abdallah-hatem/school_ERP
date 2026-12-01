@@ -99,7 +99,8 @@ backups proven by a restore).
   bot token lives only on the server and in local secrets.
 - **Error tracking: GlitchTip, self-hosted** (owner, 2026-12-01; `docs/ERROR_TRACKING.md`) — the
   API's unhandled errors and 5xx answers (no 4xx but a query Prisma refused to build), failed jobs and dead outbox deliveries, and
-  the web app's browser and server crashes, through the Sentry SDKs. It runs on our own server, so
+  the web app's browser and server crashes, through `@sentry/node` and `@sentry/browser`, opt-in only
+  (no default integration, no trace headers). It runs on our own server, so
   error data stays there. Off without a DSN. One shared scrubber runs before anything leaves: no
   request bodies, cookies, headers (but the user agent), query values, local variables or breadcrumb
   data, nor contexts beyond the runtime ones; the SDKs themselves collect no user data or IP

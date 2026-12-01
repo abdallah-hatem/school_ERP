@@ -12,7 +12,7 @@ import {
   MinLength,
   validateSync,
 } from 'class-validator';
-import { ERROR_TRACKING_ENVIRONMENTS, errorTestRoutesRefusal, type ErrorTrackingEnvironment } from '@school-erp/shared/error-tracking';
+import { errorTestRoutesRefusal } from '@school-erp/shared/error-tracking';
 
 export const NODE_ENVS = ['development', 'test', 'production'] as const;
 export type NodeEnv = (typeof NODE_ENVS)[number];
@@ -251,11 +251,11 @@ export class EnvironmentVariables {
   @Matches(/^https?:\/\/\S+@\S+\/\d+$/, { message: 'SENTRY_DSN must look like https://<key>@<host>/<project id>' })
   SENTRY_DSN?: string;
 
-  /** Tag on every event: local, dev, testing or prod (default local). */
+  /** Tag on every event: local, dev, testing or prod (default local; another name counts as local). */
   @IsOptional()
   @Transform(emptyToUndefined)
-  @IsIn(ERROR_TRACKING_ENVIRONMENTS)
-  SENTRY_ENVIRONMENT?: ErrorTrackingEnvironment;
+  @IsString()
+  SENTRY_ENVIRONMENT?: string;
 
   /** Tag on every event: the git SHA or version, set when the image is built. */
   @IsOptional()

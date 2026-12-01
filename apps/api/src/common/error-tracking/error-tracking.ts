@@ -1,19 +1,27 @@
 import { Logger } from '@nestjs/common';
-import { assertScrubbed, errorTrackingOptions, ROUTE_TAG, type ErrorTrackingEnvironment } from '@school-erp/shared/error-tracking';
+import {
+  assertScrubbed,
+  errorTrackingOptions,
+  nodeIntegrations,
+  ROUTE_TAG,
+  type ErrorTrackingEnvironment,
+} from '@school-erp/shared/error-tracking';
 
 /*
  * Error tracking for the API (docs/ERROR_TRACKING.md): unhandled errors and 5xx answers, failed
- * scheduled jobs and dead outbox deliveries go to our own GlitchTip through `@sentry/nestjs`.
+ * scheduled jobs and dead outbox deliveries go to our own GlitchTip through `@sentry/node`.
  *
  * Off without a DSN: the SDK is not even loaded (`require` happens only once a DSN is set), `init`
- * is never called, nothing is patched or sent — every `report…` below returns at once. On, every
- * event passes the shared scrubber (`errorTrackingOptions` → `scrubEvent`) before it leaves.
+ * is never called, nothing is patched or sent — every `report…` below returns at once. On, it is
+ * opt-in only (`defaultIntegrations: false` plus NODE_INTEGRATIONS, no OpenTelemetry, no loader
+ * hooks): nothing in the process is patched — no `http`, `fetch` or console instrumentation, no
+ * trace headers, no process handlers — and every event passes the shared scrubber.
  */
 
-type SentrySdk = typeof import('@sentry/nestjs');
+type SentrySdk = typeof import('@sentry/node');
 
 /** The parts of the SDK this uses (a fake in unit tests). */
-export type ErrorTrackingSdk = Pick<SentrySdk, 'init' | 'withScope' | 'captureException'>;
+export type ErrorTrackingSdk = Pick<SentrySdk, 'init' | 'withScope' | 'captureException'> & Partial<SentrySdk>;
 
 export interface ErrorTrackingInit {
   dsn: string | null;
@@ -50,8 +58,11 @@ function warnOnce(what: string, e: unknown): void {
 function loadSdk(): SentrySdk {
   // Loaded only when a DSN is set, so a server without error tracking never loads the SDK.
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  return require('@sentry/nestjs') as SentrySdk;
+  return require('@sentry/node') as SentrySdk;
 }
+
+/** Node-only options: no OpenTelemetry setup and no ESM loader hooks (nothing is instrumented). */
+const NODE_ONLY = { skipOpenTelemetrySetup: true, registerEsmLoaderHooks: false } as const;
 
 /**
  * Starts error tracking when `config.dsn` is set — once, from `src/instrument.ts`, before Nest
@@ -67,12 +78,19 @@ export function initErrorTracking(
     sdk = null;
     return false;
   }
-  const options = { ...extra, ...errorTrackingOptions({ dsn: config.dsn, environment: config.environment, release: config.release }) };
-  assertScrubbed(options);
   try {
     const target = api ?? loadSdk();
-    target.init(options);
+    const options = {
+      ...extra,
+      ...NODE_ONLY,
+      ...errorTrackingOptions({ dsn: config.dsn, environment: config.environment, release: config.release }),
+      integrations: api ? [] : nodeIntegrations(target),
+    };
+    assertScrubbed(options);
+    target.init(options as Parameters<SentrySdk["init"]>[0]);
     sdk = target;
+    watchCrashes(target);
+    new Logger('ErrorTracking').log(`Error tracking on (environment ${config.environment})`);
     return true;
   } catch (e) {
     // A broken SDK or DSN leaves error tracking off; the API starts as it would without it.
@@ -80,6 +98,29 @@ export function initErrorTracking(
     sdk = null;
     return false;
   }
+}
+
+let watchingCrashes = false;
+
+/**
+ * Process crashes (an uncaught exception, an unhandled rejection Node turns into one) are reported
+ * through `uncaughtExceptionMonitor`: a monitor only looks — Node still prints the error and exits
+ * exactly as it would without it (same exit code, same moment). The event is handed to the SDK;
+ * whether it leaves before the process ends is best effort, never at the cost of delaying the exit.
+ */
+function watchCrashes(api: ErrorTrackingSdk): void {
+  if (watchingCrashes) return;
+  watchingCrashes = true;
+  process.on('uncaughtExceptionMonitor', (error, origin) => {
+    try {
+      api.withScope((scope) => {
+        scope.setTags({ error_code: 'PROCESS_CRASH', origin });
+        api.captureException(error);
+      });
+    } catch {
+      // never affects the crash
+    }
+  });
 }
 
 export function errorTrackingEnabled(): boolean {
@@ -91,6 +132,7 @@ export function resetErrorTracking(): void {
   sdk = null;
   rolesOf = null;
   warned = false;
+  lookingUp = false;
 }
 
 /**
@@ -121,17 +163,24 @@ export function reportError(error: unknown, report: ErrorReport): void {
   }
 }
 
-/** The role keys, or undefined when the lookup fails or takes longer than the timeout. */
+/** A role lookup is running: at most one at a time, so a burst of errors never queues queries. */
+let lookingUp = false;
+
+/** The role keys, or undefined when the lookup fails, takes longer than the timeout, or another is running. */
 async function rolesWithin(userId: string, timeoutMs: number): Promise<string[] | undefined> {
   const lookup = rolesOf;
-  if (!lookup) return undefined;
+  if (!lookup || lookingUp) return undefined;
+  lookingUp = true;
   let timer: NodeJS.Timeout | undefined;
   const timeout = new Promise<undefined>((resolve) => {
     timer = setTimeout(() => resolve(undefined), timeoutMs);
     timer.unref();
   });
+  const pending = lookup(userId).catch(() => undefined);
+  // The slot frees when the lookup itself ends, not when the report stops waiting for it.
+  void pending.finally(() => (lookingUp = false));
   try {
-    return await Promise.race([lookup(userId).catch(() => undefined), timeout]);
+    return await Promise.race([pending, timeout]);
   } finally {
     clearTimeout(timer);
   }
@@ -139,8 +188,9 @@ async function rolesWithin(userId: string, timeoutMs: number): Promise<string[] 
 
 /**
  * `reportError` for a signed-in request: looks up the user's role keys first (only when tracking is
- * on, at most `ROLES_LOOKUP_TIMEOUT_MS`), unless `lookUpRoles` is false — the database is the
- * problem (Prisma can't connect), so asking it again would only wait. Started, never awaited.
+ * on, at most `ROLES_LOOKUP_TIMEOUT_MS`, one at a time), unless `lookUpRoles` is false — a Prisma
+ * error: the database may be the problem (down, its pool exhausted), so asking it again would only
+ * add to it. Started, never awaited.
  */
 export async function reportRequestError(
   error: unknown,

@@ -1,14 +1,20 @@
 import {
   assertScrubbed,
+  browserIntegrations,
   errorTestRoutesRefusal,
   errorTrackingOptions,
   isErrorTrackingEnvironment,
+  nodeIntegrations,
   type ErrorTrackingSettings,
 } from '@school-erp/shared/error-tracking';
 
 /*
- * (Imports `@school-erp/shared/error-tracking`, not the barrel: the browser loads this before the
- * app, and the barrel builds zod schemas — see `src/lib/zod-jitless.ts`.)
+ * (Imports `@school-erp/shared/error-tracking`, not the barrel, which builds zod schemas.)
+ *
+ * SDKs: `@sentry/node` on the web server and `@sentry/browser` in the browser — not
+ * `@sentry/nextjs`, whose server `init` adds a `Server-Timing` header to every response and whose
+ * defaults instrument fetch and add tracing headers. Both are opt-in only (`defaultIntegrations:
+ * false` plus the shared lists); source maps are uploaded with sentry-cli (scripts/).
  *
  * Error tracking for the web app (docs/ERROR_TRACKING.md), shared by the browser
  * (`src/instrumentation-client.ts`) and the server (`src/instrumentation.ts`). Pure apart from the
@@ -54,6 +60,50 @@ export function initErrorTracking(sdk: InitSdk, env: ErrorTrackingEnv, extra: Re
   assertScrubbed(options);
   sdk.init(options as never);
   return true;
+}
+
+/** What the web server passes to `@sentry/node`'s init beyond the shared options: opt-in, nothing instrumented. */
+export function nodeInitExtras(sdk: Record<string, unknown>): Record<string, unknown> {
+  return { integrations: nodeIntegrations(sdk), skipOpenTelemetrySetup: true, registerEsmLoaderHooks: false };
+}
+
+/** What the browser passes to `@sentry/browser`'s init beyond the shared options: opt-in only. */
+export function browserInitExtras(sdk: Record<string, unknown>): Record<string, unknown> {
+  return { integrations: browserIntegrations(sdk) };
+}
+
+/** The scope and capture calls a server error report needs (the real SDK, or a fake in tests). */
+interface CaptureSdk {
+  withScope(callback: (scope: { setTags(tags: Record<string, string>): unknown }) => void): unknown;
+  captureException(error: unknown): unknown;
+}
+
+/**
+ * Reports an error from `onRequestError` (a server component, a server action, a route handler):
+ * tagged with the route template (`/[locale]/employees/[id]`) — never the raw path or its query —
+ * and the digest the error screen shows. Sends in the background; never throws.
+ */
+export function captureServerError(
+  api: CaptureSdk,
+  err: unknown,
+  request: { method: string },
+  context: { routePath: string; routeType: string },
+): boolean {
+  try {
+    const digest = typeof err === 'object' && err !== null && 'digest' in err ? String(err.digest) : undefined;
+    api.withScope((scope) => {
+      scope.setTags({
+        route: context.routePath,
+        route_type: context.routeType,
+        method: request.method,
+        ...(digest ? { reference: digest } : {}),
+      });
+      api.captureException(err);
+    });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** The web server's own settings: its runtime env first, the build-time public ones as fallback. */

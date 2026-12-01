@@ -20,13 +20,11 @@ export interface ErrorTrackingConfig {
 
 const blank = (value: string | undefined) => (value === undefined || value.trim() === '' ? undefined : value.trim());
 
-/** Throws when the values are invalid, or the debug routes are asked for on testing or prod. */
+/** Throws only when the debug routes are asked for outside a named local or dev environment. */
 export function errorTrackingConfig(env: Record<string, string | undefined> = process.env): ErrorTrackingConfig {
   const named = blank(env.SENTRY_ENVIRONMENT);
-  const environment = named ?? 'local';
-  if (!isErrorTrackingEnvironment(environment)) {
-    throw new Error(`Invalid environment configuration — SENTRY_ENVIRONMENT must be local, dev, testing or prod`);
-  }
+  // An unknown name never stops a boot (as in the web app): its events say `local`.
+  const environment = isErrorTrackingEnvironment(named) ? named : 'local';
   const flag = blank(env.ERROR_TEST_ROUTES);
   // The environment must be named for the debug routes: an unset one could be prod.
   const refusal = errorTestRoutesRefusal(flag, named);
@@ -40,8 +38,8 @@ export function errorTrackingConfig(env: Record<string, string | undefined> = pr
 }
 
 /**
- * Reads `.env` (the working directory's, as ConfigModule does) into `env` before error tracking
- * starts — `src/instrument.ts` runs before ConfigModule has loaded it, so a DSN set only in `.env`
+ * Reads error tracking's keys (`SENTRY_*`, `ERROR_TEST_ROUTES`) from `.env` (the working
+ * directory's, as ConfigModule does) into `env` before error tracking starts — `src/instrument.ts` runs before ConfigModule has loaded it, so a DSN set only in `.env`
  * would otherwise be missed. A variable already set (the real environment) is never overridden; no
  * file is fine. Returns the names it set.
  */
@@ -57,6 +55,8 @@ export function loadDotEnv(
   }
   const set: string[] = [];
   for (const [name, value] of Object.entries(parseEnv(text))) {
+    // Only error tracking's own keys: everything else is ConfigModule's to read, as before.
+    if (!name.startsWith('SENTRY_') && name !== 'ERROR_TEST_ROUTES') continue;
     if (env[name] !== undefined) continue;
     env[name] = value;
     set.push(name);

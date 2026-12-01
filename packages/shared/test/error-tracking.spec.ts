@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   assertScrubbed,
+  BROWSER_INTEGRATIONS,
+  boundaryErrorFromConsole,
+  browserIntegrations,
+  NODE_INTEGRATIONS,
+  nodeIntegrations,
   errorTestRoutesRefusal,
   errorTrackingOptions,
   maskPersonalText,
@@ -214,9 +219,26 @@ describe('errorTrackingOptions — the only way the SDKs are initialised', () =>
     expect(() => assertScrubbed(options)).not.toThrow();
   });
 
-  it('keeps tracing off: no sample rate at all', () => {
-    expect(options).not.toHaveProperty('tracesSampleRate');
+  it('keeps tracing off, pinned: sample rate 0 and no trace headers on any outgoing request', () => {
+    expect(options.tracesSampleRate).toBe(0);
+    expect(options.tracePropagationTargets).toEqual([]);
     expect(options).not.toHaveProperty('tracesSampler');
+  });
+
+  it('opts in, never out: no default integration', () => {
+    expect(options.defaultIntegrations).toBe(false);
+    expect(() => assertScrubbed({ ...options, defaultIntegrations: undefined })).toThrow(/scrubber/);
+    expect(() => assertScrubbed({ ...options, tracesSampleRate: undefined })).toThrow(/scrubber/);
+    expect(() => assertScrubbed({ ...options, tracePropagationTargets: [/.*/] })).toThrow(/scrubber/);
+  });
+
+  it('adds back only the integrations that patch nothing', () => {
+    expect([...NODE_INTEGRATIONS]).toEqual(['linkedErrorsIntegration', 'dedupeIntegration', 'nodeContextIntegration', 'contextLinesIntegration']);
+    expect([...BROWSER_INTEGRATIONS]).toEqual(['globalHandlersIntegration', 'linkedErrorsIntegration', 'dedupeIntegration', 'httpContextIntegration']);
+    const fake = (names: readonly string[]) => Object.fromEntries(names.map((n) => [n, () => n]));
+    expect(nodeIntegrations(fake(NODE_INTEGRATIONS))).toEqual([...NODE_INTEGRATIONS]);
+    expect(browserIntegrations(fake(BROWSER_INTEGRATIONS))).toEqual([...BROWSER_INTEGRATIONS]);
+    expect(() => nodeIntegrations({})).toThrow(/no linkedErrorsIntegration/);
   });
 
   it('assertScrubbed refuses options without the scrubber', () => {
@@ -246,5 +268,24 @@ describe('errorTestRoutesRefusal — the debug routes never run on testing or pr
     expect(errorTestRoutesRefusal('1', 'local')).toBeNull();
     expect(errorTestRoutesRefusal(undefined, 'prod')).toBeNull();
     expect(errorTestRoutesRefusal('0', 'prod')).toBeNull();
+  });
+});
+
+describe("boundaryErrorFromConsole — the error boundaries' console line", () => {
+  it('picks the error and its reference code from `[error-ref <code>]`', () => {
+    const error = new Error('render crash');
+    expect(boundaryErrorFromConsole(['[error-ref C-7F3A2C]', error])).toEqual({ error, reference: 'C-7F3A2C' });
+  });
+
+  it('skips an error with a digest: the server reported it already', () => {
+    const error = Object.assign(new Error('server crash'), { digest: '2338785109' });
+    expect(boundaryErrorFromConsole(['[error-ref 2338785109]', error])).toBeNull();
+  });
+
+  it('ignores every other console line', () => {
+    expect(boundaryErrorFromConsole(['something else', new Error('x')])).toBeNull();
+    expect(boundaryErrorFromConsole(['[error-ref C-1]', 'not an error'])).toBeNull();
+    expect(boundaryErrorFromConsole(['[error-ref C-1] trailing', new Error('x')])).toBeNull();
+    expect(boundaryErrorFromConsole([])).toBeNull();
   });
 });

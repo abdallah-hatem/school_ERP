@@ -2,17 +2,35 @@
 
 Errors from the API and the web app go to **GlitchTip, self-hosted on our own server** (owner,
 2026-12-01). GlitchTip speaks the Sentry SDK protocol, so the apps use the official
-`@sentry/nestjs` and `@sentry/nextjs` SDKs; the error data never leaves our server.
+`@sentry/node` (the API and the web server) and `@sentry/browser` SDKs; the error data never
+leaves our server.
 
 **Off by default.** Without a DSN nothing is initialised and nothing is sent — CI, every test run
 and any machine that doesn't set one. The browser doesn't even download the SDK.
 
 ## It never affects the app (owner, 2026-12-01)
 
+**Opt in, never opt out.** Every SDK default integration is off (`defaultIntegrations: false`): by
+default the SDKs patch `http`, `fetch`, the console, timers and `Function.prototype.toString`, add
+process handlers that change how a crash exits (`@sentry/node` keeps an unhandled rejection from
+ending the process), add `sentry-trace` / `baggage` to outgoing requests (the API's Web Push calls to
+Google, Mozilla and Apple included), and `@sentry/nextjs`'s server init adds a `Server-Timing` header
+to every response. So the web app uses `@sentry/node` on its server and `@sentry/browser` in the
+browser, not `@sentry/nextjs` (source maps were already uploaded with sentry-cli). Only these are
+added back (`NODE_INTEGRATIONS`, `BROWSER_INTEGRATIONS` in the shared module), none of which patches
+anything:
+
+- Node (API, web server): linked causes, duplicate suppression, the runtime context, the source
+  lines around a frame (masked). No OpenTelemetry setup, no loader hooks. Process crashes are
+  reported through Node's `uncaughtExceptionMonitor`, which only looks: the process prints and exits
+  exactly as without it (whether the event leaves first is best effort).
+- Browser: `window.onerror` / `onunhandledrejection` (chained), linked causes, duplicate suppression,
+  the page URL and user agent. No tracing, breadcrumbs, sessions, or wrapped timers and listeners.
+
 Error tracking only looks on: with it off or on, with GlitchTip up, slow or down, every API answer
 (status, body, headers) and every screen is exactly what it is without it.
 
-- **Off (no DSN): nothing is loaded.** The API `require`s `@sentry/nestjs` only once a DSN is set;
+- **Off (no DSN): nothing is loaded.** The API `require`s `@sentry/node` only once a DSN is set;
   the browser `import()`s its SDK behind `NEXT_PUBLIC_SENTRY_DSN`, which a build without a DSN
   inlines as `''`, so that code is removed from the bundle. Measured 2026-12-01 against `origin/dev`
   (Turbopack builds with the same `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`, which makes two builds
@@ -28,10 +46,19 @@ Error tracking only looks on: with it off or on, with GlitchTip up, slow or down
   400 `PRISMA_VALIDATION`, as before; it is reported anyway (it is our bug).
 - **On, reporting is after the fact and can't throw.** The API filter reports once the answer has
   been sent, on a later turn of the event loop; the user's role lookup runs there too, gives up after
-  500 ms, and is skipped when Prisma can't reach the database. Every capture is wrapped: a failure is
+  500 ms, runs at most one at a time, and is skipped for any Prisma error (the database may be the
+  problem — down, or its pool exhausted). Every capture is wrapped: a failure is
   logged once and swallowed. The SDKs send in the background (never awaited on a request) and wait
   at most 500 ms for unsent events on shutdown (`shutdownTimeout`). A broken SDK or DSN leaves
   tracking off; the app starts as it would without it.
+- **Guards:** `test/error-tracking-no-effect.e2e-spec.ts` (with the real SDK on, GlitchTip down: the
+  same response headers on a route that answers, one that fails and `/health`; no `sentry-trace` or
+  `baggage` on an outgoing `fetch` or `http` request; a start with an unreachable database exits with
+  the same non-zero code, as fast) and the smoke spec `36-error-tracking-no-effect` (no
+  `Server-Timing`, `sentry-trace` or `baggage` on any page response or any request the browser
+  makes). In the "GlitchTip down" legs these are the guard; the API log there shows
+  `Error tracking on (environment dev)`, so the leg really ran with tracking on (turbo passes
+  `SENTRY_DSN` and `SENTRY_ENVIRONMENT` to `test:e2e`).
 - **Proved on every PR:** CI runs API e2e and both smoke jobs a second time with
   `SENTRY_DSN=http://key@127.0.0.1:9/1` (a port that refuses every connection) and
   `SENTRY_ENVIRONMENT=dev` — the jobs named "(GlitchTip down)" — with the same specs and time
@@ -60,9 +87,10 @@ Every event carries:
   app's layout), except on the debug page.
 
 **Tracing and session replay are off.** GlitchTip supports performance tracing (transactions and
-spans); we keep it off for now (no `tracesSampleRate`, so the SDKs don't create spans). Its docs
-don't list session replay, and we never add the replay integration. Turning tracing on later is one
-option in `errorTrackingOptions` plus a sample rate.
+spans); we keep it off, pinned: `tracesSampleRate: 0` (an unset rate would let a
+`SENTRY_TRACES_SAMPLE_RATE` variable turn it on) and `tracePropagationTargets: []` (no
+`sentry-trace` / `baggage` header on any outgoing request). Its docs don't list session replay, and
+we never add the replay integration.
 
 ## What is scrubbed
 
@@ -105,7 +133,7 @@ report goes without the user's role keys (looking them up would wait on the same
 otherwise that lookup gives up after 500 ms.
 
 Checked against the real SDKs, not only the options: `error-tracking.sdk.spec.ts` (API,
-`@sentry/nestjs`), `error-tracking.sdk-server.test.ts` (web server, `@sentry/nextjs`) and
+`@sentry/node`), `error-tracking.sdk-server.test.ts` (web server, `@sentry/node`) and
 `error-tracking.sdk-browser.test.ts` (browser) initialise each SDK as the app does with a transport
 that keeps the envelopes, and check that no IP, query value, cookie, authorization header, Prisma
 query or refused row is in them.
@@ -140,8 +168,9 @@ docker compose -f deploy/glitchtip/docker-compose.yml exec web ./manage.py creat
 
 ### Pointing the apps at it
 
-`apps/api/.env` (read by `src/instrument.ts` before anything else — the real environment wins over
-it):
+`apps/api/.env` (`src/instrument.ts` reads only the `SENTRY_*` and `ERROR_TEST_ROUTES` keys from it,
+before anything else — the real environment wins; an unknown `SENTRY_ENVIRONMENT` counts as
+`local` and never stops a boot):
 
 ```bash
 SENTRY_DSN=http://<api key>@localhost:8010/1

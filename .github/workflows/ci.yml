@@ -211,8 +211,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: apps/web/.next/cache
-          key: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
-          restore-keys: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
+          # Per GlitchTip leg: the down legs build with a DSN baked in, the others without.
+          key: next-${{ runner.os }}-${{ matrix.glitchtip }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: next-${{ runner.os }}-${{ matrix.glitchtip }}-${{ hashFiles('pnpm-lock.yaml') }}-
 
       - name: Install
         if: needs.changes.outputs.docs_only != 'true'

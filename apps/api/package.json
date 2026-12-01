@@ -37,7 +37,7 @@
     "@nestjs/throttler": "6.7.1",
     "@prisma/client": "6.19.3",
     "@school-erp/shared": "workspace:*",
-    "@sentry/nestjs": "11.14.0",
+    "@sentry/node": "11.14.0",
     "bcryptjs": "3.0.3",
     "class-transformer": "0.5.1",
     "class-validator": "0.15.1",

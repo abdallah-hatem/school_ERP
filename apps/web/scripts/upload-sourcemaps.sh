@@ -12,6 +12,8 @@ cd "$(dirname "$0")/.."
 
 delete_maps() {
   [[ -d .next/static ]] || return 0
+  # No maps made (a build without a token): touch nothing, so the build is byte-identical.
+  [[ -n "$(find .next/static -name '*.map' -print -quit)" ]] || return 0
   find .next/static -name '*.map' -delete
   find .next/static -name '*.js' -exec sed -i.bak -e 's|^//# sourceMappingURL=.*$||' {} +
   find .next/static -name '*.js.bak' -delete

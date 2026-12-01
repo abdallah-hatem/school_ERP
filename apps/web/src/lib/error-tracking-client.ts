@@ -1,6 +1,7 @@
 'use client';
 
-import { initErrorTracking } from './error-tracking';
+import { boundaryErrorFromConsole } from '@school-erp/shared/error-tracking';
+import { browserInitExtras, initErrorTracking } from './error-tracking';
 
 /*
  * The browser's error tracking (docs/ERROR_TRACKING.md). Loaded only by `src/instrumentation-client.ts`
@@ -14,18 +15,17 @@ import { initErrorTracking } from './error-tracking';
  * stay off. Nothing here can throw into the page: every call is guarded.
  */
 
-type BrowserSdk = typeof import('@sentry/nextjs');
+type BrowserSdk = typeof import('@sentry/browser');
 
 let sdk: BrowserSdk | null = null;
 /** Set before the SDK finished loading: applied once it has. */
 let pendingUser: { id: string; roles: string[] } | null | undefined;
 
 const DSN = process.env.NEXT_PUBLIC_SENTRY_DSN;
-const REFERENCE_LINE = /^\[error-ref ([\w-]+)\]$/;
 
 export function startClientErrorTracking(): void {
   if (!DSN) return;
-  import('@sentry/nextjs')
+  import('@sentry/browser')
     .then((Sentry) => {
       const on = initErrorTracking(
         Sentry,
@@ -34,10 +34,9 @@ export function startClientErrorTracking(): void {
           environment: process.env.NEXT_PUBLIC_SENTRY_ENVIRONMENT,
           release: process.env.NEXT_PUBLIC_SENTRY_RELEASE,
         },
-        {
-          // No session pings: GlitchTip tracks errors, and a session per page view is noise.
-          integrations: (defaults: { name: string }[]) => defaults.filter((i) => i.name !== 'BrowserSession'),
-        },
+        // Opt-in only: uncaught errors and rejections, linked causes, the page URL — no tracing,
+        // breadcrumbs, sessions or wrapped timers / listeners.
+        browserInitExtras(Sentry as unknown as Record<string, unknown>),
       );
       if (!on) return;
       sdk = Sentry;
@@ -89,8 +88,8 @@ function listenToErrorBoundaries(): void {
   const original = console.error.bind(console);
   console.error = (...args: unknown[]) => {
     try {
-      const match = typeof args[0] === 'string' ? REFERENCE_LINE.exec(args[0]) : null;
-      if (match?.[1] && args[1] instanceof Error) captureBoundaryError(args[1], match[1]);
+      const found = boundaryErrorFromConsole(args);
+      if (found) captureBoundaryError(found.error, found.reference);
     } catch {
       // never affects the page
     }

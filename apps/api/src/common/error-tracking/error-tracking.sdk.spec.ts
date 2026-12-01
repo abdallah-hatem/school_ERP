@@ -1,8 +1,8 @@
-import * as Sentry from '@sentry/nestjs';
+import * as Sentry from '@sentry/node';
 import { initErrorTracking, reportError, resetErrorTracking } from './error-tracking';
 
 /*
- * The real `@sentry/nestjs` SDK, initialised the way the API does (initErrorTracking), with a
+ * The real `@sentry/node` SDK, initialised the way the API does (initErrorTracking), with a
  * transport that keeps each envelope instead of sending it: what would reach GlitchTip is checked
  * here, not what we hope the options do (docs/ERROR_TRACKING.md → What is scrubbed). Fake values.
  */
@@ -62,16 +62,10 @@ async function capture(error: Error): Promise<SentEvent> {
   return event;
 }
 
-describe('the real @sentry/nestjs SDK sends nothing personal', () => {
+describe('the real @sentry/node SDK sends nothing personal', () => {
   beforeAll(() => {
-    initErrorTracking({ dsn: 'https://key@glitchtip.example.test/1', environment: 'testing', release: 'r1' }, undefined, {
-      transport,
-      // No OpenTelemetry or auto-instrumentation in a unit test; the request and context
-      // integrations stay, since they are what would add request data.
-      skipOpenTelemetrySetup: true,
-      integrations: (defaults: { name: string }[]) =>
-        defaults.filter((i) => ['InboundFilters', 'FunctionToString', 'LinkedErrors', 'RequestData', 'Context', 'Dedupe'].includes(i.name)),
-    });
+    // Exactly as the API starts it (opt-in integrations), with only the transport swapped.
+    initErrorTracking({ dsn: 'https://key@glitchtip.example.test/1', environment: 'testing', release: 'r1' }, undefined, { transport });
   });
 
   afterAll(async () => {
@@ -89,13 +83,14 @@ describe('the real @sentry/nestjs SDK sends nothing personal', () => {
   it('no query values anywhere, contexts included', async () => {
     const event = await capture(new Error('boom'));
     expect(JSON.stringify(event)).not.toContain('Mona');
-    expect(event.request?.url).toBe('http://api.example.test/hr/employees/:id');
+    // No request instrumentation: no request data at all, or (were it added) the route template only.
+    if (event.request?.url) expect(event.request.url).toBe('http://api.example.test/hr/employees/:id');
     expect(Object.keys(event.contexts ?? {}).every((c) => ['os', 'runtime', 'browser', 'device', 'culture', 'app', 'trace', 'response'].includes(c))).toBe(true);
   });
 
   it('no cookie, no authorization header, no body', async () => {
     const event = await capture(new Error('boom'));
-    expect(event.request?.headers).toEqual({ 'user-agent': 'jest-agent' });
+    expect(Object.keys(event.request?.headers ?? {}).filter((h) => h.toLowerCase() !== 'user-agent')).toEqual([]);
     expect(event.request).not.toHaveProperty('cookies');
     expect(event.request).not.toHaveProperty('data');
     expect(JSON.stringify(event)).not.toContain('secret-token');

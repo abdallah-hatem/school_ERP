@@ -318,6 +318,23 @@ export function scrubEvent<E extends ScrubbableEvent>(event: E): E {
   return out as E;
 }
 
+// ── The error boundaries' console line ───────────────────────────────────────────────────────────
+
+const REFERENCE_LINE = /^\[error-ref ([\w-]+)\]$/;
+
+/**
+ * Every error boundary logs `console.error('[error-ref <code>]', error)` (`useErrorReference`). The
+ * browser picks a crash up from that line instead of touching the boundaries. An error carrying a
+ * `digest` came from the server, which reported it already: null, so it isn't sent twice.
+ */
+export function boundaryErrorFromConsole(args: readonly unknown[]): { error: Error; reference: string } | null {
+  const match = typeof args[0] === 'string' ? REFERENCE_LINE.exec(args[0]) : null;
+  const error = args[1];
+  if (!match?.[1] || !(error instanceof Error)) return null;
+  if ((error as Error & { digest?: unknown }).digest) return null;
+  return { error, reference: match[1] };
+}
+
 // ── The options every SDK init uses ──────────────────────────────────────────────────────────────
 
 export interface ErrorTrackingSettings {
@@ -346,6 +363,48 @@ export const ERROR_TRACKING_DATA_COLLECTION = {
   mcp: { inputs: false, outputs: false },
 };
 
+/*
+ * Opt in, never opt out (owner, 2026-12-01: error tracking must not change the app). Every SDK
+ * default integration is off (`defaultIntegrations: false`) — they patch `http`, `fetch`, the
+ * console, timers, `Function.prototype.toString`, add process handlers that change how a crash
+ * exits, add tracing headers to outgoing requests. Only these are added back: none of them patches
+ * anything; each only shapes the events error tracking itself sends.
+ */
+
+/** The integration factories an SDK offers (`@sentry/node` or `@sentry/browser`). */
+type IntegrationFactories = Record<string, unknown>;
+
+function pick(sdk: IntegrationFactories, names: readonly string[]): unknown[] {
+  return names.map((name) => {
+    const factory = sdk[name];
+    if (typeof factory !== 'function') throw new Error(`Error tracking: the SDK has no ${name}`);
+    return (factory as () => unknown)();
+  });
+}
+
+/**
+ * `@sentry/node` (the API and the web server): linked `cause`s, duplicate suppression, the
+ * runtime context (os, node version), and the source lines around a frame (read from disk, and
+ * masked by the scrubber). No process handlers: a crash exits exactly as without error tracking.
+ */
+export const NODE_INTEGRATIONS = ['linkedErrorsIntegration', 'dedupeIntegration', 'nodeContextIntegration', 'contextLinesIntegration'] as const;
+
+/**
+ * `@sentry/browser`: uncaught errors and unhandled rejections (`window.onerror`,
+ * `onunhandledrejection` — chained, never stopping the browser's own handling), linked `cause`s,
+ * duplicate suppression, and the page's URL and user agent. No tracing, breadcrumbs, sessions or
+ * wrapped timers and event listeners.
+ */
+export const BROWSER_INTEGRATIONS = ['globalHandlersIntegration', 'linkedErrorsIntegration', 'dedupeIntegration', 'httpContextIntegration'] as const;
+
+export function nodeIntegrations(sdk: IntegrationFactories): unknown[] {
+  return pick(sdk, NODE_INTEGRATIONS);
+}
+
+export function browserIntegrations(sdk: IntegrationFactories): unknown[] {
+  return pick(sdk, BROWSER_INTEGRATIONS);
+}
+
 /**
  * The options both SDKs are initialised with — the only way they are (a guard test in each app
  * fails on an `init(` that doesn't use this). The scrubber runs on every event and breadcrumb; the
@@ -360,6 +419,13 @@ export function errorTrackingOptions(settings: ErrorTrackingSettings) {
     ...(settings.release ? { release: settings.release } : {}),
     serverName: settings.environment,
     dataCollection: ERROR_TRACKING_DATA_COLLECTION,
+    // Opt in only: the caller passes `integrations` (NODE_INTEGRATIONS / BROWSER_INTEGRATIONS).
+    defaultIntegrations: false,
+    // No tracing, pinned (an unset rate would let SENTRY_TRACES_SAMPLE_RATE turn it on), and no
+    // `sentry-trace` / `baggage` header on any outgoing request.
+    tracesSampleRate: 0,
+    tracePropagationTargets: [] as string[],
+    sendClientReports: false,
     maxBreadcrumbs: 30,
     // On shutdown, wait at most this long for unsent events: GlitchTip being down never holds a
     // deploy or a restart (the Node SDKs read it; the browser ignores it).
@@ -370,10 +436,21 @@ export function errorTrackingOptions(settings: ErrorTrackingSettings) {
 }
 
 /** Throws unless `options` carry the scrubber and collect nothing personal: called right before `init`. */
-export function assertScrubbed(options: { beforeSend?: unknown; beforeBreadcrumb?: unknown; dataCollection?: unknown }): void {
+export function assertScrubbed(options: {
+  beforeSend?: unknown;
+  beforeBreadcrumb?: unknown;
+  dataCollection?: unknown;
+  defaultIntegrations?: unknown;
+  tracesSampleRate?: unknown;
+  tracePropagationTargets?: unknown;
+}): void {
   const d = options.dataCollection as Partial<typeof ERROR_TRACKING_DATA_COLLECTION> | undefined;
   const headers = d?.httpHeaders as { allow?: unknown } | undefined;
   const ok =
+    options.defaultIntegrations === false &&
+    options.tracesSampleRate === 0 &&
+    Array.isArray(options.tracePropagationTargets) &&
+    options.tracePropagationTargets.length === 0 &&
     options.beforeSend === scrubEvent &&
     options.beforeBreadcrumb === scrubBreadcrumb &&
     d !== undefined &&

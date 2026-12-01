@@ -19,10 +19,16 @@ const nextConfig: NextConfig = {
   transpilePackages: ['@school-erp/shared'],
   poweredByHeader: false,
   pageExtensions: ['tsx', 'ts', 'jsx', 'js', ...E2E_PAGE_EXTENSIONS, ...DEBUG_PAGE_EXTENSIONS],
-  // Error tracking (docs/ERROR_TRACKING.md): a build without a DSN gets it as an empty string, so
-  // `if (process.env.NEXT_PUBLIC_SENTRY_DSN)` in the browser is dead code the build removes — the
-  // bundle stays exactly as without error tracking. (Unset, Next would leave a run-time lookup.)
-  ...(process.env.NEXT_PUBLIC_SENTRY_DSN ? {} : { env: { NEXT_PUBLIC_SENTRY_DSN: '' } }),
+  // Error tracking (docs/ERROR_TRACKING.md), fixed at build time:
+  // - a build without a DSN gets it as an empty string, so `if (process.env.NEXT_PUBLIC_SENTRY_DSN)`
+  //   in the browser is dead code the build removes — the bundle stays exactly as without error
+  //   tracking (unset, Next would leave a run-time lookup);
+  // - ERROR_TEST_ROUTES_BUILT says whether this build has the debug page, so the address counts as
+  //   a section (core/auth/routes.ts) only in a build that has it.
+  env: {
+    ...(process.env.NEXT_PUBLIC_SENTRY_DSN ? {} : { NEXT_PUBLIC_SENTRY_DSN: '' }),
+    ERROR_TEST_ROUTES_BUILT: DEBUG_PAGE_EXTENSIONS.length > 0 ? '1' : '',
+  },
   // Every Server Action — the sign-in one too — may carry at most 3 MB: enough for the uploads that
   // are still actions (the 2 MB employee photo and school logo) and Next's 1 MB default refused
   // them. Larger uploads (a contract's signed copy, its letters) go through the upload Route

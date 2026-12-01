@@ -2,11 +2,11 @@
 // @vitest-environment-options {"url": "https://school.example.test/en/employees?q=Mona+Adel"}
 import * as SentryBrowser from '@sentry/browser';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { initErrorTracking } from './error-tracking';
+import { browserInitExtras, initErrorTracking } from './error-tracking';
 
 /*
- * The real browser SDK — what `@sentry/nextjs` runs in the browser — initialised the way the web
- * app does (initErrorTracking), on a page whose address holds a search, with a transport that keeps
+ * The real browser SDK (`@sentry/browser`), initialised exactly as the web app does
+ * (initErrorTracking + browserInitExtras), on a page whose address holds a search, with a transport that keeps
  * each envelope: what a browser would send to GlitchTip. Fake values.
  */
 
@@ -45,12 +45,8 @@ describe('the real browser SDK sends nothing personal', () => {
     initErrorTracking(
       SentryBrowser,
       { dsn: 'https://key@glitchtip.example.test/2', environment: 'testing', release: 'r1' },
-      {
-        transport,
-        // The page's URL and user agent come from this integration: it stays.
-        defaultIntegrations: false,
-        integrations: [SentryBrowser.httpContextIntegration(), SentryBrowser.linkedErrorsIntegration()],
-      },
+      // Exactly as the app starts it (opt-in integrations), with only the transport swapped.
+      { ...browserInitExtras(SentryBrowser as unknown as Record<string, unknown>), transport },
     );
     SentryBrowser.setUser({ id: 'u-1', roles: ['system_admin'] });
   });

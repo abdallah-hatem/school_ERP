@@ -49,8 +49,9 @@ describe('ERROR_TEST_ROUTES is refused at boot outside local and dev', () => {
     expect(() => validateEnv({ ...BASE, SENTRY_ENVIRONMENT: 'prod' })).not.toThrow();
   });
 
-  it('refuses an unknown environment name', () => {
-    expect(() => errorTrackingConfig({ SENTRY_ENVIRONMENT: 'staging' })).toThrow(/SENTRY_ENVIRONMENT/);
-    expect(() => validateEnv({ ...BASE, SENTRY_ENVIRONMENT: 'staging' })).toThrow(/SENTRY_ENVIRONMENT/);
+  it('an unknown environment name never stops a boot (it counts as local), but never allows the debug routes', () => {
+    expect(errorTrackingConfig({ SENTRY_ENVIRONMENT: 'staging' }).environment).toBe('local');
+    expect(() => validateEnv({ ...BASE, SENTRY_ENVIRONMENT: 'staging' })).not.toThrow();
+    expect(() => errorTrackingConfig({ SENTRY_ENVIRONMENT: 'staging', ERROR_TEST_ROUTES: '1' })).toThrow(/ERROR_TEST_ROUTES/);
   });
 });

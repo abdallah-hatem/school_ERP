@@ -41,19 +41,23 @@ describe('error tracking (API)', () => {
       environment: 'dev',
       release: 'abc123',
       serverName: 'dev',
+      defaultIntegrations: false,
+      tracesSampleRate: 0,
+      tracePropagationTargets: [],
+      skipOpenTelemetrySetup: true,
+      registerEsmLoaderHooks: false,
       dataCollection: { userInfo: false, cookies: false, urlQueryParams: false, stackFrameVariables: false },
     });
     expect(options.beforeSend).toBe(scrubEvent);
     expect(options.beforeBreadcrumb).toBe(scrubBreadcrumb);
-    expect(options).not.toHaveProperty('tracesSampleRate');
   });
 
   it('off without a DSN: the SDK module is never even loaded', () => {
     let loads = 0;
     jest.isolateModules(() => {
-      jest.doMock('@sentry/nestjs', () => {
+      jest.doMock('@sentry/node', () => {
         loads += 1;
-        throw new Error('@sentry/nestjs was loaded');
+        throw new Error('@sentry/node was loaded');
       });
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const fresh = require('./error-tracking') as typeof import('./error-tracking');
@@ -104,6 +108,6 @@ describe('error tracking (API)', () => {
     expect(initialising.map((f) => relative(src, f))).toEqual(['common/error-tracking/error-tracking.ts']);
     const text = readFileSync(initialising[0], 'utf8');
     expect(text).toMatch(/errorTrackingOptions\(/);
-    expect(text).toMatch(/assertScrubbed\(options\);\s*try \{\s*const target = api \?\? loadSdk\(\);\s*target\.init\(options\)/);
+    expect(text).toMatch(/assertScrubbed\(options\);\s*target\.init\(options/);
   });
 });

@@ -17,7 +17,7 @@
     "test:e2e": {
       "dependsOn": ["^build"],
       "cache": false,
-      "passThroughEnv": ["DATABASE_URL", "PORT", "UPLOADS_DIR"]
+      "passThroughEnv": ["DATABASE_URL", "PORT", "UPLOADS_DIR", "SENTRY_DSN", "SENTRY_ENVIRONMENT"]
     }
   }
 }
