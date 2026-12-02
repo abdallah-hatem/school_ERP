@@ -22,7 +22,8 @@ The build order of every module, and what each one needs, is in [`docs/ROADMAP.m
 - **Employee self-service portal:** requests to the direct manager, HR, legal affairs or the clinic;
   approved exit permits shown to the security desk.
 - **Fingerprint device** integration for attendance.
-- **Recruitment:** job ads, online applications, CV review.
+- **Recruitment** (§12): job posts, online applications on the school's careers website (a separate
+  app, not the ERP), CV review, hiring into an employee record. Spec and plan drafted 2026-12-03.
 - **Contracts:** renewal and non-renewal deadlines, early termination, deemed resignation after
   unexcused absence.
 - **Medical and legal:** sick-leave approval by the clinic, investigations.

@@ -94,6 +94,16 @@ and its list, My account → Notifications, Settings → Notifications).
 | Payroll not prepared | Whoever may prepare payroll | From the 28th, while the month has no payroll run | A run is created |
 | Payroll still a draft | Whoever may approve payroll | From the 28th, while the month's run is a draft | It is approved |
 
+- **Planned** (§12; lead, 2026-12-03) — Two more kinds, with recruitment:
+
+| Notification | Who gets it | When | Goes away when |
+|---|---|---|---|
+| New application ("5 new applications for Maths teacher") | Whoever may manage applications for that job's stage — never the applicant themselves, if they are staff | An application arrives on the careers website (a repeat sends nothing) | It leaves New (shortlisted, rejected, withdrawn) |
+| Job closed at its deadline ("— 4 applications still in progress") | Whoever may manage that job | The night after the deadline | The job is reopened or archived, or read |
+
+  New applications group per job per day like any group here: once the group is read, the next one
+  starts a new notification. Both name the job, never the applicant, and both can be turned off.
+
 - **GUESS** — When an approval is done by one person, everyone else who was told sees it as done
   ("Approved by Laila Hassan") and it no longer counts as unread.
 - **DECIDED** — A penalty's notification is sent the moment it is recorded, together

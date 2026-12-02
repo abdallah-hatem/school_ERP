@@ -5,6 +5,16 @@
   roles and school settings.
 - **DECIDED** — Every action requires a signed-in user. The only public things are the sign-in page
   and what it shows: the school's name, logo and default language.
+- **Planned** (§12; lead, 2026-12-03) — **One exception: the careers website.** The school's public
+  careers website (a separate app, not the ERP) submits job applications into the ERP **without a
+  signed-in user**, through a secret key that only the website's server holds and only inside the
+  server. That key can do nothing else: list open jobs, read the school's name, logo and privacy
+  notice, and submit an application. The ERP's own pages stay sign-in only; the public never reaches
+  the ERP.
+- **Planned** (§12) — **Recruitment permissions:** View job posts, Manage job posts, View
+  applications (including opening CVs), Review applications (notes and ratings), Manage applications,
+  Change recruitment settings — starting roles and scopes in §12. "Their stage" covers the stage
+  head's main and other stages, as everywhere here. Nobody sees or acts on their own application.
 - **DECIDED** — Users sign in with email and password. Accounts are created by a System admin (the
   first one by the system's setup); there is no self sign-up. A System admin can give a temporary
   password, which the user is asked to change; anyone can change their own password.
