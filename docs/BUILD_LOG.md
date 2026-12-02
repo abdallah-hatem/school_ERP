@@ -847,8 +847,8 @@ phase live in `docs/build-log/`.
   `errors.erp.`. The school's IT adds two records once (`erp` and `*.erp`). ARCHITECTURE → Hosting
   updated.
 
-- 2026-12-02 — Owner: **one server for all three environments**; dev and testing are taken down when
-  the school goes live (replaces "prod gets its own server"). GlitchTip has no public address
+- 2026-12-02 — Owner: **one server for all three environments**; dev and testing stay as long as we
+  need them, then are taken down (replaces "prod gets its own server"). GlitchTip has no public address
   (internal calls, browser reports through the app's origin, screens over SSH). ARCHITECTURE updated.
 
 ## Next up
