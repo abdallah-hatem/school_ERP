@@ -18,8 +18,10 @@ the differences are listed in `CLAUDE.md`.
   version goes school by school and stops on the first failure) — never in the container's start
   command.
 - **Backups per school**, so one school can be restored without touching others.
-- **Every school runs on our VPS** (owner, 2026-11-28), not on its own server. If a school ever
-  hosts it itself, it receives the **built image, never the source**.
+- **Every school runs on a VPS we manage** (owner, 2026-11-28), not on its own premises. For the
+  first school the VPS is **paid by the school and run by us** (owner, 2026-12-02): we buy it with
+  the school's money, set it up and are responsible for it. If a school ever hosts it itself, it
+  receives the **built image, never the source**.
 - Track which version each school runs.
 
 ## Hosting (VPS)
@@ -57,8 +59,12 @@ backups proven by a restore).
 - **dev and testing get resource limits** (CPU/RAM per container) so they can't starve prod.
 - **Images are built in CI** (GitHub Actions) and pushed to a registry (GitHub Container Registry).
   The server only pulls and runs them, so builds never compete with the schools for CPU.
-- **Domains:** `dev.<domain>`, `testing.<domain>`, `<school-slug>.<domain>` (or the school's own
-  domain pointed at us). dev and testing are `noindex` and behind a login (e.g. Cloudflare Access).
+- **Domains: the school's own domain** (owner, 2026-12-02: we have no domain of our own). Everything
+  sits under one `erp` name so it never mixes with the school's website or email: prod at
+  `erp.<school-domain>`, dev at `dev.erp.<school-domain>`, testing at `testing.erp.<school-domain>`,
+  error tracking at `errors.erp.<school-domain>`. The school's IT adds **two DNS records once**:
+  `erp` and `*.erp`, both pointing at the server, so later names need nothing more from them. dev,
+  testing and error tracking are `noindex` and behind a login.
 - **Prod gets its own server before the first school goes live** (owner, 2026-11-28: the first school
   has ~700 employees and several thousand students). About 8 vCPU / 16–24 GB for prod; dev and
   testing stay on the small server. One server is fine only while there is no real data.
