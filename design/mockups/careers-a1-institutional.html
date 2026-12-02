@@ -1,0 +1,857 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Careers mockup · Option A1 · Refined institutional</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Spectral:wght@400;500;600&family=Public+Sans:wght@400;500;600;700&family=Amiri:wght@400;700&family=Noto+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#EAF4F1; --bg-2:#DDEEE9; --surface:#fff; --surface-2:#F5FAF8; --line:#DCE9E5;
+  --text:#11302B; --muted:#5D7671; --primary:#0B7A68; --primary-deep:#0A5E51; --primary-soft:#D5EFE8;
+  --accent:#FFC43D; --accent-ink:#4A3400; --accent-soft:#FFF1C9;
+  --danger:#C8392D; --danger-soft:#FDE3DF; --success:#1F9A62;
+  --shadow:0 1px 2px rgba(11,72,62,.06),0 10px 30px -12px rgba(11,72,62,.18);
+  --font:"Plus Jakarta Sans",system-ui,sans-serif; --display:"Plus Jakarta Sans",system-ui,sans-serif;
+  color-scheme:light;
+}
+:root[lang=ar]{--font:"IBM Plex Sans Arabic","Plus Jakarta Sans",system-ui,sans-serif;--display:"Tajawal","IBM Plex Sans Arabic",system-ui,sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:#cfd8d5;color:var(--text);font-family:var(--font);font-size:16px;line-height:1.55;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:inherit}
+:focus-visible{outline:3px solid color-mix(in srgb,var(--primary) 55%,transparent);outline-offset:2px}
+[dir=rtl] .flip{transform:scaleX(-1)}
+bdi{white-space:nowrap}
+.ic{inline-size:1.2em;block-size:1.2em;flex:none;vertical-align:-.22em}
+.num{font-variant-numeric:tabular-nums}
+.vh{position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%)}
+
+.site{container:site/inline-size;background:var(--bg);min-block-size:100vh}
+.wrap{max-inline-size:1160px;margin-inline:auto;padding-inline:32px}
+
+/* header */
+.top{background:var(--surface);border-block-end:1px solid var(--line)}
+.top .wrap{display:flex;align-items:center;gap:28px;block-size:72px}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--primary-deep)}
+.brand b{font-family:var(--display);font-weight:800;font-size:19px;color:var(--text)}
+.nav{display:flex;gap:4px;margin-inline-start:auto}
+.nav a{text-decoration:none;padding:8px 12px;border-radius:10px;color:var(--muted);font-weight:500;font-size:15px}
+.nav a[aria-current]{color:var(--primary-deep);background:var(--primary-soft);font-weight:700}
+.lang{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 14px;font-weight:600;font-size:14px;cursor:pointer;text-decoration:none}
+.burger{display:none;border:0;background:var(--surface-2);border-radius:12px;inline-size:42px;block-size:42px;place-items:center}
+
+/* hero */
+.hero{background:var(--primary);color:#fff;position:relative;overflow:hidden;border-end-start-radius:40px;border-end-end-radius:40px}
+.hero .wrap{display:grid;grid-template-columns:1.1fr .9fr;align-items:end;gap:24px;padding-block:56px 92px;position:relative}
+.crumb{display:inline-flex;gap:8px;align-items:center;background:rgba(255,255,255,.12);padding:6px 12px;border-radius:999px;font-size:13.5px;font-weight:600;color:#e6f6f2}
+.hero h1{font-family:var(--display);font-size:clamp(40px,5.4vw,64px);line-height:1.02;letter-spacing:-.02em;margin:16px 0 14px;font-weight:800}
+:root[lang=ar] .hero h1{letter-spacing:0;line-height:1.15}
+.hero p{max-inline-size:52ch;color:#d9f1ea;font-size:17px;margin:0}
+.scene{justify-self:end;inline-size:100%;max-inline-size:400px;block-size:230px;position:relative}
+.scene .sun{position:absolute;inset-inline-end:40px;inset-block-start:0;inline-size:120px;block-size:120px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 18px rgba(255,196,61,.18),0 0 0 40px rgba(255,196,61,.08)}
+.scene .bld{position:absolute;inset-block-end:-92px;inset-inline-start:30px;inline-size:300px;block-size:210px;background:#E7F5F0;border-radius:16px 16px 0 0}
+.scene .bld::before{content:"";position:absolute;inset-inline-start:110px;inset-block-start:-56px;inline-size:80px;block-size:80px;background:#E7F5F0;border-radius:40px 40px 0 0}
+.scene .bld i{position:absolute;inline-size:34px;block-size:38px;border-radius:17px 17px 4px 4px;background:var(--primary-soft)}
+.scene .bld i:nth-child(1){inset-inline-start:24px;inset-block-start:26px}
+.scene .bld i:nth-child(2){inset-inline-start:76px;inset-block-start:26px;background:var(--accent)}
+.scene .bld i:nth-child(3){inset-inline-end:76px;inset-block-start:26px}
+.scene .bld i:nth-child(4){inset-inline-end:24px;inset-block-start:26px}
+.scene .bld b{position:absolute;inset-inline-start:128px;inset-block-start:70px;inline-size:44px;block-size:60px;border-radius:22px 22px 0 0;background:var(--primary-deep)}
+.scene .tree{position:absolute;inset-block-end:-92px;inset-inline-start:-6px;inline-size:56px;block-size:56px;border-radius:50%;background:#53B79E}
+
+/* filter card */
+.finder{position:relative;margin-block-start:-44px;background:var(--surface);border-radius:20px;box-shadow:var(--shadow);padding:14px;display:grid;grid-template-columns:1.6fr repeat(3,1fr);gap:10px}
+.field-s{position:relative}
+.field-s label{position:absolute;inset-inline-start:16px;inset-block-start:8px;font-size:11.5px;font-weight:700;color:var(--muted)}
+.field-s input,.field-s select{inline-size:100%;block-size:58px;border:1px solid var(--line);background:var(--surface-2);border-radius:14px;padding:22px 16px 6px;appearance:none;font-weight:600;font-size:15px}
+.field-s .ic{position:absolute;inset-inline-end:14px;inset-block-start:20px;color:var(--muted);pointer-events:none}
+.field-s input::placeholder{color:#8aa19c;font-weight:500}
+.chips{display:none}
+
+/* job list */
+.listhead{display:flex;align-items:baseline;justify-content:space-between;margin-block:36px 14px}
+.listhead h2{font-family:var(--display);font-size:22px;margin:0;font-weight:800}
+.listhead span{color:var(--muted);font-size:14px}
+.jobs{list-style:none;margin:0;padding:0;background:var(--surface);border-radius:20px;box-shadow:var(--shadow);overflow:hidden}
+.job{display:grid;grid-template-columns:1fr auto auto;gap:24px;align-items:center;padding:20px 24px;border-block-end:1px solid var(--line);text-decoration:none;color:inherit}
+.job:last-child{border-block-end:0}
+.job:hover{background:var(--surface-2)}
+.job h3{margin:0 0 6px;font-size:17.5px;font-weight:700;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.badge-new{background:var(--accent);color:var(--accent-ink);font-size:12px;font-weight:800;padding:2px 9px;border-radius:999px}
+.meta{display:flex;flex-wrap:wrap;gap:6px}
+.tag{background:var(--primary-soft);color:var(--primary-deep);font-size:13px;font-weight:600;padding:3px 10px;border-radius:8px}
+.tag.plain{background:var(--surface-2);color:var(--muted);border:1px solid var(--line)}
+.due{text-align:end;font-size:14px;color:var(--muted);white-space:nowrap}
+.due b{display:block;color:var(--text);font-size:15px}
+.due.soon b{color:#B4570F}
+.go{inline-size:40px;block-size:40px;border-radius:12px;display:grid;place-items:center;background:var(--primary-soft);color:var(--primary-deep)}
+.pad-b{padding-block-end:64px}
+
+/* empty */
+.empty{background:var(--surface);border-radius:20px;box-shadow:var(--shadow);padding:56px 24px;text-align:center}
+.empty .art{inline-size:120px;block-size:84px;margin:0 auto 18px;position:relative}
+.empty .art i{position:absolute;inset-block-end:0;inset-inline-start:16px;inline-size:88px;block-size:56px;border-radius:10px;background:var(--primary-soft)}
+.empty .art i::after{content:"";position:absolute;inset-inline-start:12px;inset-block-start:14px;inline-size:40px;block-size:6px;border-radius:3px;background:#B7DDD3;box-shadow:0 14px 0 #B7DDD3}
+.empty .art b{position:absolute;inset-inline-end:6px;inset-block-start:0;inline-size:40px;block-size:40px;border-radius:50%;background:var(--accent)}
+.empty h2{font-family:var(--display);font-size:24px;margin:0 0 8px}
+.empty p{color:var(--muted);max-inline-size:44ch;margin:0 auto 20px}
+
+/* buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:14px;padding:14px 22px;font-weight:700;font-size:16px;cursor:pointer;text-decoration:none}
+.btn-primary{background:var(--primary);color:#fff}
+.btn-primary:hover{background:var(--primary-deep)}
+.btn-sun{background:var(--accent);color:var(--accent-ink)}
+.btn-ghost{background:var(--surface);color:var(--primary-deep);border:1px solid var(--line)}
+.btn-block{inline-size:100%}
+
+/* job detail */
+.jhead{background:var(--primary);color:#fff;border-end-start-radius:40px;border-end-end-radius:40px}
+.jhead .wrap{padding-block:28px 48px}
+.backlink{display:inline-flex;align-items:center;gap:8px;color:#d9f1ea;text-decoration:none;font-weight:600;font-size:14.5px}
+.jhead h1{font-family:var(--display);font-size:clamp(30px,4vw,44px);line-height:1.1;margin:16px 0 14px;font-weight:800;max-inline-size:24ch}
+.jhead .meta .tag{background:rgba(255,255,255,.14);color:#fff}
+.jgrid{display:grid;grid-template-columns:1fr 340px;gap:28px;align-items:start;margin-block-start:-24px}
+.article{background:var(--surface);border-radius:20px;box-shadow:var(--shadow);padding:32px 36px}
+.article h2{font-family:var(--display);font-size:20px;margin:28px 0 10px;font-weight:800}
+.article h2:first-child{margin-block-start:0}
+.article p{margin:0;max-inline-size:66ch}
+.article ul{margin:0;padding-inline-start:0;list-style:none;display:grid;gap:10px;max-inline-size:66ch}
+.article li{position:relative;padding-inline-start:26px}
+.article li::before{content:"";position:absolute;inset-inline-start:4px;inset-block-start:.6em;inline-size:9px;block-size:9px;border-radius:3px;background:var(--accent)}
+.side{position:sticky;inset-block-start:16px;display:grid;gap:16px}
+.card{background:var(--surface);border-radius:20px;box-shadow:var(--shadow);padding:22px}
+.deadline{display:flex;gap:14px;align-items:center;background:var(--accent-soft);border-radius:14px;padding:14px;margin-block-end:16px}
+.deadline .d{inline-size:54px;block-size:58px;border-radius:12px;background:var(--surface);display:grid;place-items:center;text-align:center;line-height:1.05;font-weight:800;font-size:22px;color:var(--accent-ink)}
+.deadline .d small{display:block;font-size:11px;font-weight:700}
+.deadline span{font-size:13.5px;color:var(--accent-ink)}
+.deadline strong{display:block;font-size:16px}
+.facts{margin:0;display:grid;gap:12px}
+.facts div{display:flex;justify-content:space-between;gap:12px;font-size:14.5px;border-block-end:1px dashed var(--line);padding-block-end:10px}
+.facts div:last-child{border:0;padding:0}
+.facts dt{color:var(--muted)}
+.facts dd{margin:0;font-weight:600;text-align:end}
+.card h3{margin:0 0 12px;font-size:15px}
+.hint{color:var(--muted);font-size:13.5px;margin:10px 0 0;text-align:center}
+.share{display:flex;gap:8px;flex-wrap:wrap}
+.share a{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px 11px;font-size:13.5px;font-weight:600;text-decoration:none;color:var(--text);background:var(--surface-2)}
+.applybar{display:none}
+
+/* apply */
+.ahead .wrap{padding-block:28px 40px;max-inline-size:824px}
+.ahead h1{font-size:clamp(28px,3.4vw,38px)}
+.form{max-inline-size:760px;margin-inline:auto;margin-block-start:-24px;background:var(--surface);border-radius:20px;box-shadow:var(--shadow);padding:8px 36px 32px}
+.errbox{display:flex;gap:10px;align-items:center;background:var(--danger-soft);color:#8E241B;border-radius:12px;padding:12px 14px;font-weight:600;font-size:14.5px;margin-block:24px 0}
+fieldset{border:0;margin:0;padding:28px 0 4px;border-block-end:1px solid var(--line)}
+fieldset:last-of-type{border:0}
+legend{display:flex;align-items:center;gap:12px;font-family:var(--display);font-weight:800;font-size:19px;padding:0;margin-block-end:18px;float:inline-start;inline-size:100%}
+legend + *{clear:both}
+legend i{font-style:normal;inline-size:30px;block-size:30px;border-radius:50%;background:var(--primary-soft);color:var(--primary-deep);display:grid;place-items:center;font-size:14px;font-family:var(--font)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.f{margin-block-end:18px}
+.f > label,.f .lbl{display:flex;gap:8px;align-items:baseline;font-weight:600;font-size:14.5px;margin-block-end:6px}
+.opt{color:var(--muted);font-weight:500;font-size:13px}
+.in{inline-size:100%;block-size:50px;border:1.5px solid #CFE0DB;border-radius:12px;padding-inline:14px;background:var(--surface);font-size:16px}
+textarea.in{block-size:110px;padding-block:12px;resize:vertical}
+.in:focus{border-color:var(--primary);outline:3px solid var(--primary-soft);outline-offset:0}
+.f .help{font-size:13px;color:var(--muted);margin:6px 0 0}
+.phone{display:flex;gap:8px}
+.phone .cc{flex:none;inline-size:84px;display:flex;align-items:center;justify-content:center;gap:6px;border:1.5px solid #CFE0DB;border-radius:12px;background:var(--surface-2);font-weight:600;direction:ltr}
+.phone .in{direction:ltr;text-align:start}
+.f.err .in{border-color:var(--danger);background:#FFF8F7}
+.f.err > label{color:#8E241B}
+.f .errmsg{display:flex;gap:6px;align-items:center;color:var(--danger);font-size:13.5px;font-weight:600;margin:7px 0 0}
+.drop{border:2px dashed #A9D3C8;border-radius:16px;background:var(--surface-2);padding:26px 20px;display:flex;gap:16px;align-items:center}
+.drop .up{inline-size:52px;block-size:52px;border-radius:14px;background:var(--primary-soft);color:var(--primary-deep);display:grid;place-items:center;flex:none}
+.drop .up .ic{inline-size:26px;block-size:26px}
+.drop b{display:block;font-size:16px}
+.drop span{font-size:14px;color:var(--muted)}
+.drop .rules{display:block;font-size:13px;margin-block-start:2px}
+.drop u{color:var(--primary);font-weight:700;text-decoration-thickness:2px;text-underline-offset:3px;cursor:pointer}
+.choices{display:flex;flex-wrap:wrap;gap:8px}
+.choice{display:inline-flex;align-items:center;gap:8px;border:1.5px solid #CFE0DB;border-radius:12px;padding:10px 14px;font-weight:600;font-size:14.5px;cursor:pointer}
+.choice input{accent-color:var(--primary);margin:0}
+.choice:has(input:checked){border-color:var(--primary);background:var(--primary-soft);color:var(--primary-deep)}
+.consent{display:flex;gap:12px;align-items:flex-start;background:var(--surface-2);border-radius:12px;padding:14px;font-size:14.5px;margin-block:8px 22px}
+.consent input{inline-size:20px;block-size:20px;accent-color:var(--primary);margin:2px 0 0;flex:none}
+.consent a{color:var(--primary);font-weight:700}
+
+/* success */
+.okwrap{max-inline-size:620px;margin-inline:auto;padding-block:56px 72px}
+.ok{background:var(--surface);border-radius:24px;box-shadow:var(--shadow);overflow:hidden;text-align:center}
+.ok .band{background:var(--primary);padding:40px 24px 64px;position:relative}
+.ok .tick{inline-size:84px;block-size:84px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;margin-inline:auto;box-shadow:0 0 0 14px rgba(255,196,61,.2)}
+.ok .tick .ic{inline-size:42px;block-size:42px;stroke-width:2.6}
+.ok h1{font-family:var(--display);color:#fff;font-size:32px;margin:22px 0 6px;font-weight:800}
+.ok .band p{color:#d9f1ea;margin:0}
+.ref{margin:-34px 24px 0;background:var(--surface);border:2px dashed #A9D3C8;border-radius:16px;padding:16px;position:relative}
+.ref span{display:block;color:var(--muted);font-size:13.5px;font-weight:600}
+.ref strong{display:block;font-size:30px;letter-spacing:.06em;color:var(--primary-deep);direction:ltr}
+.ref small{color:var(--muted)}
+.next{text-align:start;padding:24px 32px 8px}
+.next h2{font-size:17px;margin:0 0 12px}
+.next ol{margin:0;padding:0;list-style:none;counter-reset:s;display:grid;gap:12px}
+.next li{counter-increment:s;display:flex;gap:12px;align-items:flex-start;font-size:15px}
+.next li::before{content:counter(s);flex:none;inline-size:26px;block-size:26px;border-radius:50%;background:var(--primary-soft);color:var(--primary-deep);display:grid;place-items:center;font-weight:800;font-size:13px}
+:root[lang=ar] .next li::before{content:counter(s,arabic-indic)}
+.okbtns{display:flex;gap:10px;justify-content:center;padding:20px 24px 32px;flex-wrap:wrap}
+
+/* footer */
+.foot{margin-block-start:24px;background:#0F2F2A;color:#bcd6cf;font-size:14px}
+.foot .wrap{display:flex;gap:24px;align-items:center;flex-wrap:wrap;padding-block:28px}
+.foot b{color:#fff;font-family:var(--display);font-size:16px}
+.foot .sp{flex:1}
+.foot a{color:#bcd6cf}
+
+/* ---------- phone ---------- */
+@container site (max-width:760px){
+  .wrap{padding-inline:18px}
+  .top .wrap{block-size:62px;gap:10px}
+  .nav{display:none}
+  .lang{margin-inline-start:auto;padding:7px 12px}
+  .burger{display:grid}
+  .hero{border-end-start-radius:28px;border-end-end-radius:28px}
+  .hero .wrap{grid-template-columns:1fr;padding-block:28px 76px}
+  .hero p{font-size:15.5px}
+  .scene{position:absolute;inset-inline-end:-70px;inset-block-start:-60px;inline-size:170px;block-size:170px;opacity:.9}
+  .scene .bld,.scene .tree{display:none}
+  .scene .sun{inline-size:110px;block-size:110px;inset-inline-end:30px;inset-block-start:20px}
+  .hero h1,.hero .crumb,.hero p{position:relative}
+  .finder{grid-template-columns:1fr;padding:10px;margin-block-start:-48px}
+  .finder .sel{display:none}
+  .chips{display:flex;gap:8px;overflow-x:auto;margin-block-start:14px;padding-block-end:4px;scrollbar-width:none}
+  .chips button{flex:none;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:8px 14px;font-weight:600;font-size:14px;display:inline-flex;gap:6px;align-items:center}
+  .chips button.on{background:var(--text);color:#fff;border-color:var(--text)}
+  .listhead{margin-block:22px 10px}
+  .listhead h2{font-size:19px}
+  .job{grid-template-columns:1fr auto;gap:10px 12px;padding:16px}
+  .job h3{font-size:16.5px}
+  .job .due{grid-column:1/-1;grid-row:3;text-align:start;display:flex;gap:6px;font-size:13.5px}
+  .job .due b{display:inline;font-size:13.5px}
+  .job .go{grid-row:1/3;grid-column:2;align-self:center;inline-size:34px;block-size:34px}
+  .jhead{border-end-start-radius:28px;border-end-end-radius:28px}
+  .jhead .wrap{padding-block:18px 40px}
+  .jgrid{grid-template-columns:1fr;gap:16px}
+  .side{position:static;order:-1}
+  .side .card.cta .btn,.side .card.cta .hint{display:none}
+  .article{padding:22px 20px}
+  .applybar{display:flex;position:sticky;inset-block-end:0;gap:10px;align-items:center;background:var(--surface);border-block-start:1px solid var(--line);padding:12px 18px;margin-block-start:20px;box-shadow:0 -8px 20px -12px rgba(11,72,62,.25)}
+  .applybar div{font-size:13px;color:var(--muted);line-height:1.3}
+  .applybar b{display:block;color:var(--text);font-size:14.5px}
+  .applybar .btn{margin-inline-start:auto;padding:12px 18px}
+  .form{padding:4px 18px 24px;border-radius:18px}
+  .row2{grid-template-columns:1fr}
+  .drop{flex-direction:column;text-align:center;padding:22px 16px}
+  .next{padding:22px 20px 4px}
+  .ok h1{font-size:27px}
+  .ref strong{font-size:25px}
+  .okwrap{padding-block:24px 48px}
+  .foot .wrap{flex-direction:column;align-items:flex-start;gap:6px}
+  .foot .sp{display:none}
+}
+@media (prefers-reduced-motion:no-preference){
+  .hero .sun{animation:rise .9s cubic-bezier(.2,.8,.2,1) both}
+  @keyframes rise{from{transform:translateY(40px);opacity:0}}
+}
+
+/* ===== variant ===== */
+:root{
+  --bg:#F6F3EC; --surface:#FFFFFF; --surface-2:#FAF8F3; --line:#E4DED1;
+  --text:#18233A; --muted:#5E6678; --primary:#1B2A47; --primary-deep:#121D33; --primary-soft:#E9ECF2;
+  --accent:#8E2C3A; --accent-ink:#fff; --accent-soft:#F6E9EA; --gold:#C2A26B;
+  --danger:#B3261E; --danger-soft:#FBEAE8;
+  --shadow:0 1px 0 #E4DED1,0 18px 40px -28px rgba(18,29,51,.35);
+  --font:"Public Sans",system-ui,sans-serif; --display:"Spectral",Georgia,serif;
+}
+:root[lang=ar]{--font:"Noto Sans Arabic","Public Sans",sans-serif;--display:"Amiri","Noto Sans Arabic",serif}
+body{background:#cfcbc2}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.brand{color:var(--primary)}
+.brand b{font-weight:600;font-size:21px;letter-spacing:-.005em}
+:root[lang=ar] .brand b{font-weight:700;font-size:23px}
+.nav a{border-radius:0;padding:8px 2px;margin-inline:10px;color:var(--muted)}
+.nav a[aria-current]{background:none;color:var(--text);font-weight:600;box-shadow:inset 0 -2px 0 var(--accent)}
+.lang{border-radius:4px}
+.burger{border-radius:4px}
+
+.hero{border-radius:0;background-color:var(--primary);
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='120'%3E%3Cpath d='M8 120V52a28 28 0 0 1 56 0v68' fill='none' stroke='%23C2A26B' stroke-opacity='.16'/%3E%3Cpath d='M0 119.5h72' stroke='%23C2A26B' stroke-opacity='.12'/%3E%3C/svg%3E");
+  background-position:center bottom;box-shadow:inset 0 -3px 0 var(--accent)}
+.hero::before{content:"";position:absolute;inset:0;background:linear-gradient(to right,var(--primary) 38%,rgba(27,42,71,.55) 70%,rgba(27,42,71,.2))}
+[dir=rtl] .hero::before{background:linear-gradient(to left,var(--primary) 38%,rgba(27,42,71,.55) 70%,rgba(27,42,71,.2))}
+.hero .wrap{align-items:center;padding-block:60px 100px}
+.crumb{background:none;padding:0;border-radius:0;color:var(--gold);font-weight:500;letter-spacing:.02em;gap:10px}
+.crumb::before{content:"";inline-size:28px;block-size:1px;background:var(--gold)}
+.hero h1{font-weight:500;letter-spacing:-.015em;font-size:clamp(44px,5.8vw,72px);line-height:1.02;margin-block:18px 18px}
+:root[lang=ar] .hero h1{font-weight:700;line-height:1.3;letter-spacing:0}
+.hero p{color:#D5DAE4;font-size:17.5px}
+.crest{justify-self:end;inline-size:250px;block-size:auto;color:var(--gold);margin-inline-end:30px}
+
+.finder{border-radius:6px;padding:12px;box-shadow:0 1px 0 var(--line),0 24px 48px -26px rgba(18,29,51,.45)}
+.field-s input,.field-s select{border-radius:4px;background:var(--surface-2);border-color:var(--line)}
+.field-s label{font-weight:600;letter-spacing:.01em}
+.listhead h2{font-weight:500;font-size:26px}
+:root[lang=ar] .listhead h2{font-weight:700}
+.jobs{border-radius:6px}
+.job h3{font-family:var(--display);font-weight:600;font-size:21px}
+:root[lang=ar] .job h3{font-weight:700;font-size:22px}
+.badge-new{background:none;color:var(--accent);border:1px solid var(--accent);border-radius:3px;font-family:var(--font);font-weight:600;font-size:12px;padding:1px 7px}
+.tag{background:none;color:var(--muted);padding:0;font-weight:500;font-size:14px;border-radius:0}
+.tag + .tag::before{content:"";display:inline-block;inline-size:4px;block-size:4px;border-radius:50%;background:var(--gold);margin-inline-end:10px;vertical-align:middle}
+.tag.plain{background:none;border:0}
+.meta{gap:10px}
+.due b{font-family:var(--display);font-weight:600;font-size:18px}
+:root[lang=ar] .due b{font-weight:700}
+.due.soon b{color:var(--accent)}
+.go{border-radius:50%;background:none;border:1px solid var(--line);color:var(--primary)}
+.job:hover .go{background:var(--primary);color:#fff;border-color:var(--primary)}
+.job:hover{background:var(--surface-2)}
+
+.empty{border-radius:6px}
+.empty .art{display:none}
+.empty h2{font-weight:500;font-size:28px}
+
+.btn{border-radius:4px;font-weight:600}
+.btn-primary{background:var(--accent)}
+.btn-primary:hover{background:#74222F}
+.btn-ghost{color:var(--primary)}
+
+.jhead{border-radius:0;background:var(--primary);box-shadow:inset 0 -3px 0 var(--accent)}
+.backlink{color:var(--gold)}
+.jhead h1{font-weight:500;letter-spacing:-.01em}
+:root[lang=ar] .jhead h1{font-weight:700;line-height:1.35}
+.jhead .meta .tag{background:none;color:#D5DAE4}
+.article,.card,.form{border-radius:6px}
+.article h2,.card h3{font-weight:600}
+.article h2{font-size:22px}
+:root[lang=ar] .article h2{font-weight:700}
+.article li::before{inline-size:14px;block-size:1px;border-radius:0;background:var(--gold);inset-block-start:.8em;inset-inline-start:0}
+.deadline{background:var(--surface-2);border:1px solid var(--line);border-radius:4px}
+.deadline .d{border-radius:2px;background:var(--primary);color:#fff;font-family:var(--display);font-weight:600}
+.deadline .d small{color:var(--gold);font-family:var(--font)}
+.deadline span,.deadline strong{color:var(--text)}
+.share a{border-radius:4px}
+
+.errbox{border-radius:4px;border-inline-start:3px solid var(--danger)}
+legend{font-weight:600;font-size:22px}
+:root[lang=ar] legend{font-weight:700}
+legend i{border-radius:0;background:none;border:1px solid var(--gold);color:var(--primary);font-family:var(--display);font-size:16px}
+.in{border-radius:4px;border:1px solid #CDC6B6}
+.in:focus{border-color:var(--primary);outline:3px solid var(--primary-soft)}
+.phone .cc{border-radius:4px;border:1px solid #CDC6B6}
+.f.err .in{border-color:var(--danger);background:#FFF9F8;box-shadow:inset 3px 0 0 var(--danger)}
+[dir=rtl] .f.err .in{box-shadow:inset -3px 0 0 var(--danger)}
+.drop{border-radius:6px;border:1.5px dashed #BFB6A2}
+.drop .up{border-radius:50%;background:none;border:1px solid var(--gold);color:var(--primary)}
+.drop u{color:var(--accent)}
+.choice{border-radius:4px;border:1px solid #CDC6B6}
+.choice:has(input:checked){border-color:var(--primary);background:var(--primary-soft);color:var(--primary)}
+.choice input,.consent input{accent-color:var(--primary)}
+.consent{border-radius:4px}
+.consent a{color:var(--accent)}
+
+.ok{border-radius:6px}
+.ok .band{background:var(--primary);box-shadow:inset 0 -3px 0 var(--accent)}
+.ok h1{font-weight:500;font-size:36px}
+:root[lang=ar] .ok h1{font-weight:700}
+.ok .band p{color:#D5DAE4}
+.ref{border-radius:4px;border:1px solid var(--gold);outline:1px solid var(--gold);outline-offset:-6px}
+.ref strong{font-family:var(--display);font-weight:500;color:var(--primary)}
+.next li::before{border-radius:0;background:none;border:1px solid var(--gold);color:var(--primary);font-family:var(--display)}
+.foot{background:var(--primary-deep);color:#AEB6C6;box-shadow:inset 0 3px 0 var(--accent)}
+.foot a{color:#AEB6C6}
+.foot b{font-weight:600;font-size:18px}
+.tickmark{inline-size:88px;block-size:88px;margin-inline:auto;color:var(--gold)}
+
+@container site (max-width:760px){
+  .hero .wrap{padding-block:30px 84px}
+  .hero::before{background:var(--primary);opacity:.82}
+  .crest{position:absolute;inset-inline-end:-6px;inset-block-start:14px;inline-size:116px;margin:0;opacity:.55}
+  .hero .crumb,.hero h1,.hero p{position:relative}
+  .hero h1{font-size:44px}
+  .job h3{font-size:19px}
+  .listhead h2{font-size:22px}
+}
+@container site (max-width:760px){ .job .due b{font-family:var(--font);font-weight:700;font-size:13.5px} }
+
+</style>
+<script>/* Shared mockup content: placeholder school, sample jobs, EN + AR copy. */
+const TODAY = new Date('2026-12-03');
+
+const JOBS = [
+  { id: 'eng-primary', dept: 'languages', stage: 'primary', type: 'full', deadline: '2026-12-20', posted: '2026-12-01', isNew: true,
+    title: { en: 'English Teacher, Primary', ar: 'معلم/ة لغة إنجليزية – المرحلة الابتدائية' } },
+  { id: 'math-sec', dept: 'math', stage: 'secondary', type: 'full', deadline: '2026-12-31', posted: '2026-11-30', isNew: true,
+    title: { en: 'Mathematics Teacher, IGCSE', ar: 'معلم/ة رياضيات – IGCSE' } },
+  { id: 'kg-home', dept: 'kg', stage: 'kg', type: 'full', deadline: '2027-01-15', posted: '2026-11-22', isNew: false,
+    title: { en: 'KG Homeroom Teacher', ar: 'معلمة فصل – رياض الأطفال' } },
+  { id: 'arabic-prep', dept: 'arabic', stage: 'prep', type: 'full', deadline: '2027-01-10', posted: '2026-11-18', isNew: false,
+    title: { en: 'Arabic Language Teacher', ar: 'معلم/ة لغة عربية' } },
+  { id: 'nurse', dept: 'health', stage: 'all', type: 'part', deadline: '2026-12-28', posted: '2026-11-15', isNew: false,
+    title: { en: 'School Nurse', ar: 'ممرض/ة المدرسة' } },
+  { id: 'bus', dept: 'transport', stage: 'all', type: 'part', deadline: '2026-12-08', posted: '2026-11-10', isNew: false,
+    title: { en: 'Bus Supervisor', ar: 'مشرف/ة حافلة' } },
+  { id: 'accountant', dept: 'finance', stage: 'admin', type: 'full', deadline: '2027-01-05', posted: '2026-11-12', isNew: false,
+    title: { en: 'Accountant', ar: 'محاسب/ة' } },
+];
+
+const T = {
+  en: {
+    school: 'Al-Noor School', schoolShort: 'Al-Noor', city: 'New Cairo',
+    nav: { about: 'About', admissions: 'Admissions', news: 'News', careers: 'Careers', contact: 'Contact', menu: 'Menu' },
+    langSwitch: 'العربية',
+    home: {
+      title: 'Join our team',
+      intro: 'We are a K–12 school in New Cairo with 1,200 students and 140 staff. We look for teachers and staff who like children, plan their lessons and keep learning.',
+      search: 'Search jobs', searchPh: 'Job title or subject',
+      dept: 'Department', stage: 'Stage', type: 'Type', any: 'All', filters: 'Filters', clear: 'Clear filters',
+      count: n => `${n} open positions`,
+      applyBy: 'Apply by', daysLeft: d => d === 1 ? '1 day left' : `${d} days left`,
+      newBadge: 'New', view: 'View job',
+      closingSoon: 'Closing soon',
+    },
+    empty: {
+      title: 'No open positions right now',
+      body: 'New jobs are posted here first, usually at the start of each term. Check back in January.',
+      cta: 'Go to the school website',
+    },
+    depts: { languages: 'Languages', math: 'Mathematics', kg: 'Kindergarten', arabic: 'Arabic', health: 'Health office', transport: 'Transport', finance: 'Finance' },
+    stages: { primary: 'Primary', secondary: 'Secondary', kg: 'KG', prep: 'Preparatory', all: 'All stages', admin: 'Administration' },
+    types: { full: 'Full-time', part: 'Part-time' },
+    job: {
+      back: 'All jobs',
+      posted: 'Posted',
+      about: 'About the role',
+      aboutText: 'You will teach English to Grades 3 and 4 in our British-curriculum primary section: two classes of 24 students each. You will work with a team of five English teachers and a section head who observes and coaches every term.',
+      resp: 'What you will do',
+      respList: [
+        'Plan and teach 22 lessons a week following the Cambridge Primary English framework.',
+        'Assess reading and writing every half-term and share progress with parents.',
+        'Support students who need extra help, together with the learning-support team.',
+        'Take part in weekly planning meetings and one after-school club.',
+      ],
+      req: 'What you need',
+      reqList: [
+        'A degree in English, education or a related field.',
+        'At least 2 years of teaching English to primary students.',
+        'Strong spoken and written English (IELTS 7 or equivalent).',
+      ],
+      nice: 'Good to have',
+      niceList: ['A CELTA, TKT or PGCE.', 'Experience with phonics programmes.'],
+      offer: 'What we offer',
+      offerList: [
+        'Salary based on experience, paid on the 25th of each month.',
+        'Medical insurance from the first month.',
+        '50% off school fees for your children.',
+        'Paid training every term.',
+      ],
+      facts: 'Key facts',
+      factDept: 'Department', factStage: 'Stage', factType: 'Type', factStart: 'Start date', factLoc: 'Location', factSalary: 'Salary',
+      start: 'February 2027', salary: 'Discussed at interview',
+      deadline: 'Deadline',
+      apply: 'Apply for this job',
+      applyShort: 'Apply',
+      share: 'Share', copy: 'Copy link', whatsapp: 'WhatsApp', facebook: 'Facebook', linkedin: 'LinkedIn',
+      applyTime: 'Takes about 5 minutes. Have your CV ready.',
+    },
+    apply: {
+      title: 'Apply',
+      for: 'Applying for',
+      steps: ['Your details', 'CV', 'Questions'],
+      s1: 'Your details', s2: 'Your CV', s3: 'A few questions', s4: 'Anything else?',
+      name: 'Full name', nameV: 'Mariam Adel Hassan',
+      phone: 'Mobile number', phoneV: '010 123',
+      phoneErr: 'Enter an 11-digit mobile number, like <bdi>010 1234 5678</bdi>.',
+      email: 'Email', emailV: 'mariam.adel@example.com',
+      nid: 'National ID', optional: 'Optional', nidHint: '14 digits. We only use it if you are hired.',
+      cv: 'CV', cvDrop: 'Drag your CV here', cvOr: 'or', cvBrowse: 'choose a file', cvRules: 'PDF or DOCX, up to 5 MB',
+      note: 'Note to the hiring team', noteHint: 'Optional. Up to 500 characters.', notePh: 'Tell us anything that is not in your CV.',
+      q1: 'How many years have you taught English to primary students?',
+      q1opts: ['Less than 2', '2 to 5', '6 to 10', 'More than 10'],
+      q2: 'Can you start in February 2027?',
+      yes: 'Yes', no: 'No',
+      consent1: 'I agree that Al-Noor School may store and use my details to review this application, as described in the ',
+      consentLink: 'privacy notice',
+      consent2: '.',
+      submit: 'Send application',
+      errSummary: 'Check the mobile number before sending.',
+      required: 'Required',
+    },
+    success: {
+      title: 'Application received',
+      body: 'Thank you, Mariam. We have sent a copy to mariam.adel@example.com.',
+      ref: 'Reference number',
+      refHint: 'Keep it if you need to contact us about this application.',
+      next: 'What happens next',
+      nextList: [
+        'The hiring team reviews applications after the deadline, 20 December.',
+        'If you are shortlisted, we call you within two weeks to book an interview.',
+        'Either way, we email you when a decision is made.',
+      ],
+      more: 'See other jobs',
+      home: 'Back to the school website',
+    },
+    footer: { addr: '90th Street, New Cairo, Egypt', rights: '© 2026 Al-Noor School', privacy: 'Privacy notice', phone: '+20 2 2345 6789' },
+  },
+  ar: {
+    school: 'مدرسة النور', schoolShort: 'النور', city: 'القاهرة الجديدة',
+    nav: { about: 'عن المدرسة', admissions: 'القبول', news: 'الأخبار', careers: 'الوظائف', contact: 'اتصل بنا', menu: 'القائمة' },
+    langSwitch: 'English',
+    home: {
+      title: 'انضم إلى فريقنا',
+      intro: 'نحن مدرسة من الروضة حتى الثانوية في القاهرة الجديدة، فيها ١٢٠٠ طالب و١٤٠ موظفًا. نبحث عن معلمين وموظفين يحبون الأطفال، ويحضّرون دروسهم، ويواصلون التعلّم.',
+      search: 'ابحث في الوظائف', searchPh: 'المسمّى الوظيفي أو المادة',
+      dept: 'القسم', stage: 'المرحلة', type: 'نوع الدوام', any: 'الكل', filters: 'تصفية', clear: 'مسح التصفية',
+      count: n => `${num(n,'ar')} وظائف متاحة`,
+      applyBy: 'التقديم حتى', daysLeft: d => d === 1 ? 'يوم واحد متبقٍ' : (d <= 10 ? `${num(d,'ar')} أيام متبقية` : `${num(d,'ar')} يومًا متبقيًا`),
+      newBadge: 'جديد', view: 'عرض الوظيفة',
+      closingSoon: 'يُغلق قريبًا',
+    },
+    empty: {
+      title: 'لا توجد وظائف متاحة حاليًا',
+      body: 'ننشر الوظائف الجديدة هنا أولًا، وغالبًا في بداية كل فصل دراسي. تابعنا مرة أخرى في يناير.',
+      cta: 'الذهاب إلى موقع المدرسة',
+    },
+    depts: { languages: 'اللغات', math: 'الرياضيات', kg: 'رياض الأطفال', arabic: 'اللغة العربية', health: 'العيادة', transport: 'النقل', finance: 'الحسابات' },
+    stages: { primary: 'الابتدائية', secondary: 'الثانوية', kg: 'رياض الأطفال', prep: 'الإعدادية', all: 'كل المراحل', admin: 'الإدارة' },
+    types: { full: 'دوام كامل', part: 'دوام جزئي' },
+    job: {
+      back: 'كل الوظائف',
+      posted: 'نُشرت',
+      about: 'عن الوظيفة',
+      aboutText: 'ستدرّس اللغة الإنجليزية للصفين الثالث والرابع في القسم البريطاني بالمرحلة الابتدائية: فصلان في كل منهما ٢٤ طالبًا. ستعمل مع فريق من خمسة معلمي لغة إنجليزية ورئيس قسم يحضر حصصك ويوجّهك كل فصل دراسي.',
+      resp: 'ماذا ستفعل',
+      respList: [
+        'تخطيط وتدريس ٢٢ حصة أسبوعيًا وفق إطار كامبريدج للغة الإنجليزية في المرحلة الابتدائية.',
+        'تقييم القراءة والكتابة كل نصف فصل ومشاركة التقدّم مع أولياء الأمور.',
+        'دعم الطلاب الذين يحتاجون مساعدة إضافية بالتعاون مع فريق دعم التعلّم.',
+        'المشاركة في اجتماع التخطيط الأسبوعي ونادٍ واحد بعد اليوم الدراسي.',
+      ],
+      req: 'ما المطلوب',
+      reqList: [
+        'شهادة جامعية في اللغة الإنجليزية أو التربية أو مجال قريب.',
+        'خبرة سنتين على الأقل في تدريس الإنجليزية لطلاب المرحلة الابتدائية.',
+        'إجادة الإنجليزية تحدثًا وكتابة (IELTS 7 أو ما يعادلها).',
+      ],
+      nice: 'ميزة إضافية',
+      niceList: ['شهادة CELTA أو TKT أو PGCE.', 'خبرة في برامج تعليم الصوتيات (Phonics).'],
+      offer: 'ماذا نقدّم',
+      offerList: [
+        'راتب حسب الخبرة، يُصرف يوم ٢٥ من كل شهر.',
+        'تأمين طبي من الشهر الأول.',
+        'خصم ٥٠٪ على مصروفات أبنائك الدراسية.',
+        'تدريب مدفوع كل فصل دراسي.',
+      ],
+      facts: 'معلومات أساسية',
+      factDept: 'القسم', factStage: 'المرحلة', factType: 'نوع الدوام', factStart: 'تاريخ البدء', factLoc: 'المكان', factSalary: 'الراتب',
+      start: 'فبراير ٢٠٢٧', salary: 'يُحدَّد في المقابلة',
+      deadline: 'آخر موعد',
+      apply: 'قدّم على هذه الوظيفة',
+      applyShort: 'قدّم الآن',
+      share: 'مشاركة', copy: 'نسخ الرابط', whatsapp: 'واتساب', facebook: 'فيسبوك', linkedin: 'لينكدإن',
+      applyTime: 'يستغرق نحو ٥ دقائق. جهّز سيرتك الذاتية.',
+    },
+    apply: {
+      title: 'التقديم',
+      for: 'التقديم على',
+      steps: ['بياناتك', 'السيرة الذاتية', 'أسئلة'],
+      s1: 'بياناتك', s2: 'سيرتك الذاتية', s3: 'بعض الأسئلة', s4: 'هل تريد إضافة شيء؟',
+      name: 'الاسم بالكامل', nameV: 'مريم عادل حسن',
+      phone: 'رقم الموبايل', phoneV: '010 123',
+      phoneErr: 'أدخل رقم موبايل من ١١ رقمًا، مثل <bdi dir="ltr">010 1234 5678</bdi>.',
+      email: 'البريد الإلكتروني', emailV: 'mariam.adel@example.com',
+      nid: 'الرقم القومي', optional: 'اختياري', nidHint: '١٤ رقمًا. نستخدمه فقط إذا تم تعيينك.',
+      cv: 'السيرة الذاتية', cvDrop: 'اسحب سيرتك الذاتية إلى هنا', cvOr: 'أو', cvBrowse: 'اختر ملفًا', cvRules: 'PDF أو DOCX، حتى ٥ ميجابايت',
+      note: 'رسالة إلى فريق التوظيف', noteHint: 'اختياري. حتى ٥٠٠ حرف.', notePh: 'أخبرنا بأي شيء غير موجود في سيرتك الذاتية.',
+      q1: 'كم سنة درّست اللغة الإنجليزية لطلاب المرحلة الابتدائية؟',
+      q1opts: ['أقل من سنتين', 'من ٢ إلى ٥', 'من ٦ إلى ١٠', 'أكثر من ١٠'],
+      q2: 'هل يمكنك البدء في فبراير ٢٠٢٧؟',
+      yes: 'نعم', no: 'لا',
+      consent1: 'أوافق على أن تحفظ مدرسة النور بياناتي وتستخدمها لمراجعة هذا الطلب، كما هو موضّح في ',
+      consentLink: 'إشعار الخصوصية',
+      consent2: '.',
+      submit: 'إرسال الطلب',
+      errSummary: 'راجع رقم الموبايل قبل الإرسال.',
+      required: 'مطلوب',
+    },
+    success: {
+      title: 'تم استلام طلبك',
+      body: 'شكرًا يا مريم. أرسلنا نسخة إلى <bdi dir="ltr">mariam.adel@example.com</bdi>.',
+      ref: 'الرقم المرجعي',
+      refHint: 'احتفظ به إذا احتجت التواصل معنا بخصوص هذا الطلب.',
+      next: 'ماذا بعد؟',
+      nextList: [
+        'يراجع فريق التوظيف الطلبات بعد آخر موعد، ٢٠ ديسمبر.',
+        'إذا وقع عليك الاختيار، نتصل بك خلال أسبوعين لتحديد موعد المقابلة.',
+        'في كل الأحوال، نرسل لك بريدًا إلكترونيًا عند اتخاذ القرار.',
+      ],
+      more: 'عرض وظائف أخرى',
+      home: 'العودة إلى موقع المدرسة',
+    },
+    footer: { addr: 'شارع التسعين، القاهرة الجديدة، مصر', rights: '© ٢٠٢٦ مدرسة النور', privacy: 'إشعار الخصوصية', phone: '+20 2 2345 6789' },
+  },
+};
+
+const MONTHS = {
+  en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+  ar: ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'],
+};
+const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+function num(n, lang) { const s = String(n); return lang === 'ar' ? s.replace(/\d/g, d => AR_DIGITS[d]) : s; }
+function fmtDate(iso, lang, withYear = true) {
+  const d = new Date(iso);
+  const s = `${num(d.getDate(), lang)} ${MONTHS[lang][d.getMonth()]}`;
+  return withYear ? `${s} ${num(d.getFullYear(), lang)}` : s;
+}
+function daysLeft(iso) { return Math.round((new Date(iso) - TODAY) / 86400000); }
+
+/* Mockup controller: ?lang=en|ar &page=home|empty|job|apply|success &view=desktop|phone &chrome=0 */
+const PAGES = ['home', 'empty', 'job', 'apply', 'success'];
+const PAGE_LABEL = { home: 'Careers home', empty: 'Empty state', job: 'Job detail', apply: 'Apply form', success: 'Success' };
+const state = (() => {
+  const p = new URLSearchParams(location.search);
+  return { lang: p.get('lang') || 'en', page: p.get('page') || 'home', view: p.get('view') || 'desktop', chrome: p.get('chrome') !== '0' };
+})();
+
+function mountChrome(optionName, feel) {
+  if (!state.chrome) return;
+  const bar = document.createElement('div');
+  bar.className = 'mockbar';
+  bar.setAttribute('dir', 'ltr');
+  bar.innerHTML = `
+    <strong>${optionName}</strong><span class="mb-feel">${feel}</span><span class="mb-sp"></span>
+    <div class="mb-group" role="group" aria-label="Page">${PAGES.map(p => `<button data-k="page" data-v="${p}" aria-pressed="${state.page === p}">${PAGE_LABEL[p]}</button>`).join('')}</div>
+    <div class="mb-group" role="group" aria-label="Language"><button data-k="lang" data-v="en" aria-pressed="${state.lang === 'en'}">EN</button><button data-k="lang" data-v="ar" aria-pressed="${state.lang === 'ar'}">AR</button></div>
+    <div class="mb-group" role="group" aria-label="Width"><button data-k="view" data-v="desktop" aria-pressed="${state.view === 'desktop'}">Desktop</button><button data-k="view" data-v="phone" aria-pressed="${state.view === 'phone'}">Phone</button></div>`;
+  bar.addEventListener('click', e => {
+    const b = e.target.closest('button[data-k]'); if (!b) return;
+    state[b.dataset.k] = b.dataset.v; sync();
+  });
+  document.body.prepend(bar);
+}
+const MOCKBAR_CSS = `
+.mockbar{position:sticky;inset-block-start:0;z-index:100;display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:10px 20px;background:#1b1f24;color:#e9edf1;font:13px/1.3 system-ui,sans-serif}
+.mockbar strong{font-size:14px}.mb-feel{opacity:.65}.mb-sp{flex:1}
+.mb-group{display:flex;background:#2b3138;border-radius:8px;padding:3px;gap:2px}
+.mb-group button{all:unset;cursor:pointer;padding:5px 10px;border-radius:6px;font-size:12.5px;color:#c5ccd3}
+.mb-group button[aria-pressed=true]{background:#fff;color:#1b1f24}
+.mb-group button:focus-visible{outline:2px solid #7cc}
+.stage-phone{padding:28px 0 60px;background:#c9cfd4}
+.stage-phone .site{inline-size:390px;margin-inline:auto;border-radius:28px;overflow:hidden;box-shadow:0 30px 60px -20px rgba(0,0,0,.35);border:8px solid #111}
+`;
+
+function sync() {
+  const u = new URLSearchParams({ lang: state.lang, page: state.page, view: state.view });
+  if (!state.chrome) u.set('chrome', '0');
+  history.replaceState(null, '', '?' + u);
+  document.querySelectorAll('.mockbar button').forEach(b => b.setAttribute('aria-pressed', state[b.dataset.k] === b.dataset.v));
+  document.documentElement.lang = state.lang;
+  document.documentElement.dir = state.lang === 'ar' ? 'rtl' : 'ltr';
+  document.getElementById('stage').className = state.view === 'phone' ? 'stage-phone' : 'stage-desktop';
+  const t = T[state.lang];
+  document.getElementById('site').innerHTML = render(state.page, t, state.lang);
+  document.getElementById('site').querySelectorAll('[data-go]').forEach(el => el.addEventListener('click', e => {
+    e.preventDefault(); state.page = el.dataset.go; sync(); window.scrollTo(0, 0);
+  }));
+  document.getElementById('site').querySelectorAll('[data-lang]').forEach(el => el.addEventListener('click', e => {
+    e.preventDefault(); state.lang = state.lang === 'ar' ? 'en' : 'ar'; sync();
+  }));
+}
+
+/* Minimal stroke icons (24px grid, currentColor). */
+const ic = (d, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const I = {
+  search: ic('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'),
+  arrow: ic('<path d="M5 12h14M13 6l6 6-6 6"/>', 'flip'),
+  back: ic('<path d="M19 12H5M11 6l-6 6 6 6"/>', 'flip'),
+  chev: ic('<path d="m6 9 6 6 6-6"/>'),
+  cal: ic('<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'),
+  clock: ic('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
+  pin: ic('<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/>'),
+  upload: ic('<path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>'),
+  file: ic('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/>'),
+  check: ic('<path d="m5 12.5 4.5 4.5L19 7.5"/>'),
+  alert: ic('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5.5M12 16.5v.01"/>'),
+  link: ic('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'),
+  share: ic('<circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="m8.2 10.8 7.6-4M8.2 13.2l7.6 4"/>'),
+  menu: ic('<path d="M4 7h16M4 12h16M4 17h16"/>'),
+  globe: ic('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 3.5 5.4 3.5 8.5s-1 5.9-3.5 8.5c-2.5-2.6-3.5-5.4-3.5-8.5s1-5.9 3.5-8.5Z"/>'),
+  filter: ic('<path d="M4 6h16M7 12h10M10 18h4"/>'),
+  wa: ic('<path d="M4 20l1.3-3.9A8 8 0 1 1 8 19Z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.5-2-1-1 1c-1-.5-1.8-1.3-2.3-2.3l1-1-1-2Z"/>'),
+  fb: ic('<path d="M14 8h2.5V4.5H14A3.5 3.5 0 0 0 10.5 8v2.5H8V14h2.5v6.5H14V14h2.5l.5-3.5h-3V8.5c0-.3.2-.5.5-.5Z"/>'),
+  li: ic('<rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/><path d="M8 10.5V16M8 8v.01M11.5 16v-5.5M11.5 13c0-1.5 1-2.5 2.3-2.5 1.3 0 2.2.9 2.2 2.5V16"/>'),
+  x: ic('<path d="M6 6l12 12M18 6 6 18"/>'),
+};
+/* Placeholder school mark: a lamp-flame inside a rounded arch. Generic, not a real school. */
+function mark(fill = 'currentColor', flame = '#FFC43D', size = 36) {
+  return `<svg width="${size}" height="${size}" viewBox="0 0 40 40" aria-hidden="true"><path d="M6 36V18a14 14 0 0 1 28 0v18Z" fill="${fill}"/><path d="M20 12c3 4 5 6.5 5 10a5 5 0 0 1-10 0c0-3.5 2-6 5-10Z" fill="${flame}"/><path d="M12 36h16" stroke="${flame}" stroke-width="2.5"/></svg>`;
+}
+</script>
+</head>
+<body>
+<div id="stage"><div class="site" id="site"></div></div>
+<script>
+document.head.insertAdjacentHTML('beforeend', `<style>${MOCKBAR_CSS}</style>`);
+
+function MARK(){
+  return `<svg width="34" height="38" viewBox="0 0 34 38" aria-hidden="true"><path d="M17 1 31 5.5V18c0 8.5-5.6 14.6-14 18.5C8.6 32.6 3 26.5 3 18V5.5Z" fill="#1B2A47"/><path d="M17 4.6 28 8.2V18c0 6.8-4.4 11.8-11 15.2C10.4 29.8 6 24.8 6 18V8.2Z" fill="none" stroke="#C2A26B" stroke-width=".9"/><path d="M17 10c2.6 3.4 4.2 5.6 4.2 8.4a4.2 4.2 0 0 1-8.4 0c0-2.8 1.6-5 4.2-8.4Z" fill="#C2A26B"/><path d="M11 26.5c2.2-1 4-1 6 .4 2-1.4 3.8-1.4 6-.4" fill="none" stroke="#fff" stroke-width="1.1"/></svg>`;
+}
+function laurel(){
+  // leaves along a curve, drawn once and mirrored
+  let leaves = '';
+  for (let i = 0; i < 9; i++) {
+    const tt = i / 8, x = 46 - 30 * Math.sin(tt * 1.25) , y = 232 - tt * 150;
+    const ang = -60 + tt * 55;
+    leaves += `<ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="9" ry="3.6" transform="rotate(${ang.toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)}) translate(-7 0)" fill="none" stroke="currentColor" stroke-width="1.1"/>`;
+    leaves += `<ellipse cx="${(x+4).toFixed(1)}" cy="${(y-2).toFixed(1)}" rx="8" ry="3.2" transform="rotate(${(ang+70).toFixed(1)} ${(x+4).toFixed(1)} ${(y-2).toFixed(1)}) translate(7 0)" fill="none" stroke="currentColor" stroke-width="1.1"/>`;
+  }
+  return `<path d="M58 238C30 214 14 168 22 82" fill="none" stroke="currentColor" stroke-width="1.3"/>${leaves}`;
+}
+function SCENE(){
+  const rays = [-60,-35,-12,12,35,60].map(a=>{const r=a*Math.PI/180;return `<path d="M${(120+Math.sin(r)*30).toFixed(1)} ${(92-Math.cos(r)*30).toFixed(1)}L${(120+Math.sin(r)*38).toFixed(1)} ${(92-Math.cos(r)*38).toFixed(1)}" stroke="currentColor" stroke-width="1.2"/>`}).join('');
+  return `<svg class="crest" viewBox="0 0 240 270" aria-hidden="true" fill="none">
+    <g opacity=".9">${laurel()}<g transform="translate(240 0) scale(-1 1)">${laurel()}</g></g>
+    <path d="M120 18 202 42v88c0 54-34 92-82 114-48-22-82-60-82-114V42Z" stroke="currentColor" stroke-width="2"/>
+    <path d="M120 29 192 50v80c0 48-30 82-72 102-42-20-72-54-72-102V50Z" stroke="currentColor" stroke-width=".9"/>
+    <path d="M48 124h144" stroke="currentColor" stroke-width=".9"/>
+    <path d="M120 64c9 12 16 20 16 32a16 16 0 0 1-32 0c0-12 7-20 16-32Z" stroke="currentColor" stroke-width="1.5"/>
+    <path d="M120 82c4 6 7 9.5 7 14a7 7 0 0 1-14 0c0-4.5 3-8 7-14Z" fill="currentColor"/>
+    <path d="M106 114h28M110 120h20" stroke="currentColor" stroke-width="1.2"/>
+    ${rays}
+    <path d="M64 152c17-8 39-8 54 3v40c-15-10-37-10-54-2Z" stroke="currentColor" stroke-width="1.5"/>
+    <path d="M176 152c-17-8-39-8-54 3v40c15-10 37-10 54-2Z" stroke="currentColor" stroke-width="1.5"/>
+    <path d="M72 164c12-4 26-4 38 1M72 173c12-4 26-4 38 1M72 182c12-4 26-4 38 1M168 164c-12-4-26-4-38 1M168 173c-12-4-26-4-38 1M168 182c-12-4-26-4-38 1" stroke="currentColor" stroke-width=".8" opacity=".8"/>
+    <path d="M120 155v42" stroke="currentColor" stroke-width="1"/>
+    <path d="M120 2l2.2 5.8L128 10l-5.8 2.2L120 18l-2.2-5.8L112 10l5.8-2.2Z" fill="currentColor" transform="translate(0 -2) scale(1)"/>
+    <path d="M82 256h76" stroke="currentColor" stroke-width="1"/><path d="M96 263h48" stroke="currentColor" stroke-width=".8"/>
+  </svg>`;
+}
+function TICK(){
+  return `<svg class="tickmark" viewBox="0 0 88 88" fill="none" aria-hidden="true"><circle cx="44" cy="44" r="42" stroke="currentColor" stroke-width="1.2"/><circle cx="44" cy="44" r="35" stroke="currentColor" stroke-width="1.6"/><path d="m29 45 10 10 20-22" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+}
+
+function header(t){
+  return `<header class="top"><div class="wrap">
+    <a class="brand" href="#">${MARK()}<b>${t.school}</b></a>
+    <nav class="nav" aria-label="Main"><a href="#">${t.nav.about}</a><a href="#">${t.nav.admissions}</a><a href="#">${t.nav.news}</a><a href="#" aria-current="page">${t.nav.careers}</a><a href="#">${t.nav.contact}</a></nav>
+    <a class="lang" href="#" data-lang>${I.globe}${t.langSwitch}</a>
+    <button class="burger" aria-label="${t.nav.menu}">${I.menu}</button>
+  </div></header>`;
+}
+function footer(t){
+  return `<footer class="foot"><div class="wrap"><b>${t.school}</b><span>${t.footer.addr}</span><span class="sp"></span><span class="num" dir="ltr">${t.footer.phone}</span><a href="#">${t.footer.privacy}</a><span>${t.footer.rights}</span></div></footer>`;
+}
+function finder(t){
+  const h = t.home;
+  const sel = (lbl) => `<div class="field-s sel"><label>${lbl}</label><select><option>${h.any}</option></select>${I.chev}</div>`;
+  return `<form class="finder" role="search" onsubmit="return false">
+      <div class="field-s"><label for="q">${h.search}</label><input id="q" placeholder="${h.searchPh}">${I.search}</div>
+      ${sel(h.dept)}${sel(h.stage)}${sel(h.type)}
+    </form>
+    <div class="chips"><button>${I.filter}${h.filters}</button><button class="on">${h.any}</button><button>${t.stages.kg}</button><button>${t.stages.primary}</button><button>${t.stages.prep}</button><button>${t.stages.secondary}</button></div>`;
+}
+function hero(t, withScene=true){
+  return `<section class="hero"><div class="wrap">
+    <div><span class="crumb">${t.nav.careers}<span aria-hidden="true">/</span>${t.city}</span><h1>${t.home.title}</h1><p>${t.home.intro}</p></div>
+    ${withScene ? SCENE(t) : ''}
+  </div></section>`;
+}
+function jobRow(j, t, lang){
+  const d = daysLeft(j.deadline);
+  return `<li><a class="job" href="#" data-go="job">
+    <div><h3>${j.title[lang]}${j.isNew ? `<span class="badge-new">${t.home.newBadge}</span>` : ''}</h3>
+      <div class="meta"><span class="tag">${t.depts[j.dept]}</span><span class="tag">${t.stages[j.stage]}</span><span class="tag plain">${t.types[j.type]}</span></div></div>
+    <div class="due ${d <= 7 ? 'soon' : ''}"><span>${t.home.applyBy}</span> <b>${fmtDate(j.deadline, lang, false)}</b><span>${t.home.daysLeft(d)}</span></div>
+    <span class="go">${I.arrow}</span>
+  </a></li>`;
+}
+
+function render(page, t, lang){
+  const j = JOBS[0], jt = t.job, a = t.apply, s = t.success;
+  if (page === 'home' || page === 'empty') {
+    const body = page === 'home'
+      ? `<div class="listhead"><h2>${t.home.count(JOBS.length)}</h2></div><ul class="jobs">${JOBS.map(x => jobRow(x, t, lang)).join('')}</ul>`
+      : `<div class="listhead"><h2>${t.home.count(0)}</h2></div><div class="empty"><div class="art" aria-hidden="true"><i></i><b></b></div><h2>${t.empty.title}</h2><p>${t.empty.body}</p><a class="btn btn-ghost" href="#">${t.empty.cta}</a></div>`;
+    return header(t) + hero(t) + `<main class="wrap pad-b">${finder(t)}${body}</main>` + footer(t);
+  }
+  const facts = `<dl class="facts">
+      <div><dt>${jt.factDept}</dt><dd>${t.depts[j.dept]}</dd></div>
+      <div><dt>${jt.factStage}</dt><dd>${t.stages[j.stage]}</dd></div>
+      <div><dt>${jt.factType}</dt><dd>${t.types[j.type]}</dd></div>
+      <div><dt>${jt.factStart}</dt><dd>${jt.start}</dd></div>
+      <div><dt>${jt.factLoc}</dt><dd>${t.city}</dd></div>
+      <div><dt>${jt.factSalary}</dt><dd>${jt.salary}</dd></div></dl>`;
+  const list = arr => `<ul>${arr.map(x => `<li>${x}</li>`).join('')}</ul>`;
+  if (page === 'job') {
+    const d = daysLeft(j.deadline);
+    const dd = new Date(j.deadline);
+    return header(t) + `<section class="jhead"><div class="wrap">
+        <a class="backlink" href="#" data-go="home">${I.back}${jt.back}</a>
+        <h1>${j.title[lang]}</h1>
+        <div class="meta"><span class="tag">${t.depts[j.dept]}</span><span class="tag">${t.stages[j.stage]}</span><span class="tag">${t.types[j.type]}</span></div>
+      </div></section>
+      <main class="wrap pad-b"><div class="jgrid">
+        <article class="article">
+          <h2>${jt.about}</h2><p>${jt.aboutText}</p>
+          <h2>${jt.resp}</h2>${list(jt.respList)}
+          <h2>${jt.req}</h2>${list(jt.reqList)}
+          <h2>${jt.nice}</h2>${list(jt.niceList)}
+          <h2>${jt.offer}</h2>${list(jt.offerList)}
+        </article>
+        <aside class="side">
+          <div class="card cta">
+            <div class="deadline"><div class="d num">${num(dd.getDate(), lang)}<small>${MONTHS[lang][dd.getMonth()]}</small></div><div><span>${jt.deadline}</span><strong>${t.home.daysLeft(d)}</strong></div></div>
+            ${facts}
+            <div style="margin-block-start:18px"><a class="btn btn-primary btn-block" href="#" data-go="apply">${jt.apply}</a><p class="hint">${jt.applyTime}</p></div>
+          </div>
+          <div class="card"><h3>${jt.share}</h3><div class="share"><a href="#">${I.wa}${jt.whatsapp}</a><a href="#">${I.fb}${jt.facebook}</a><a href="#">${I.li}${jt.linkedin}</a><a href="#">${I.link}${jt.copy}</a></div></div>
+        </aside>
+      </div>
+      <div class="applybar"><div><b>${jt.deadline}: ${fmtDate(j.deadline, lang, false)}</b>${t.home.daysLeft(d)}</div><a class="btn btn-primary" href="#" data-go="apply">${jt.applyShort}</a></div>
+      </main>` + footer(t);
+  }
+  if (page === 'apply') {
+    return header(t) + `<section class="jhead ahead"><div class="wrap">
+        <a class="backlink" href="#" data-go="job">${I.back}${j.title[lang]}</a>
+        <h1>${a.for} ${j.title[lang]}</h1>
+      </div></section>
+      <main class="wrap pad-b"><form class="form" novalidate onsubmit="return false">
+        <div class="errbox" role="alert">${I.alert}<span>${a.errSummary}</span></div>
+        <fieldset><legend><i>${num(1,lang)}</i>${a.s1}</legend>
+          <div class="f"><label for="n">${a.name}</label><input class="in" id="n" value="${a.nameV}" autocomplete="name"></div>
+          <div class="row2">
+            <div class="f err"><label for="p">${a.phone}</label><div class="phone"><span class="cc">🇪🇬 +20</span><input class="in" id="p" type="tel" value="${a.phoneV}" aria-invalid="true" aria-describedby="pe"></div><p class="errmsg" id="pe">${I.alert}<span>${a.phoneErr}</span></p></div>
+            <div class="f"><label for="e">${a.email}</label><input class="in" id="e" type="email" dir="ltr" value="${a.emailV}"></div>
+          </div>
+          <div class="f"><label for="nid">${a.nid} <span class="opt">${a.optional}</span></label><input class="in num" id="nid" inputmode="numeric" dir="ltr"><p class="help">${a.nidHint}</p></div>
+        </fieldset>
+        <fieldset><legend><i>${num(2,lang)}</i>${a.s2}</legend>
+          <div class="f"><div class="drop"><span class="up">${I.upload}</span><div><b>${a.cvDrop}</b><span>${a.cvOr} <u>${a.cvBrowse}</u></span><span class="rules">${a.cvRules}</span></div></div></div>
+        </fieldset>
+        <fieldset><legend><i>${num(3,lang)}</i>${a.s3}</legend>
+          <div class="f"><span class="lbl">${a.q1}</span><div class="choices">${a.q1opts.map((o,i)=>`<label class="choice"><input type="radio" name="q1" ${i===1?'checked':''}>${o}</label>`).join('')}</div></div>
+          <div class="f"><span class="lbl">${a.q2}</span><div class="choices"><label class="choice"><input type="radio" name="q2" checked>${a.yes}</label><label class="choice"><input type="radio" name="q2">${a.no}</label></div></div>
+        </fieldset>
+        <fieldset><legend><i>${num(4,lang)}</i>${a.s4}</legend>
+          <div class="f"><label for="note">${a.note} <span class="opt">${a.optional}</span></label><textarea class="in" id="note" placeholder="${a.notePh}"></textarea><p class="help">${a.noteHint}</p></div>
+          <label class="consent"><input type="checkbox" checked><span>${a.consent1}<a href="#">${a.consentLink}</a>${a.consent2}</span></label>
+          <button class="btn btn-primary btn-block" data-go="success">${a.submit}</button>
+        </fieldset>
+      </form></main>` + footer(t);
+  }
+  // success
+  return header(t) + `<main class="wrap"><div class="okwrap"><div class="ok">
+      <div class="band">${TICK()}<h1>${s.title}</h1><p>${s.body}</p></div>
+      <div class="ref"><span>${s.ref}</span><strong class="num">NR-2026-04817</strong><small>${s.refHint}</small></div>
+      <div class="next"><h2>${s.next}</h2><ol>${s.nextList.map(x=>`<li>${x}</li>`).join('')}</ol></div>
+      <div class="okbtns"><a class="btn btn-primary" href="#" data-go="home">${s.more}</a><a class="btn btn-ghost" href="#">${s.home}</a></div>
+    </div></div></main>` + footer(t);
+}
+mountChrome("Option A1 \u00b7 Refined institutional", "Navy, warm paper and burgundy; line-art crest");
+sync();
+</script>
+</body>
+</html>

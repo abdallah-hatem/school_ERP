@@ -38,11 +38,15 @@ reports; feature flags.
 
 - **Public portal pages** (careers list, job page with the form, confirmation, privacy notice, the
   closed / not-found / unavailable states) are a **new screen type on a new app**: they need **three
-  mockups first** (CLAUDE.md rule 9 — AR + EN, phone + desktop), which are **being made in
-  parallel** in `design/mockups/` (three options). T17–T19
-  build only the owner's pick. The website takes the school's name and logo from the ERP and the
-  Campus tokens (teal + sunflower, light only) from `packages/shared`, so it reads as the same school
-  without copying the ERP's shell.
+  mockups first** (CLAUDE.md rule 9 — AR + EN, phone + desktop). **Picked (owner, 2026-12-03): A1
+  "Refined institutional"** — `design/mockups/careers-a1-institutional.html`: option A's layout (header
+  with intro, search-and-filter card overlapping its edge, jobs as rows with an "Apply by / days left"
+  column, a sticky side card on the job page, a reference ticket on the confirmation) in navy, warm
+  off-white, a burgundy accent and fine gold lines; Spectral + Public Sans for English, Amiri + Noto
+  Sans Arabic for Arabic; a line-drawn crest over a faint arch pattern (the crest is replaced by the
+  school's own logo from the ERP's settings when it has one). The website gets **its own tokens**
+  (light only), not the ERP's Campus palette. T17–T19 build this pick. The website takes the school's
+  name and logo from the ERP.
 - **ERP screens** (Recruitment → Jobs, the job page with its Applications tab, the application page,
   Settings → Recruitment) **follow the existing design system**: a server-paged `DataTable` list
   like Contracts, a record page with tabs and a History tab like the employee profile and the
