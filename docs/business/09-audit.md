@@ -65,6 +65,17 @@ Who did what, to which record, and when — for the whole system. Spec:
 - **DECIDED** — Entries can't be edited or deleted by anyone, and are kept forever (for now).
 - **DECIDED** — Opening or reading something (a payslip, a profile) is not recorded — except a
   contract document (above).
+- **Planned** (§12; lead, 2026-12-03) — **Recruitment** adds: job post changes and status changes;
+  applications received or received again; stage moves, rejections, withdrawals, reopenings, notes
+  added (never their text), ratings; the employee record created from an application; each deletion
+  with its reason; recruitment settings. Application entries name the application's **reference
+  (APP-0042), never the applicant**, so the log keeps no personal data once the application is
+  deleted.
+- **Planned** (§12) — **Opening an applicant's CV is recorded**, one entry per opening, like a
+  contract document — a second exception to "reading isn't recorded".
+- **Planned** (§12) — Entries made by the **careers website** (an application received, or received
+  again) show "Careers website" as who did it and keep **no IP address or device**: the applicant's
+  internet address is never kept in the log. Its reads (job lists) aren't recorded.
 - **DECIDED** (enforced, P4) — Whoever holds the "view activity log" permission (§2: System admin,
   HR manager, principal) sees the Activity page and the History tab — but only entries about
   records they may see (§2): an employee, their penalties, their lateness minutes and their payroll

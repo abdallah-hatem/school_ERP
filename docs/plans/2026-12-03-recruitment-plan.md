@@ -85,7 +85,7 @@ smoke screenshots). Areas: **api** (`apps/api`), **shared** (`packages/shared`),
 | T16 | **ERP client, headers, errors.** `lib/erp.ts` (`server-only`; the key; `ERP_INTERNAL_URL`; 60 s data cache with tags for GETs, `no-store` for POST; validates every answer with the shared zod; timeouts; maps errors to codes); security headers (nonce CSP with `connect-src 'self'`, `form-action 'self'`, `frame-ancestors 'none'`, no third-party origin; `nosniff`, `Referrer-Policy`, `Permissions-Policy`; HSTS); error tracking per `docs/ERROR_TRACKING.md` (its own DSN, the shared scrubber, the tunnel through its own origin, a debug page only with `ERROR_TEST_ROUTES=1`); `/health` and `/health/erp`; a guard test that no file outside `lib/erp.ts` reads the key or calls the ERP | logic | website | T9, T15 |
 | **Careers pages** | | | | |
 | T17 | **Careers list and job page** (the picked mockup): header with the school's name and logo, intro, open jobs (paged), job page with description / requirements (plain-text renderer: paragraphs and "- " bullets, as React text), openings, deadline, "closed" state; SEO: `JobPosting` JSON-LD, `hreflang`, canonicals from `PUBLIC_BASE_URL`, `sitemap.xml`, `robots.txt`, `noindex` on closed pages and on dev / testing (`WEBSITE_NOINDEX`) | ui | website | T16, mockups |
-| T18 | **Application form and submission.** Fields, questions, consent with the notice link, CV picker with client checks; form token (`GET /careers/api/form-token`, HMAC, `no-store`); honeypot; time check; rate limits (in memory, per IP from `CF-Connecting-IP` only behind Cloudflare, per IP + email, global); the apply route handler (same-origin, `Content-Length` cap before reading, forwards to the ERP with `X-Applicant-Ip`); the confirmation page; every failure of spec F2 with the typed answers kept | logic | website | T17 |
+| T18 | **Application form and submission.** Fields, questions, consent with the notice link, CV picker with client checks; form token (`GET /careers/api/form-token`, HMAC, `no-store`); honeypot; time check; rate limits (in memory, sliding windows, per IP from `CF-Connecting-IP` only behind Cloudflare; per IP and per IP + email from the school profile's settings, 60 and 3; global); the apply route handler (same-origin, `Content-Length` cap before reading, forwards to the ERP with `X-Applicant-Ip`); the confirmation page; every failure of spec F2 with the typed answers kept | logic | website | T17 |
 | T19 | **Privacy notice page and error pages** (404 / job gone, 429, 503 "careers unavailable", global error), the language switch keeping the path, `/` → `/<default>/careers` | surface | website | T17 |
 | T20 | **Deployment.** Coolify: the website as the fourth app in dev, testing and prod, on the environment's Docker network with its API; Traefik: the API's public router excludes `/internal/*`; DNS `careers.<school-domain>` (prod), `website-dev.erp.…` / `website-testing.erp.…` (existing wildcard) with basic auth; Cloudflare: proxied, static files only; env and secrets named in `docs/SERVER.md`; the key issuance and rotation runbook; the later move (`careers.` → 301 → `<school-domain>`, same paths); uptime monitor on `/health/erp` | surface | ops | T15, T16 |
 | T21 | **CAPTCHA (optional, owner question 8).** ALTCHA challenge issue / verify in the website's server (its own HMAC key), the widget on the form when `captcha.enabled`; off by default | logic | website | T18 |
@@ -105,41 +105,48 @@ For the `logic` tasks. Source: spec (S → its Edge cases n), §12, or the conve
 | E3 | T2 | Publish twice / close twice / reopen twice | Second: 200, no change, no entry | S (second click) |
 | E4 | T2 | Reopen a deadline-closed job without changing the deadline | 400 `JOB_DEADLINE_PASSED`; with a new one ≥ today or none → Open | S3 |
 | E5 | T2 | Archive with 2 in Interview | 409 `JOB_HAS_OPEN_APPLICATIONS` `params.count = 2` | S4 |
-| E6 | T2 | Archive with only Hired (no employee yet) and Rejected | Archived | S4 |
+| E6 | T2 | Archive with a Hired application that has no employee record; then with only linked hires and Rejected | 409 `JOB_HAS_HIRES_WITHOUT_EMPLOYEE` `count = 1`; then Archived, and every write on it or its applications (note, rating, reopen, employee) → 409 `JOB_ARCHIVED` | S4, G-1 |
 | E7 | T2 | Edit or reopen an archived job | 409 `JOB_ARCHIVED` | S |
 | E8 | T2 | Delete an Open job / a Closed job | 409 (only drafts) | S |
 | E9 | T2 | Add a question after the first application; fix a label | 409 `JOB_QUESTIONS_LOCKED`; label fix saved | S7 |
-| E10 | T2 | Stage head (Primary) lists jobs | Primary's jobs only; a no-stage job hidden; opening KG's → 404 | S10, §2 scopes |
+| E10 | T2 | Stage head (Primary) lists jobs; one who also teaches in KG | Primary's jobs only, a no-stage job hidden, opening KG's → 404; the second sees Primary's and KG's | S10, §2 scopes, G-21 |
+| E10b | T2 | Copy an Open job with a deadline; copy an Archived one | Drafts with every field but the deadline, no applications | G-17 |
+| E10c | T2 | Pick a hidden stage on a new job; a job keeping a stage hidden since; delete a stage a job uses | 400; kept and saved; refused (in use) | G-20 |
 | E11 | T2 | Job moved KG → Primary | Visibility of the job and its applications follows the new stage | S11 |
-| E12 | T3 | Deadline 14 Jan; job runs 15 Jan 00:05 | Closed, how = deadline, one entry (System), notification | S F5 |
+| E12 | T3 | Deadline 14 Jan; job runs 15 Jan 00:05 | Closed, how = deadline, closed at = 14 Jan 23:59:59.999 Cairo (also what the website saw from 00:00), one entry (System), notification counting every application still in progress | S F5, G-11, G-16 |
 | E13 | T3 | The job didn't run on 15 Jan (server down), runs 16 Jan | Still closes it (due = yesterday **or earlier**); one entry | S F6 pattern |
 | E14 | T3 | Job closed by hand on 13 Jan, deadline 14 Jan | Not touched by the job; no notification | S |
-| E15 | T4 | Submit at 23:59:58 Cairo on the deadline / at 00:00:01 | Accepted / 409 `JOB_NOT_ACCEPTING` | S1 |
-| E16 | T4 | Duplicate by email (different phone); by phone (different email) | 201, nothing new, "applied again" +1 on the first, entry `applied_again` | S5 |
+| E15 | T4 | Submit at 23:59:58 Cairo on the deadline / at 00:00:01 | Accepted / 409 `JOB_CLOSED` | S1 |
+| E16 | T4 | Duplicate by email (different phone); by phone written `+20 100…` vs `0100…` (different email) | 201 byte-identical to a new application's, nothing new, "applied again" +1 on the first, entry `applied_again`; retention clock unchanged | S5, G-8, G-9, G-10 |
+| E16b | T4 | Duplicate to a closed job; duplicate with a bad CV | 409 `JOB_CLOSED`; 400 `INVALID_FILE_TYPE` (checks before the duplicate) | G-9 |
 | E17 | T4 | Duplicate of a deleted application | A new application | S5 |
 | E18 | T4 | Two identical submissions at the same moment | One application; the other is "applied again" (unique index + retry as duplicate), never 500 | S5 |
 | E19 | T4 | Renamed .exe as .pdf; .docm as .docx; ZIP bomb; 6 MB PDF | 400 `INVALID_FILE_TYPE` ×3; 413 `FILE_TOO_LARGE` | S9 |
 | E20 | T4 | The transaction fails after the CV was written | File removed (`onRollback`); no orphan | S (submit) |
 | E21 | T4 | Required question unanswered; answer to another job's question; text for yes/no | 400 `VALIDATION_FAILED` | S8 |
 | E22 | T4 | `consent` missing; notice version stale | 400 `VALIDATION_FAILED`; 400 `PRIVACY_NOTICE_CHANGED` | S26 |
-| E23 | T4 | A CV opened by a stage head of another stage / signed out | 404 / 401; opened by HR → one `cv_open` entry | S (CVs) |
+| E23 | T4 | A CV opened by a stage head of another stage / signed out / the applicant (staff) themselves | 404 / 401 / 404; opened by HR → one `cv_open` entry | S (CVs), G-6 |
+| E23b | T4 | CV of exactly 5,242,880 bytes; 5,242,881 | Accepted; 413 | G-12 |
 | E24 | T5 | Double click Shortlist | One move, one entry; second 200 no-op | S (second click) |
 | E25 | T5 | Shortlist vs reject at once by two users | One wins; other 409 `APPLICATION_STAGE_CHANGED` naming who | S12 |
 | E26 | T5 | New → Offer directly | 409 `APPLICATION_MOVE_NOT_ALLOWED` | S (stages table) |
-| E27 | T5 | Bulk reject of 50 with one just hired | 409 `APPLICATIONS_NOT_REJECTABLE` `data: ['APP-0007']`, none rejected | S13 |
-| E28 | T5 | Bulk reject of 201 | 400 (≤ 200) | S |
-| E29 | T5 | Reopen a rejected application; a deleted one; on an archived job | Back to the stage it left; 409; 409 | S, §12 |
-| E30 | T5 | Moving one's own application (linked employee's email) | 409 `OWN_APPLICATION` | S20 |
+| E27 | T5 | Bulk reject of 50 with one just hired; with one just rejected by someone else | 409 `APPLICATIONS_NOT_REJECTABLE` `data: ['APP-0007']`, none rejected; the rejected one skipped, 49 rejected | S13, G-5 |
+| E28 | T5 | Bulk reject of 201; the same 199 sent twice; a selection holding one's own application | 400 `SELECTION_TOO_LARGE` ("narrow the selection"); second send all no-ops, no entries; 409 `OWN_APPLICATION`, none rejected | G-5 |
+| E28b | T5 | Reject with reason "other" and no note | 400 `VALIDATION_FAILED` (`note`) | G-7 |
+| E29 | T5 | Reopen a rejected application; a deleted one; on an archived job | Back to the stage it left with decided at cleared; 409; 409 | S, §12, G-8 |
+| E30 | T5 | One's own application (linked employee's phone): open it, list it, move it; its "new application" notification; a user with no linked employee | 404, absent, 409 `OWN_APPLICATION`; not sent to them; never matched | S20, G-3, G-6 |
+| E30b | T5 | A group of new applications read at 12:00, another arrives at 15:00 the same day | A new notification for that reader | G-4 |
 | E31 | T5 | Rating twice by the same person | One rating, updated; average recomputed | S |
 | E32 | T5 | The "new application" notification when it's shortlisted | Item resolved "done" with the mover's name; group count drops | S (notifications) |
 | E33 | T6 | Create employee twice | Second 409 `APPLICATION_ALREADY_LINKED`; one employee | S |
 | E34 | T6 | Employee DTO invalid (national ID taken; hire date in the future) | HR's usual 400/409; nothing linked; no entries | S15, §3 |
 | E35 | T6 | Back to offer after linking | 409 `APPLICATION_HAS_EMPLOYEE` | S14 |
 | E36 | T6 | HR officer without `hr.employees.create` (role edited) | 403; button hidden | S, §2 |
-| E37 | T7 | Rejected 5 Feb 2027, N 6 | Deleted on the 5 Aug 2027 run; not on 4 Aug | S16 |
-| E38 | T7 | Rejected 31 Aug 2027, N 6 | Deleted on 29 Feb 2028 | S16, §3 clamp |
-| E39 | T7 | Reopened before due, rejected again later | Clock from the new decision | S17 |
-| E40 | T7 | N changed 6 → 3 | Next night deletes all now past 3 months; notice shows 3 | S18 |
+| E37 | T7 | Rejected 5 Feb 2027, N 6 | Deleted by the 03:15 run on 5 Aug 2027; not on 4 Aug | S16 |
+| E38 | T7 | Rejected 31 Aug 2027, N 6 | Deleted by the 03:15 run on 29 Feb 2028 | S16, §3 clamp, G-14 |
+| E39 | T7 | Reopened before due, rejected again later; "applied again" while rejected | Clock from the latest rejection; unchanged | S17, G-8 |
+| E40 | T7 | N changed 6 → 3 | Next night deletes all now past 3 months; notice shows 3 and its version goes up | S18, G-13 |
+| E40b | T7 | Delete now with "other" and no note; with "applicant's request" | 400; deleted, reason on the deleted line and in the entry | G-23 |
 | E41 | T7 | Hired and in-progress applications past N | Never deleted | S |
 | E42 | T7 | CV delete fails | Record cleared, file marked, retried next night, reported once per night | S19 |
 | E43 | T7 | Job run twice the same night (two containers) | Advisory lock: one runs; the other `skipped` | ARCHITECTURE → Scheduled jobs |
@@ -154,11 +161,11 @@ For the `logic` tasks. Source: spec (S → its Edge cases n), §12, or the conve
 | E52 | T16 | ERP down / slow (> 8 s) | Pages: "careers unavailable" 503; submit: "couldn't send", answers kept; reported with codes only | S F2 |
 | E53 | T16 | The ERP answers a shape the contract doesn't allow | Treated as unavailable; reported | S |
 | E54 | T18 | Honeypot filled; sent after 1 s | Confirmation; nothing sent to the ERP | S24 |
-| E55 | T18 | Token older than 2 h / tampered | "Form expired", answers kept, fresh token | S |
-| E56 | T18 | 21st submission in an hour from one IP; 4th with the same email | 429 page | S (Abuse) |
+| E55 | T18 | Token at 2,999 ms / 3,000 ms; at 7,200 s / 7,201 s; tampered | Bot / sent; sent / expired; expired — "Form expired", answers kept, fresh token | S, G-12 |
+| E56 | T18 | 61st submission within a sliding hour from one IP; 4th with the same email; the setting changed to 80 | 429 page; 429; the 61st sent | S (Abuse), G-22 |
 | E57 | T18 | `Content-Length` 7 MB | 413 before the body is read | S |
 | E58 | T18 | Cross-origin POST to the apply route | 403 | S |
-| E59 | T18 | 409 `JOB_NOT_ACCEPTING` from the ERP | "Stopped accepting" with a link to open jobs | S2 |
+| E59 | T18 | 409 `JOB_CLOSED` from the ERP | "Stopped accepting" with a link to open jobs | S2 |
 | E60 | T21 | CAPTCHA on, missing or wrong solution | Refused with "Please complete the check"; nothing sent | S (Abuse) |
 
 ## Time walk
@@ -173,28 +180,29 @@ A (Sara), B (Omar), C (Sara again). "Today" moves; each step is a test with that
 | Tue 5 Jan | Publish | Open, "Accepting until 14 Jan" | Edit · Close · Copy link / website lists it within 60 s | Publish again → 200 no-op |
 | Sun 10 Jan | A applies (Sara) | Applications: New 1; bell "New application for Maths teacher" | Shortlist · Reject · Withdrawn | — |
 | Thu 14 Jan 23:58 | B applies (Omar) | New 2; the bell's group for 14 Jan | — | — |
-| Thu 14 Jan 23:59:59.6 → Fri 15 Jan 00:00:01 | Someone submits | — | website: "stopped accepting" (ERP 409, before the job runs) | — |
-| Fri 15 Jan 00:05 | `close_due` | Closed (at the deadline); bell "closed at its deadline — 2 new applications" | Reopen · Archive (refused: 2 in progress) · Edit / website: job page "no longer accepting", `noindex`; gone from list and sitemap | Job run again → nothing due |
+| Thu 14 Jan 23:59:59.6 → Fri 15 Jan 00:00:01 | Someone submits | — | website: "stopped accepting" (ERP 409 `JOB_CLOSED`, before the job runs); the job page already reports `closedAt` = 14 Jan 23:59:59.999 | — |
+| Fri 15 Jan 00:05 | `close_due` | Closed (at the deadline), closed at = 14 Jan 23:59:59.999; bell "closed at its deadline — 2 applications still in progress" | Reopen · Archive (refused: 2 in progress) · Edit / website: job page "no longer accepting", `noindex`; gone from list and sitemap | Job run again → nothing due |
 | Fri 15 Jan 10:00 | HR shortlists A, closed job | A Shortlisted; A's bell item done | Interview · Reject · Withdrawn · Back to new | Shortlist again → 200 no-op |
 | Wed 20 Jan | HR reopens with deadline 31 Jan | Open until 31 Jan; the deadline notification resolved | Close · Copy link / website lists it again within 60 s | Reopen again → no-op; reopen with 14 Jan → 400 |
 | Mon 25 Jan | C: Sara again, same email, new phone | A shows "Applied again 25 Jan"; no C; no bell | website: the normal confirmation | — |
 | Sun 31 Jan (last day of the month) | Still accepting all day | Open | Apply works until 23:59:59 | — |
 | Mon 1 Feb 00:05 | `close_due` again | Closed (deadline) | as on 15 Jan | — |
 | Wed 3 Feb | A → Interview (3 Feb 10:00, room 12) | A Interview | Make offer · Reject · Withdrawn · Back to shortlisted | — |
-| Fri 5 Feb | B bulk-rejected ("remaining 1", reason: position filled) | B Rejected; retention due 5 Aug 2027 | Reopen | Reject again → 409 (already rejected, listed) |
+| Fri 5 Feb | B bulk-rejected ("remaining 1", reason: position filled) | B Rejected, decided at 5 Feb; retention due 5 Aug 2027 | Reopen · Delete now | Bulk reject sent again → B skipped as a no-op, nothing written |
 | Wed 10 Feb | A → Offer | A Offer | Mark hired · Withdrawn · Reject · Back to interview | — |
-| Mon 15 Feb | A → Hired | "All 1 openings are filled — Close job" (already closed: hint hidden); A "Hired — employee record not created yet" | Create employee record (hire date can't be future) · Back to offer | Mark hired again → no-op |
+| Mon 15 Feb | A → Hired | "All 1 openings are filled — Close job" (already closed: hint hidden); A "Hired — employee record not created yet" | Create employee record (always shown) · Back to offer; Archive refused: 1 hire without employee record | Mark hired again → no-op |
 | Sun 28 Feb (day before the 1st) | Nothing | Same | Create employee record with hire date 1 Mar → refused (future) | — |
-| Mon 1 Mar | HR creates the employee (hire 1 Mar) | A links to EMP-0123; Back to offer gone | Archive allowed now | Save again → 409 already linked |
-| Mon 1 Mar | Archive | Archived, read-only; website 404 | Copy as new draft | Archive again → no-op |
+| Mon 1 Mar | HR creates the employee (hire 1 Mar) | A links to EMP-0123; Back to offer gone | Archive allowed now (all decided, every hire linked) | Save again → 409 already linked |
+| Mon 1 Mar | Archive | Archived, fully read-only (no notes, ratings or reopen); website 404 | Copy as new draft (no deadline, no applications) | Archive again → no-op |
 | Wed 4 Aug | Purge run 03:15 | B still Rejected (due 5 Aug) | — | — |
 | Thu 5 Aug 03:15 | Purge | B "deleted under the retention rule on 5 Aug 2027": reference, stage reached (New), outcome, dates; no name, CV, notes | none | Run again → B already deleted, nothing |
-| (variant) Tue 31 Aug 2027 | Another application rejected | Due 29 Feb 2028 (leap clamp) | Reopen until then | — |
-| (variant) 1 Mar 2027 | B reopened before deletion | B back to New; clock stopped | Shortlist… | Reopen again → no-op |
+| (variant) Tue 31 Aug 2027 | Another application rejected | Due 29 Feb 2028 (leap clamp): deleted by the 03:15 run on 29 Feb 2028 | Reopen until then | — |
+| (variant) Sat 27 Feb 2027, before the archive | B reopened | B back to New, decided at cleared, clock stopped; Archive refused again (1 in progress) | Shortlist… | Reopen again → no-op |
 
 ## Blind scenarios
 
-**Required** (business rules: deadlines, duplicates, pipeline, retention, permissions). A separate
+**Written** (35 scenarios, 2026-12-03; 23 gaps answered by the lead — spec → "Answers to the blind
+scenarios' gaps"). **Required** (business rules: deadlines, duplicates, pipeline, retention, permissions). A separate
 **blind agent** — which reads only the spec, §12 and the business docs it cites, never the code —
 writes numbered Given / When / Then scenarios with real dates and people into
 **`docs/specs/2026-12-03-recruitment-scenarios.md`**, after the owner approves the spec and before
@@ -284,7 +292,8 @@ Application entries carry the **reference only** as their label; personal values
 
 - **4xx refusals** (`CodedException`, EN/AR in `errors.json`): `JOB_NOT_FOUND` 404,
   `JOB_DEADLINE_PASSED` 400, `JOB_ARCHIVED` 409, `JOB_HAS_OPEN_APPLICATIONS` 409 (`count`),
-  `JOB_QUESTIONS_LOCKED` 409, `JOB_NOT_ACCEPTING` 409, `PRIVACY_NOTICE_CHANGED` 400,
+  `JOB_HAS_HIRES_WITHOUT_EMPLOYEE` 409 (`count`), `SELECTION_TOO_LARGE` 400,
+  `JOB_QUESTIONS_LOCKED` 409, `JOB_CLOSED` 409, `PRIVACY_NOTICE_CHANGED` 400,
   `APPLICATION_STAGE_CHANGED` 409 (`stage`, `by`), `APPLICATION_MOVE_NOT_ALLOWED` 409,
   `APPLICATIONS_NOT_REJECTABLE` 409 (`data`: references), `APPLICATION_ALREADY_LINKED` 409,
   `APPLICATION_HAS_EMPLOYEE` 409, `APPLICATION_DELETED` 409, `OWN_APPLICATION` 409,
