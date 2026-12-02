@@ -877,8 +877,12 @@ phase live in `docs/build-log/`.
   on purpose there; browser reports through the app's own origin (GlitchTip tunnel). With the server setup.
 - **Recruitment: job posts and a public careers portal** (owner, 2026-12-03; proposal module 15,
   listed in its last phase). HR posts a job; the public sees open jobs and applies; applications land
-  in HR. Recommended: the portal is a public part of the ERP app (`erp.<school-domain>/careers`, no
-  new DNS), and the school's website (planned, later) links to it. Needs a plan (CLAUDE.md rule 10)
+  in HR. **The portal is NOT part of the ERP** (owner, 2026-12-03): it is the school's website app
+  (`<school-domain>/careers`) or its own app (`careers.<school-domain>`). Recommended: the careers
+  pages are the first part of the school's website app; the website's server talks to the ERP API
+  over the server's internal network with a service key, so the public never reaches the ERP; until
+  the website goes live it can run at `careers.<school-domain>` (one DNS record), then move to
+  `/careers`. Needs a plan (CLAUDE.md rule 10)
   and **mockups first** for the public pages (rule 9). Open: the application form's fields, the
   pipeline stages, whether "hired" creates the employee record, how applicants hear back (email needs
   sending set up), how long applicant data is kept, spam protection, CV uploads. Not started.
