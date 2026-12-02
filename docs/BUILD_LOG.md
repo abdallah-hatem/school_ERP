@@ -851,6 +851,11 @@ phase live in `docs/build-log/`.
   need them, then are taken down (replaces "prod gets its own server"). GlitchTip has no public address
   (internal calls, browser reports through the app's origin, screens over SSH). ARCHITECTURE updated.
 
+- 2026-12-03 — **Recruitment approved** (owner): spec, plan and 35 blind scenarios merged (#357);
+  portal design **A1 "Refined institutional"** picked (`design/mockups/careers-a1-institutional.html`);
+  the 23 gaps the scenarios found decided by the lead and written in. Building starts with wave 1:
+  T1 recruitment foundation, T8 service-key auth, T15 `apps/website` scaffold.
+
 ## Next up
 
 - **Contracts round 3** (owner, 2026-11-24): fix the rest of the time-walk review's findings (B1 done in
@@ -883,8 +888,8 @@ phase live in `docs/build-log/`.
   over the server's internal network with a service key, so the public never reaches the ERP; until
   the website goes live it can run at `careers.<school-domain>` (one DNS record), then move to
   `/careers`. The website code lives in this repo as `apps/website` (owner, 2026-12-03): a generic
-  school-website product, every school's content from the ERP's settings, never code. **Planning
-  started** 2026-12-03: spec + plan on `docs/recruitment-plan`, three portal mockups in parallel.
+  school-website product, every school's content from the ERP's settings, never code. **Approved
+  2026-12-03** (#357); building, plan `docs/plans/2026-12-03-recruitment-plan.md`.
   Needs a plan (CLAUDE.md rule 10)
   and **mockups first** for the public pages (rule 9). Open: the application form's fields, the
   pipeline stages, whether "hired" creates the employee record, how applicants hear back (email needs
