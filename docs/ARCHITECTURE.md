@@ -61,13 +61,19 @@ backups proven by a restore).
   The server only pulls and runs them, so builds never compete with the schools for CPU.
 - **Domains: the school's own domain** (owner, 2026-12-02: we have no domain of our own). Everything
   sits under one `erp` name so it never mixes with the school's website or email: prod at
-  `erp.<school-domain>`, dev at `dev.erp.<school-domain>`, testing at `testing.erp.<school-domain>`,
-  error tracking at `errors.erp.<school-domain>`. The school's IT adds **two DNS records once**:
-  `erp` and `*.erp`, both pointing at the server, so later names need nothing more from them. dev,
-  testing and error tracking are `noindex` and behind a login.
-- **Prod gets its own server before the first school goes live** (owner, 2026-11-28: the first school
-  has ~700 employees and several thousand students). About 8 vCPU / 16–24 GB for prod; dev and
-  testing stay on the small server. One server is fine only while there is no real data.
+  `erp.<school-domain>`, dev at `dev.erp.<school-domain>`, testing at `testing.erp.<school-domain>`.
+  The school's IT adds **two DNS records once**: `erp` and `*.erp`, both pointing at the server, so
+  later names need nothing more from them. dev and testing are `noindex` and behind a login.
+- **Error tracking has no public address** (owner, 2026-12-02): the API and web server send to
+  GlitchTip over the server's internal network; browsers send to the app's own origin and the web
+  server forwards (GlitchTip's tunnel, built with the server setup); we open GlitchTip's screens over
+  SSH. Its container is capped like dev and testing.
+- **One server for all three environments** (owner, 2026-12-02; replaces "prod gets its own server").
+  Until go-live, dev, testing and prod share it, dev and testing capped. **At go-live dev and testing
+  are taken down**, leaving the server to prod (and GlitchTip). After that, features are checked on
+  CI and a short-lived testing environment is started on the server only for a release check (with
+  fake data and caps), then stopped. Size the server for prod at the first school's size (~700
+  employees, several thousand students).
 
 ### Network and speed
 

@@ -847,6 +847,10 @@ phase live in `docs/build-log/`.
   `errors.erp.`. The school's IT adds two records once (`erp` and `*.erp`). ARCHITECTURE → Hosting
   updated.
 
+- 2026-12-02 — Owner: **one server for all three environments**; dev and testing are taken down when
+  the school goes live (replaces "prod gets its own server"). GlitchTip has no public address
+  (internal calls, browser reports through the app's origin, screens over SSH). ARCHITECTURE updated.
+
 ## Next up
 
 - **Contracts round 3** (owner, 2026-11-24): fix the rest of the time-walk review's findings (B1 done in
@@ -870,7 +874,7 @@ phase live in `docs/build-log/`.
   Backups and monitoring. Built with the server setup (needs the rented server, a bot from
   @BotFather and the owner's chat ID). Not started.
 - **Error tracking on the VPS's dev** (owner, 2026-12-01): run GlitchTip next to dev and break things
-  on purpose there; decide the browser route if dev sits behind Cloudflare Access. With the server setup.
+  on purpose there; browser reports through the app's own origin (GlitchTip tunnel). With the server setup.
 - **Load check at the school's size** (2026-11-28; owner 2026-11-30: after the HR session, once the
   flows are confirmed): on a throwaway database seed 700 employees and
   ~5,000 students; time payroll month generation and approval, printing a whole payroll month (every
