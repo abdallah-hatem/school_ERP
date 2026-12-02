@@ -882,7 +882,10 @@ phase live in `docs/build-log/`.
   pages are the first part of the school's website app; the website's server talks to the ERP API
   over the server's internal network with a service key, so the public never reaches the ERP; until
   the website goes live it can run at `careers.<school-domain>` (one DNS record), then move to
-  `/careers`. Needs a plan (CLAUDE.md rule 10)
+  `/careers`. The website code lives in this repo as `apps/website` (owner, 2026-12-03): a generic
+  school-website product, every school's content from the ERP's settings, never code. **Planning
+  started** 2026-12-03: spec + plan on `docs/recruitment-plan`, three portal mockups in parallel.
+  Needs a plan (CLAUDE.md rule 10)
   and **mockups first** for the public pages (rule 9). Open: the application form's fields, the
   pipeline stages, whether "hired" creates the employee record, how applicants hear back (email needs
   sending set up), how long applicant data is kept, spam protection, CV uploads. Not started.
