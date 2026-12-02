@@ -875,6 +875,13 @@ phase live in `docs/build-log/`.
   @BotFather and the owner's chat ID). Not started.
 - **Error tracking on the VPS's dev** (owner, 2026-12-01): run GlitchTip next to dev and break things
   on purpose there; browser reports through the app's own origin (GlitchTip tunnel). With the server setup.
+- **Recruitment: job posts and a public careers portal** (owner, 2026-12-03; proposal module 15,
+  listed in its last phase). HR posts a job; the public sees open jobs and applies; applications land
+  in HR. Recommended: the portal is a public part of the ERP app (`erp.<school-domain>/careers`, no
+  new DNS), and the school's website (planned, later) links to it. Needs a plan (CLAUDE.md rule 10)
+  and **mockups first** for the public pages (rule 9). Open: the application form's fields, the
+  pipeline stages, whether "hired" creates the employee record, how applicants hear back (email needs
+  sending set up), how long applicant data is kept, spam protection, CV uploads. Not started.
 - **Load check at the school's size** (2026-11-28; owner 2026-11-30: after the HR session, once the
   flows are confirmed): on a throwaway database seed 700 employees and
   ~5,000 students; time payroll month generation and approval, printing a whole payroll month (every
