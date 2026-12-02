@@ -842,6 +842,11 @@ phase live in `docs/build-log/`.
   blind-scenario and time-walk rules; `scripts/check-feature-plans.sh` enforces it on CI, proven live on
   two throwaway PRs (#347, #348). "Where tests run" now says the owner's clone runs every suite on CI.
 
+- 2026-12-02 — Owner: the VPS is bought with the school's money and run by us; we have no domain of our
+  own, so every environment lives under the school's domain: `erp.` (prod), `dev.erp.`, `testing.erp.`,
+  `errors.erp.`. The school's IT adds two records once (`erp` and `*.erp`). ARCHITECTURE → Hosting
+  updated.
+
 ## Next up
 
 - **Contracts round 3** (owner, 2026-11-24): fix the rest of the time-walk review's findings (B1 done in
