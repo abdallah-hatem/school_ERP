@@ -69,10 +69,10 @@ backups proven by a restore).
   server forwards (GlitchTip's tunnel, built with the server setup); we open GlitchTip's screens over
   SSH. Its container is capped like dev and testing.
 - **One server for all three environments** (owner, 2026-12-02; replaces "prod gets its own server").
-  Until go-live, dev, testing and prod share it, dev and testing capped. **At go-live dev and testing
-  are taken down**, leaving the server to prod (and GlitchTip). After that, features are checked on
-  CI and a short-lived testing environment is started on the server only for a release check (with
-  fake data and caps), then stopped. Size the server for prod at the first school's size (~700
+  dev, testing and prod share it, dev and testing capped. **dev and testing stay as long as we need
+  them and are taken down when we no longer do**, leaving the server to prod (and GlitchTip). Without
+  them, features are checked on CI and a short-lived testing environment (fake data, caps) is started
+  only for a release check, then stopped. Size the server for prod at the first school's size (~700
   employees, several thousand students).
 
 ### Network and speed
