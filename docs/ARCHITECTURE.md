@@ -64,6 +64,16 @@ backups proven by a restore).
   `erp.<school-domain>`, dev at `dev.erp.<school-domain>`, testing at `testing.erp.<school-domain>`.
   The school's IT adds **two DNS records once**: `erp` and `*.erp`, both pointing at the server, so
   later names need nothing more from them. dev and testing are `noindex` and behind a login.
+- **The school's public website is the fourth app** in each environment (Planned, owner 2026-12-03;
+  spec `docs/specs/2026-12-03-recruitment.md`): `apps/website`, its own image and Coolify app, on the
+  environment's Docker network beside the API it calls (Public website below). Its careers pages
+  will live at **`<school-domain>/careers`**; until the rest of the website is live the same app runs
+  at **`careers.<school-domain>`** — one more DNS record from the school's IT, proxied by Cloudflare —
+  and when it moves, `careers.<school-domain>/*` answers a 301 to the same path on
+  `<school-domain>` (the paths are identical on both hosts, so the move is a host change only).
+  dev and testing websites use the existing wildcard: `website-dev.erp.<school-domain>` and
+  `website-testing.erp.<school-domain>`, `noindex` and behind basic auth. Taking the school's apex
+  domain over from its current website is the school's decision, when the rest of the website exists.
 - **Error tracking has no public address** (owner, 2026-12-02): the API and web server send to
   GlitchTip over the server's internal network; browsers send to the app's own origin and the web
   server forwards (GlitchTip's tunnel, built with the server setup); we open GlitchTip's screens over
@@ -82,7 +92,9 @@ backups proven by a restore).
   the server over its own network on warm connections. That avoids the slow, lossy direct route
   from Egypt to a European server.
 - **Cache only static files** (JS, CSS, fonts, images). **Never cache pages:** everything is
-  per-user, and a cached page could show one user's data to another.
+  per-user, and a cached page could show one user's data to another. The public website follows the
+  same Cloudflare rule: its pages are the same for everyone, but they stay dynamic (each carries its
+  CSP nonce) and the brief caching happens on the website's own server (Public website → Caching).
 - **Postgres on the same server** as the app, so queries don't pay a network round trip.
 - **App habits that matter more than the server:** paginate lists, index filtered columns, run
   independent queries with `Promise.all`, avoid N+1 queries, build heavy reports in the background,
@@ -382,6 +394,120 @@ the logo are data URLs; the page has its own `default-src 'none'` CSP). One brow
   done by hand; the weekly `pnpm audit` run is where known vulnerabilities surface, so read it and
   upgrade what it flags.
 
+## Public website (`apps/website`) and the internal service API
+
+Planned (owner, 2026-12-03; spec `docs/specs/2026-12-03-recruitment.md`, plan
+`docs/plans/2026-12-03-recruitment-plan.md`). The school's public website is **a separate app, not
+part of the ERP**: a generic product whose every school-specific word and picture comes from the
+ERP. Its first part is the careers pages (recruitment, §12); home, about, news and admissions come
+later as more of its modules.
+
+```
+ applicant's browser ──https──▶ Cloudflare ──▶ Traefik ──▶ website (Next.js)
+                                                              │ server only, Authorization: Service <key>
+                                                              ▼ the environment's Docker network
+                                                        API  /internal/website/v1/*
+ internet ──▶ Cloudflare ──▶ Traefik ──✗ /internal/*   (never routed from outside)
+```
+
+### The rule: no public ERP endpoint
+
+- **The applicant's browser only ever talks to the website.** The website's **server** calls the
+  ERP API **server-to-server over the environment's internal Docker network** (`ERP_INTERNAL_URL`,
+  the API container's internal address), never through Cloudflare or the public hostname.
+- **The ERP gets no public endpoint for it.** The internal routes live under `/internal/website/v1/`
+  and are reachable only (1) from inside the server — Traefik's public router for the API excludes
+  `/internal/*`; (2) from a private socket peer (loopback, unique-local, RFC 1918) carrying no
+  Cloudflare or Traefik forwarding header; (3) with the **service key**. Any failure is one
+  **401 `SERVICE_KEY_INVALID`** (the cause is logged, never the key). §2's list of public things
+  (sign-in, the sign-in page's name and logo, app icons, `/health`) doesn't grow.
+- **`@ServiceKey('website')`** (core) is a third kind of handler declaration beside `@Permission`,
+  `@SignedIn` and `@Public`, checked by the same controller scans (exactly one declaration per
+  handler, so a route can't take both a session and the key). `JwtAuthGuard` skips these routes and
+  `ServiceKeyGuard` checks them; a session cookie there is 401, and the key on any other route is
+  401 (it isn't a session and holds no permission key).
+
+### The service key
+
+- One random secret (≥ 32 bytes) per school deployment per environment. The website holds it as
+  `ERP_SERVICE_KEY`; the API accepts `WEBSITE_SERVICE_KEY` and, during a rotation,
+  `WEBSITE_SERVICE_KEY_NEXT` (compared as SHA-256 digests with `timingSafeEqual`). The API's env
+  validation refuses a short key; **unset, `/internal/*` is 404** (a deployment without a website).
+- Only the website's server reads it: `apps/website/src/lib/erp.ts` is `server-only`, and a guard
+  test fails on any other file reading the key or calling the ERP. It never reaches a browser, a
+  bundle, a log or error tracking.
+- **Rotation without downtime:** set `…_NEXT` on the API and redeploy; switch the website's key and
+  redeploy; move the new key into `WEBSITE_SERVICE_KEY`, clear `…_NEXT`, redeploy the API. Yearly,
+  when someone with server access leaves, and at once on a suspected leak. Where each lives:
+  `docs/SERVER.md` (names only, never values).
+- **Audit:** every write made with the key is an audit entry whose actor is the website — actor
+  kind `service`, name `website` ("Careers website" / "موقع الوظائف") — with no IP or device of
+  the applicant. Reads aren't recorded (§9), like every other read.
+- **Rate limits:** a `website` bucket in `common/rate-limit`, counted by the applicant IP the website
+  forwards in `X-Applicant-Ip` (trusted only on a request that passed the key) plus a total ceiling —
+  a backstop behind the website's own, stricter limits.
+
+### The internal API (v1)
+
+`GET /school` (name, default language, logo version, address, careers intro, privacy notice and its
+version, CAPTCHA switch) · `GET /school/logo` (PNG) · `GET /jobs` (open and accepting, paged) ·
+`GET /jobs/:publicId` · `POST /jobs/:publicId/applications` (multipart: the JSON part, then the CV,
+up to 5 MB). Contract: zod schemas in `packages/shared/src/recruitment/website-api.ts`, imported by
+both apps; the website validates every answer. **Never exposed:** notes, ratings, stages, applicant
+counts, internal ids, drafts, archived jobs, CVs, any applicant's data (no route reads an
+application back). A breaking change to the contract is a new version path (`/v2`), so an older
+website image keeps working during a rollout. Details: the spec → The internal API contract.
+
+### `apps/website` itself
+
+- **Next.js 16 app router**, its own `package.json`, Docker image (`deploy/docker/Dockerfile.website`,
+  standalone output, no source shipped) and Coolify app. It may import `packages/shared` (types, zod
+  schemas, locales, tokens) and nothing from `apps/web` or `apps/api`.
+- **Folders:** `src/app/[locale]/…` (routes only, thin) · `src/modules/<name>/` (`careers` first:
+  `pages/`, `components/`, `apis.ts` server-only, `i18n/`) · `src/shared/` (its small UI kit, the
+  header and footer with the school's name and logo, the language switch) · `src/lib/` (`erp.ts`,
+  security headers, error tracking, the form token, rate limiting). **No `core/`:** in `apps/web`
+  that layer is the signed-in foundation (auth, permissions, notifications, settings), which a public
+  site has none of. The same lint boundaries apply (`modules/` through `index.ts`; `shared/` and
+  `lib/` never import `modules/`), checked by lint and dependency-cruiser.
+- **i18n:** `/<lang>/…` with `en` and `ar` (`dir="rtl"`), identical key sets, the same plural forms
+  and lint rule as `apps/web`, logical classes only. `/` goes to the school's default language. No
+  cookie remembers the language: the address carries it.
+- **No cookies, no analytics, no third-party scripts or origins** (GUESS): nothing to consent to,
+  nothing that sees an applicant but us.
+- **Security headers:** a nonce CSP per response like `apps/web`'s, but narrower — `connect-src
+  'self'`, `form-action 'self'`, `img-src 'self' data:`, `frame-ancestors 'none'`, no external
+  origin (the GlitchTip tunnel goes through its own origin) — so even an injected script couldn't
+  send a form's contents elsewhere; `nosniff`, `Referrer-Policy`, `Permissions-Policy`, HSTS.
+- **Uploads:** the application form posts to a **Route Handler** (not a Server Action, whose body
+  limit would apply to every action): same-origin only, `Content-Length` checked before the body is
+  read (5 MB + 64 KB), then forwarded to the ERP. The website stores nothing on disk. The ERP checks
+  the file again by its content and stores it in a sensitive folder (Files follow their record); no
+  CV is ever served by the website or reachable from the internet.
+- **Abuse:** in-memory rate limits per client IP (`CF-Connecting-IP`, trusted only behind Cloudflare,
+  as for the API), per IP + email and in total; a honeypot field; a signed form token for the time
+  check (`FORM_TOKEN_SECRET`, the website's own); optionally ALTCHA (self-hosted proof-of-work),
+  switched by an ERP setting. One website process per school, like the API (a second replica would
+  need a shared store).
+- **Caching:** the website's server keeps the ERP's GET answers for **60 s** in Next's data cache
+  (tagged; the same for every visitor because none is per-person — the opposite of `apps/web`, where
+  any request with a session is `no-store`); submissions are never cached. Pages stay dynamic (the
+  CSP nonce) and **Cloudflare caches only static files**, as for the ERP — the logo included, at a
+  versioned address. A job edited in the ERP shows within a minute. A Cloudflare page cache would
+  need a hash-based CSP; not before traffic asks for it.
+- **SEO** (it is public): indexable job pages with `JobPosting` JSON-LD, `hreflang` pairs, canonical
+  addresses from `PUBLIC_BASE_URL` (so the move from `careers.` to `/careers` is a host change), a
+  sitemap of open jobs, closed jobs `noindex`; dev and testing `noindex` everywhere
+  (`WEBSITE_NOINDEX`) and behind basic auth.
+- **Errors:** error tracking per `docs/ERROR_TRACKING.md` as for `apps/web` (server `@sentry/node`,
+  browser `@sentry/browser`, the shared scrubber, no default integrations, its own DSN, the tunnel,
+  off without a DSN); the ERP unreachable → a calm "careers unavailable" page (503), reported with
+  codes only. `/health` (itself) and `/health/erp` (reaches the ERP) for Coolify and the uptime
+  monitor.
+- **CI:** lint, typecheck and unit tests in the `checks` job; a website smoke leg against the API
+  with a test key and a seeded open job (no CSP violation, no third-party request, JSON-LD valid),
+  also run with GlitchTip down; the `changes` filter includes `apps/website/**`.
+
 ## Per-school differences
 
 Never in code. In order of preference:
@@ -453,8 +579,8 @@ academics         ← years, terms, grades, classes, subjects, teacher assignmen
   ↑
 students          ← students, guardians, enrolment
   ↑
-admissions · attendance · fees · exams · communication · transport
-  ↑
+admissions · attendance · fees · exams · communication · transport · recruitment (Planned:
+  ↑                  job posts, applications, the website's internal API; calls hr's EmployeesService)
 accounting        ← the payroll tax rule and the payroll taxes of approved months (built); journal
                      entries from approved payroll and fee payments (Planned)
 ```
@@ -1348,11 +1474,12 @@ so "احمد" finds "أحمد", "عبدالرحمن" finds "عبد الرحمن"
 school-erp/
 ├── apps/
 │   ├── api/                          ← NestJS
-│   └── web/                          ← Next.js
+│   ├── web/                          ← Next.js (the ERP)
+│   └── website/                      ← Next.js (the school's public website; Planned, careers first)
 ├── packages/
 │   └── shared/                       ← zod schemas, API types, keys, enums, locales, tokens
 ├── deploy/
-│   ├── docker/                       ← Dockerfile.api, Dockerfile.web, production compose
+│   ├── docker/                       ← Dockerfile.api, Dockerfile.web, Dockerfile.website (Planned), production compose
 │   ├── schools/                      ← _template.env, <school-slug>.env (not in the image)
 │   └── scripts/                      ← new-school, deploy-school, deploy-all, backup-school
 ├── docs/

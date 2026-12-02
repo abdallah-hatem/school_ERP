@@ -27,3 +27,4 @@ is its own file; "§N" means the file listed for N below. Dated changes are one 
 | 9 | [business/09-audit.md](business/09-audit.md) | Audit log: what is recorded, who sees it, append-only |
 | 10 | [business/10-accounting.md](business/10-accounting.md) | Accounting: the payroll tax rule (income-tax slices, martyrs' fund, insurance share) and the taxes of each approved month |
 | 11 | [business/11-notifications.md](business/11-notifications.md) | Notifications (partly built: the mechanism and HR's reminders; the screens Planned): the in-app bell, who is told what (approvals waiting, reminders), preferences and school defaults, dedupe, access, retention |
+| 12 | [business/12-recruitment.md](business/12-recruitment.md) | Recruitment (Planned; spec draft 2026-12-03): job posts, the school's careers website (not part of the ERP), applications and their stages, hiring into an employee record, the privacy notice and deleting old applications |
