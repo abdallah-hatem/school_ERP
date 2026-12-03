@@ -38,10 +38,10 @@ import { WebsiteLimitSettingsSource } from './website-api/website-limit-settings
  *
  * T1 (foundation) is the data model, keys, settings and words; T2 the job posts; T4 intake (no
  * endpoint of its own: the website's internal API calls `ApplicationIntakeService.submit`); T5 the
- * pipeline (`ApplicationsService` reads, `PipelineService` writes — T6 locks through
- * `PipelineService.lockForWrite`); T9 the careers website's internal API (`website-api/`:
- * `@ServiceKey` routes on the internal listener). The rest join task by task (T3 the deadline close,
- * T6 hired → employee, T7 retention and settings).
+ * pipeline (`ApplicationsService` reads, `PipelineService` writes); T6 hired → employee
+ * (`HireService`: HR's `EmployeesService.create` under `PipelineService.lockForWrite`); T9 the
+ * careers website's internal API (`website-api/`: `@ServiceKey` routes on the internal listener); T3
+ * the deadline close. The rest join task by task (T7 retention and settings).
  */
 @Module({
   imports: [PermissionsModule, AuditModule, SettingsModule, NotificationsModule, WebsiteRateLimitModule, HrModule],

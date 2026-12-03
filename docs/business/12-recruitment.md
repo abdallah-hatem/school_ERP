@@ -119,7 +119,7 @@ will be built unless the owner or the school's HR changes them.
 
 ## Hiring
 
-- **GUESS** — Marking an application **Hired** creates nothing by itself. A hired application offers
+- **GUESS** (enforced, plan T6, 2026-12-03) — Marking an application **Hired** creates nothing by itself. A hired application offers
   **Create employee record**: the usual Add employee form opens **filled in** from the application
   (name, phone, email, national ID) and the job (stage, department, work system, and the job title
   when the job has one — otherwise HR picks it, as it is required); HR completes the rest (§3) and
@@ -128,7 +128,7 @@ will be built unless the owner or the school's HR changes them.
   record. The employee form's own rule applies when saving — the hire date can't be in the future
   (§3) — so someone starting next month gets their record on or after their first day; until then
   the application reads "Hired — employee record not created yet".
-- **GUESS** — The application then shows its employee record. The employee's profile shows nothing
+- **GUESS** (enforced, plan T6, 2026-12-03) — The application then shows its employee record. The employee's profile shows nothing
   about recruitment for now; a link back (and the CV in the employee's documents) comes with the
   Planned employee documents tab.
 
