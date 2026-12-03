@@ -84,6 +84,6 @@ export class FilesController {
     @Param('name') name: string,
   ): Promise<StreamableFile> {
     await this.folders.assertCanOpen(user, folder, name);
-    return this.files.open(folder, name);
+    return this.files.open(folder, name, await this.folders.downloadNameOf(folder, name));
   }
 }

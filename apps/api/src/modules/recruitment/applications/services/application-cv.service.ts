@@ -36,6 +36,13 @@ export class ApplicationCvService {
     return !(own && sameApplicant(own, { emailNorm: row.emailNorm ?? '', phoneNorm: row.phoneNorm ?? '' }));
   }
 
+  /** The name the CV at `url` is saved as: its application's reference and its type (`APP-0012.docx`). */
+  async downloadName(url: string): Promise<string | null> {
+    const row = await this.records.findByCvUrl(url);
+    const ext = /\.(pdf|docx)$/.exec(url)?.[1];
+    return row && ext ? `${row.reference}.${ext}` : null;
+  }
+
   /** Records one opening of the CV at `url`, in a transaction of its own (the GET has none). */
   async recordOpened(url: string): Promise<void> {
     await this.afterCommit.inTransaction(async () => {

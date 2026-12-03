@@ -397,6 +397,20 @@ describe('Recruitment intake (e2e)', () => {
       const [row] = await applicationsOf(job.id);
       expect(row.reference).toBe(`APP-${String((counter?.value ?? 0) + 1).padStart(4, '0')}`);
     });
+
+    it('E20 — the CV write itself fails half-way: the partly written file is removed too (the removal was queued before the write)', async () => {
+      clock = cairo('2027-01-04T09:00:00');
+      const job = await openJob();
+      const before = await storedCvs();
+      const save = files.save.bind(files);
+      jest.spyOn(files, 'save').mockImplementationOnce(async (folder: string, name: string, data: Buffer) => {
+        await save(folder, name, data.subarray(0, 10)); // a partial file on disk…
+        throw new Error('disk full'); // …then the write fails
+      });
+      await expect(submit(job)).rejects.toThrow('disk full');
+      expect(await storedCvs()).toEqual(before);
+      expect(await applicationsOf(job.id)).toEqual([]);
+    });
   });
 
   describe('duplicates (S12, E16–E18)', () => {
@@ -565,21 +579,25 @@ describe('Recruitment intake (e2e)', () => {
       expect(await open(who.hana)).toBe(false);
     });
 
-    it('a .docx CV is served as a download, never in the tab', async () => {
+    it('a .docx CV downloads as APP-nnnn.docx, never in the tab; a PDF opens in the tab named APP-nnnn.pdf', async () => {
       clock = cairo('2027-03-01T09:00:00');
       const job = await openJob({ deadline: '2027-03-31' });
       await submit(job, {}, DOCX);
       const [row] = await applicationsOf(job.id);
-      // What `GET /files/recruitment-cvs/<name>` streams once the folder agreed (the route needs a real session).
-      const [, , folder, name] = row.cvUrl!.split('/');
-      const headers = (await files.open(folder, name)).getHeaders();
-      expect(headers.disposition).toMatch(/^attachment/);
-      expect(headers.type).toContain('wordprocessingml');
+      const folders = app.get(FileFolders);
+      // What `GET /files/recruitment-cvs/<name>` streams once the folder agreed (the route needs a real
+      // session): the controller passes the folder's download name to `open`.
+      const served = async (url: string) => {
+        const [, , folder, name] = url.split('/');
+        return (await files.open(folder, name, await folders.downloadNameOf(folder, name))).getHeaders();
+      };
+      const docx = await served(row.cvUrl!);
+      expect(docx.disposition).toBe(`attachment; filename="${row.reference}.docx"`);
+      expect(docx.type).toContain('wordprocessingml');
       const pdfJob = await openJob({ deadline: '2027-03-31' });
       await submit(pdfJob);
       const [pdfRow] = await applicationsOf(pdfJob.id);
-      const [, , pdfFolder, pdfName] = pdfRow.cvUrl!.split('/');
-      expect((await files.open(pdfFolder, pdfName)).getHeaders().disposition).toBeUndefined();
+      expect((await served(pdfRow.cvUrl!)).disposition).toBe(`inline; filename="${pdfRow.reference}.pdf"`);
     });
   });
 });

@@ -23,6 +23,16 @@ const CONTENT_TYPES: Record<string, string> = {
 const DOWNLOAD_ONLY = new Set(['.docx']);
 
 /**
+ * A `Content-Disposition` header the browser can't be tricked by: the name keeps only letters,
+ * digits, `.`, `_` and `-` (anything else becomes `_`; no quote, no path, no header break), at most
+ * 100 characters, always quoted.
+ */
+export function contentDisposition(kind: 'attachment' | 'inline', fileName: string): string {
+  const safe = fileName.replace(/[^A-Za-z0-9._-]/g, '_').replace(/^\.+/, '_').slice(0, 100) || 'file';
+  return `${kind}; filename="${safe}"`;
+}
+
+/**
  * Files on local disk under `UPLOADS_DIR`, laid out as `<folder>/<name>` and served at
  * `/files/<folder>/<name>`.
  */
@@ -91,16 +101,23 @@ export class FileStorageService {
     return readdir(join(this.root, folder)).catch(() => []);
   }
 
-  /** The stored file as a download, or 404 for a bad or missing name. */
-  async open(folder: string, name: string): Promise<StreamableFile> {
+  /**
+   * The stored file as a download, or 404 for a bad or missing name. `downloadName`: the name it is
+   * saved as (a CV's `APP-0012.docx`, never its random storage name), set by the folder's owner. A
+   * type a browser must not render is always an attachment; any other opens in the tab.
+   */
+  async open(folder: string, name: string, downloadName?: string | null): Promise<StreamableFile> {
     const path = this.pathFor(folder, name);
     const info = await stat(path).catch(() => null);
     if (!info?.isFile()) throw new NotFoundException();
     const ext = extname(name).toLowerCase();
+    const attachment = DOWNLOAD_ONLY.has(ext);
+    const disposition =
+      attachment || downloadName ? contentDisposition(attachment ? 'attachment' : 'inline', downloadName || name) : undefined;
     return new StreamableFile(createReadStream(path), {
       type: CONTENT_TYPES[ext] ?? 'application/octet-stream',
       length: info.size,
-      ...(DOWNLOAD_ONLY.has(ext) ? { disposition: `attachment; filename="${name}"` } : {}),
+      ...(disposition ? { disposition } : {}),
     });
   }
 
