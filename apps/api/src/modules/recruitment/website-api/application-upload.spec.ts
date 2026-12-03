@@ -212,8 +212,8 @@ describe('reading a submission’s multipart body', () => {
     const stream = new Readable({
       read() {
         if (sent >= 128 * 1024) {
-          // Half way: the connection drops.
-          setImmediate(() => this.emit('aborted'));
+          // Half way: the connection drops (the request stream fails, as Node's does on a reset).
+          setImmediate(() => this.destroy(new Error('aborted')));
           return;
         }
         this.push(body.subarray(sent, sent + 64 * 1024));

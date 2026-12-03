@@ -124,10 +124,11 @@ export function readApplicationUpload(
       else reject(outcome.error instanceof Error ? outcome.error : new Error(String(outcome.error)));
     };
     cap.on('error', (error) => finish({ ok: false, error }));
-    req.on('aborted', () =>
-      finish({ ok: false, error: new CodedException(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_FAILED) }),
-    );
-    req.on('error', (error) => finish({ ok: false, error }));
+    // The caller went away mid-body: nobody is left to answer, but the guard still ends cleanly.
+    const goneAway = () =>
+      finish({ ok: false, error: new CodedException(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_FAILED) });
+    req.on('aborted', goneAway);
+    req.on('error', goneAway);
 
     const notMultipart = () => {
       // Not multipart (or no boundary): read it to its end within the cap, then refuse it later. A
