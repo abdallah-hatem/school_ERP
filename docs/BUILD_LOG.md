@@ -978,6 +978,12 @@ phase live in `docs/build-log/`.
   months (lead decision: it deletes old applications at that night's run). T17 careers pages started (the
   picked A1 design).
 
+- 2026-12-04 — Merged into `dev`: **#389 recruitment T13, Settings → Recruitment** — the privacy notice EN/AR
+  (with the version it makes), the careers intro, the months applications are kept, the spam limits and the
+  CAPTCHA switch ("a hidden anti-robot check"; stored only, the check itself is T21, built if asked).
+  Read-only without the edit permission. Lowering the months asks first: older applications and their
+  CVs are deleted for good at that night's 3:15 AM run. Cold review: nothing blocking; its fixes are in.
+
 ## Next up
 
 - **Contracts round 3** (owner, 2026-11-24): fix the rest of the time-walk review's findings (B1 done in
