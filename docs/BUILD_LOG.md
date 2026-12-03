@@ -862,6 +862,14 @@ phase live in `docs/build-log/`.
   its smoke specs folded into the existing CI jobs. Review fixes in: redirect-safety tests, contrast,
   favicon, the no-effect guard, and the empty state no longer repeats itself.
 
+- 2026-12-03 — Merged into `dev`: **#359 recruitment T8, service-key access** — the website's server
+  reaches the ERP only through a second, internal HTTP listener (`INTERNAL_PORT`, never routed or
+  published); on the public listener `/internal/*` in any form is 404, even with the key. On the
+  internal listener: private peer, no proxy headers, and the key (constant-time, current + next for
+  rotation without downtime). Website writes are audited as "Careers website" with no IP. Security
+  review fixes in (the `/apiinternal` router gap and proxy-dependence closed by the separate listener;
+  no log flooding). T9 must add the per-applicant rate-limit bucket.
+
 ## Next up
 
 - **Contracts round 3** (owner, 2026-11-24): fix the rest of the time-walk review's findings (B1 done in
