@@ -13,6 +13,7 @@ import { ApplicationRecordsRepository } from './applications/repositories/applic
 import { ApplicationCvService } from './applications/services/application-cv.service';
 import { ApplicationIntakeService } from './applications/services/application-intake.service';
 import { JobsController } from './jobs/controllers/jobs.controller';
+import { JobsCloseDueJob } from './jobs/jobs-close-due.job';
 import { JobsRepository } from './jobs/repositories/jobs.repository';
 import { JobsService } from './jobs/services/jobs.service';
 
@@ -51,6 +52,8 @@ import { JobsService } from './jobs/services/jobs.service';
     ApplicationCvService,
     RecruitmentFileAccess,
     RecruitmentNotificationScopes,
+    // the nightly deadline close, 00:05 (T3)
+    JobsCloseDueJob,
   ],
 })
 export class RecruitmentModule {}

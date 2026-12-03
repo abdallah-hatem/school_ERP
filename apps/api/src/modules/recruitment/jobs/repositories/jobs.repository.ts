@@ -5,11 +5,13 @@ import {
   APPLICATION_STAGES,
   ApplicationStage,
   IN_PROGRESS_STAGES,
+  JobStatus,
   type ApplicationStageCounts,
+  type IsoDate,
   type JobListSort,
-  type JobStatus,
 } from '@school-erp/shared';
 import { searchWhere } from '../../../../common/repositories/search';
+import { fromIsoDate } from '../../../../common/utils/dates.util';
 import type { DbAdapter, DbClient } from '../../../../database/transactions';
 import type { OwnContact } from '../../access/recruitment-access.service';
 import type { JobScope } from '../jobs.pure';
@@ -346,6 +348,19 @@ export class JobsRepository {
   /** Deletes a draft (its questions go with it: Cascade). */
   async delete(id: string): Promise<void> {
     await this.db.recruitmentJob.delete({ where: { id } });
+  }
+
+  /**
+   * The nightly close's candidates (T3): Open jobs whose deadline was before `today` — yesterday
+   * **or earlier**, so a run after the server was down catches up (E13). Oldest deadline first.
+   */
+  async dueForDeadlineClose(today: IsoDate): Promise<string[]> {
+    const rows = await this.db.recruitmentJob.findMany({
+      where: { status: JobStatus.OPEN, deadline: { lt: fromIsoDate(today) } },
+      select: { id: true },
+      orderBy: [{ deadline: 'asc' }, { id: 'asc' }],
+    });
+    return rows.map((r) => r.id);
   }
 
   /** Ids of the jobs in `scope` (the audit log's access check). */
