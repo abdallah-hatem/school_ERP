@@ -13,7 +13,7 @@ function asciiDigits(text: string): string {
  * Invisible direction and format marks a phone pasted from an Arabic page or a contact card carries:
  * U+200B–U+200F, U+202A–U+202E, U+2066–U+2069 — the set search drops (docs/ARCHITECTURE.md → Search).
  */
-const INVISIBLE = /[​-‏‪-‮⁦-⁩]/g;
+const INVISIBLE = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g;
 
 /** E.164 allows at most 15 digits; fewer than 7 is no phone number anyone has. */
 const DIGITS_MIN = 7;

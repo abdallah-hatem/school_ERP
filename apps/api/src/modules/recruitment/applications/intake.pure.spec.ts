@@ -156,8 +156,8 @@ describe('intake rules', () => {
       ['٠١٠٠١٢٣٤٥٦٧'],
       ['+20 (0) 100 123 4567'],
       ['+2001001234567'],
-      ['‏+20 100 123 4567‎'],
-      ['⁦010​0123‪4567⁩'],
+      [String.fromCharCode(0x200f) + '+20 100 123 4567' + String.fromCharCode(0x200e)],
+      [[0x2066, '010', 0x200b, '0123', 0x202a, '4567', 0x2069].map((p) => (typeof p === 'number' ? String.fromCharCode(p) : p)).join('')],
     ])('S12 / E16 — %s is +201001234567', (typed) => {
       expect(normalizeApplicantPhone(typed)).toBe('+201001234567');
     });
