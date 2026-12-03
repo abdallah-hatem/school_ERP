@@ -199,7 +199,8 @@ function run() {
     failed ||= !ok;
     const r = readReport(reportFile);
     const mode = entry.mode === 'related' ? `changed + related (${entry.tests.length} test, ${entry.sources.length} source)` : 'changed tests';
-    const counts = r ? `${r.files}` : '?';
+    // node --test writes no JSON report: its file count is the files it was given.
+    const counts = r ? `${r.files}` : entry.runner === 'node-test' ? `${entry.tests.length}` : '?';
     const tests = r ? `${r.tests - r.failedTests}/${r.tests} passed` : '—';
     rows.push(`| ${entry.label} | ${mode} | ${counts} | ${tests} | ${ok ? 'pass' : '**FAIL**'} in ${secs}s${entry.note ? ` (${entry.note})` : ''} |`);
     if (!ok) {
