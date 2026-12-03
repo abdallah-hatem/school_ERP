@@ -898,6 +898,22 @@ phase live in `docs/build-log/`.
   phone matching ignores invisible direction marks and `+20 (0)`; CVs download as `APP-nnnn.docx`. QA for
   the dry run: real Word, Google Docs and Pages CVs; PDF viewer in Chrome/Edge/Safari.
 
+- 2026-12-04 — Merged into `dev`: **#372 recruitment T3, deadline close job** — nightly at 00:05 Cairo,
+  closes jobs whose deadline passed (closedAt = the deadline day's end, summer time included), each in its
+  own transaction under the row lock, catching up after missed nights, one System audit entry each; tells
+  `jobs.manage` holders "N still in progress" (title only at zero), stage-scoped managers only for their
+  stages; a hand close past the deadline notifies the same way; resolved on reopen or archive. Failed runs
+  record job ids first, never titles.
+
+- 2026-12-04 — Merged into `dev`: **#374 recruitment T10, jobs screens** — Recruitment → Jobs (server-paged,
+  search, status/stage/department filters, order: newest / nearest deadline / title), actions by status with
+  no button that refuses on click (Publish held with what's missing, Archive held by in-progress
+  applications or hires without an employee record), the stale notice with who/when and Reload for every
+  concurrent refusal, the job form (both languages, plain-text preview, up to 10 questions locked after the
+  first application), loading skeletons. Shared: the translator now uses `zero` forms in every language
+  ("No applications"); a disabled switch looks disabled app-wide. Copy link moves to T20/T11; "Reject the
+  remaining N" to T11. The sidebar entry waits for T14.
+
 ## Next up
 
 - **Contracts round 3** (owner, 2026-11-24): fix the rest of the time-walk review's findings (B1 done in

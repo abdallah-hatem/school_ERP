@@ -639,9 +639,22 @@ export function SwitchField<T extends FieldValues>({
     field: { ref, name: fieldName, value, onChange, onBlur },
   } = useController({ control, name });
   return (
-    <div className={cn('flex items-start justify-between gap-4 rounded-xl border border-border bg-muted p-4', className)}>
+    // Disabled (a locked question's "Required"): the row's border goes dashed, its label dims and
+    // stops looking clickable (the switch dims itself), so it doesn't read as a setting that just
+    // ignores the tap.
+    <div
+      data-disabled={disabled || undefined}
+      className={cn(
+        'flex items-start justify-between gap-4 rounded-xl border border-border bg-muted p-4',
+        disabled && 'border-dashed',
+        className,
+      )}
+    >
       <div className="flex min-w-0 flex-col gap-1">
-        <label htmlFor={id} className="cursor-pointer text-sm font-semibold">
+        <label
+          htmlFor={id}
+          className={cn('text-sm font-semibold', disabled ? 'cursor-not-allowed text-muted-foreground' : 'cursor-pointer')}
+        >
           {label}
         </label>
         {hint ? (

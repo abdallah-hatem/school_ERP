@@ -30,7 +30,8 @@ export function t(locale: Language, key: string, values: Record<string, string |
   // Plural forms (`{ one, other, … }`): the form for `values.count`, as the app picks it.
   if (typeof node === 'object' && typeof node.other === 'string' && values.count !== undefined) {
     const count = Number(String(values.count).replace(/,/g, ''));
-    const form = node[new Intl.PluralRules(locale).select(count)];
+    // As the app's translator: a message's own `zero` for 0 in every language.
+    const form = count === 0 && typeof node.zero === 'string' ? node.zero : node[new Intl.PluralRules(locale).select(count)];
     node = typeof form === 'string' ? form : node.other;
   }
   if (typeof node !== 'string') throw new Error(`smoke: missing locale key ${locale}:${key}`);

@@ -57,8 +57,11 @@ export interface AuditEntryFilter {
   records?: readonly RecordSet[];
   /** Only entries that changed this field. */
   field?: string;
-  /** Leave out entries about records of these types outside their ids (the viewer's scope, P4). */
-  restricted?: readonly { entityType: string; ids: readonly string[] }[];
+  /**
+   * Leave out entries about records of these types outside their ids (the viewer's scope, P4) — or,
+   * with `except`, about the records in their ids.
+   */
+  restricted?: readonly { entityType: string; ids: readonly string[]; except?: boolean }[];
 }
 
 const entrySelect = {
@@ -110,7 +113,7 @@ function whereOf(filter: AuditEntryFilter): Prisma.AuditEntryWhereInput {
     and.push({ OR: [...named.OR, ...inRecords(filter.qRecords ?? [])] });
   }
   for (const r of filter.restricted ?? []) {
-    and.push({ NOT: { entityType: r.entityType, entityId: { notIn: [...r.ids] } } });
+    and.push({ NOT: { entityType: r.entityType, entityId: r.except ? { in: [...r.ids] } : { notIn: [...r.ids] } } });
   }
   return {
     ...(filter.actorId ? { actorId: filter.actorId } : {}),
@@ -142,16 +145,19 @@ function recordsSql(records: readonly RecordSet[] | undefined, alias?: string): 
 
 /**
  * `AND NOT (type = t AND id NOT IN ids)` for each restriction — the raw-SQL twin of `whereOf`'s
- * `restricted` (an empty id list hides every entry of that type).
+ * `restricted` (an empty id list hides every entry of that type); with `except`,
+ * `AND NOT (type = t AND id IN ids)`.
  */
 function restrictionSql(restricted: AuditEntryFilter['restricted'] = [], alias?: string): Prisma.Sql {
   if (!restricted.length) return Prisma.empty;
   const col = (name: string) => Prisma.raw(alias ? `${alias}."${name}"` : `"${name}"`);
   return Prisma.join(
     restricted.map((r) =>
-      r.ids.length
-        ? Prisma.sql`AND NOT (${col('entity_type')} = ${r.entityType} AND ${col('entity_id')} <> ALL(${[...r.ids]}::text[]))`
-        : Prisma.sql`AND ${col('entity_type')} <> ${r.entityType}`,
+      r.except
+        ? Prisma.sql`AND NOT (${col('entity_type')} = ${r.entityType} AND ${col('entity_id')} = ANY(${[...r.ids]}::text[]))`
+        : r.ids.length
+          ? Prisma.sql`AND NOT (${col('entity_type')} = ${r.entityType} AND ${col('entity_id')} <> ALL(${[...r.ids]}::text[]))`
+          : Prisma.sql`AND ${col('entity_type')} <> ${r.entityType}`,
     ),
     ' ',
   );

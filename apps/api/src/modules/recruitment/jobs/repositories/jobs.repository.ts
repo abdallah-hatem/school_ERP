@@ -5,11 +5,13 @@ import {
   APPLICATION_STAGES,
   ApplicationStage,
   IN_PROGRESS_STAGES,
+  JobStatus,
   type ApplicationStageCounts,
+  type IsoDate,
   type JobListSort,
-  type JobStatus,
 } from '@school-erp/shared';
 import { searchWhere } from '../../../../common/repositories/search';
+import { fromIsoDate } from '../../../../common/utils/dates.util';
 import type { DbAdapter, DbClient } from '../../../../database/transactions';
 import type { OwnContact } from '../../access/recruitment-access.service';
 import type { JobScope } from '../jobs.pure';
@@ -248,6 +250,34 @@ export class JobsRepository {
   }
 
   /**
+   * What each row of the jobs list needs besides its columns, read without loading the texts: whether
+   * it has a description in either language (Publish's check), and how many hired applications have
+   * no employee record yet (Archive's), over every application, as `archiveCounts`.
+   */
+  async listFacts(
+    jobIds: readonly string[],
+  ): Promise<Map<string, { hasDescription: boolean; hiredWithoutEmployee: number }>> {
+    if (jobIds.length === 0) return new Map();
+    const rows = await this.db.$queryRaw<
+      { id: string; has_description: boolean; hired_without_employee: number }[]
+    >`
+      SELECT j."id",
+        (COALESCE(BTRIM(j."description_en"), '') <> '' OR COALESCE(BTRIM(j."description_ar"), '') <> '')
+          AS "has_description",
+        (SELECT COUNT(*)::int FROM "recruitment_applications" a
+          WHERE a."job_id" = j."id" AND a."stage" = 'HIRED' AND a."employee_id" IS NULL)
+          AS "hired_without_employee"
+      FROM "recruitment_jobs" j
+      WHERE j."id" = ANY(${[...jobIds]}::uuid[])`;
+    return new Map(
+      rows.map((r) => [
+        r.id,
+        { hasDescription: r.has_description, hiredWithoutEmployee: r.hired_without_employee },
+      ]),
+    );
+  }
+
+  /**
    * What archiving checks and the job page shows, over every application (the reader's own too: it
    * is a fact about the job): still in progress, and hired without an employee record (G-1).
    */
@@ -346,6 +376,19 @@ export class JobsRepository {
   /** Deletes a draft (its questions go with it: Cascade). */
   async delete(id: string): Promise<void> {
     await this.db.recruitmentJob.delete({ where: { id } });
+  }
+
+  /**
+   * The nightly close's candidates (T3): Open jobs whose deadline was before `today` — yesterday
+   * **or earlier**, so a run after the server was down catches up (E13). Oldest deadline first.
+   */
+  async dueForDeadlineClose(today: IsoDate): Promise<string[]> {
+    const rows = await this.db.recruitmentJob.findMany({
+      where: { status: JobStatus.OPEN, deadline: { lt: fromIsoDate(today) } },
+      select: { id: true },
+      orderBy: [{ deadline: 'asc' }, { id: 'asc' }],
+    });
+    return rows.map((r) => r.id);
   }
 
   /** Ids of the jobs in `scope` (the audit log's access check). */

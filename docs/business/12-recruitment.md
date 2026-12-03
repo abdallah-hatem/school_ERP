@@ -36,14 +36,18 @@ will be built unless the owner or the school's HR changes them.
   deadline that hasn't passed, or none). A draft can be deleted.
 - **DECIDED** (lead, 2026-12-03; enforced, plan T2) — A closed job can be archived only when **every application is
   decided** and **every hired applicant has their employee record** (otherwise the screen says how
-  many and why). An archived job is **fully read-only**: no edits, moves, notes, ratings or
-  reopening.
+  many and why). An archived job is **read-only**: no edits, moves, notes, ratings or
+  reopening — **except Delete now** on a rejected or withdrawn application, for a privacy request
+  (lead, 2026-12-03; enforced, plan T5).
 - **DECIDED** (lead, 2026-12-03; enforced, plan T2) — **Any job can be copied**, whatever its status: the copy is a new
   draft with everything except the deadline (left empty) and the applications (never copied). A
   stage, department or job title hidden since is left empty on the copy, so HR chooses again
   (lead, 2026-12-03).
-- **GUESS** — The deadline is the **last day** applications are accepted, until the end of that day
-  (Cairo time). The next night the job closes by itself and HR is told. Without a deadline the job
+- **GUESS** (enforced, plan T2 and T3, 2026-12-03) — The deadline is the **last day** applications are accepted, until the end of that day
+  (Cairo time). The next night (00:05) the job closes by itself and HR is told; if that night is
+  missed, the next run still closes it, as closed at the end of its deadline day. **DECIDED** (lead,
+  2026-12-03): HR closing it by hand after the deadline has passed (before the night's run) counts as
+  closed at the deadline too, and the other managers are told the same way. Without a deadline the job
   stays open until HR closes it.
 - **DECIDED** (lead, 2026-12-03) — After it closes, the job's page on the website stays for **30
   days** (Cairo calendar days, counted from the closing) saying it no longer accepts applications,
@@ -89,27 +93,27 @@ will be built unless the owner or the school's HR changes them.
 
 ## Working through applications
 
-- **GUESS** — Each application moves through **New → Shortlisted → Interview → Offer → Hired**, or ends
+- **GUESS** (enforced, plan T5, 2026-12-03) — Each application moves through **New → Shortlisted → Interview → Offer → Hired**, or ends
   as **Rejected** or **Withdrawn** (the applicant pulled out — HR records it when told). It can move
   back one step (Shortlisted → New, Interview → Shortlisted, Offer → Interview, Hired → Offer while no
   employee record exists). A rejected or withdrawn application can be reopened to the stage it left,
   until it is deleted.
-- **GUESS** — Rejecting needs a reason (not a fit, position filled, didn't attend the interview,
+- **GUESS** (enforced, plan T5, 2026-12-03) — Rejecting needs a reason (not a fit, position filled, didn't attend the interview,
   declined by us after the offer, other) and a note — optional, but **required with "other"**
   (DECIDED, lead 2026-12-03). The applicant never sees it.
-- **DECIDED** (lead, 2026-12-03) — Many applications can be rejected at once, **at most 200** (a
+- **DECIDED** (lead, 2026-12-03; enforced, plan T5) — Many applications can be rejected at once, **at most 200** (a
   bigger selection is refused: "narrow the selection"). Ones already rejected are simply skipped, so
   pressing twice does it once. If any other was decided or moved by someone else, or **the person's
   own application** is in the selection, none is rejected and the screen says why.
-- **GUESS** — Anyone who may see applications can add **notes** (kept, never edited or deleted) and
+- **GUESS** (enforced, plan T5, 2026-12-03) — Anyone who may see applications can add **notes** (kept, never edited or deleted) and
   give their own **1–5 star rating** (changeable). An application shows the average and each
   person's rating.
-- **GUESS** — Interview stage can hold a date, time and place for the record; no invitation is sent.
-- **GUESS** — If two people act on the same application at once, the second is told who moved it and
+- **GUESS** (enforced, plan T5, 2026-12-03) — Interview stage can hold a date, time and place for the record; no invitation is sent.
+- **GUESS** (enforced, plan T5, 2026-12-03) — If two people act on the same application at once, the second is told who moved it and
   to reload; pressing the same button twice does it once.
-- **GUESS** — An application shows the applicant's other applications (same email or phone) to
+- **GUESS** (enforced, plan T5, 2026-12-03) — An application shows the applicant's other applications (same email or phone) to
   whoever may see those jobs.
-- **DECIDED** (lead, 2026-12-03) — **A staff member's own application** (found through the email or
+- **DECIDED** (lead, 2026-12-03; enforced, plan T5) — **A staff member's own application** (found through the email or
   phone of their employee record) is invisible to them: they can't open it or its CV, act on it, or
   get notifications about it. **GUESS** — a user with no employee record is never matched.
 
@@ -162,9 +166,10 @@ will be built unless the owner or the school's HR changes them.
   — so the job's figures stay right. Applications still in progress and hired ones are never deleted
   by this rule. Deletion runs every night at 03:15 (an application due on 29 Feb is deleted by the
   03:15 run that morning) and each one is recorded in the activity log, by reference.
-- **DECIDED** (lead, 2026-12-03) — An HR manager can delete a rejected or withdrawn application
+- **DECIDED** (lead, 2026-12-03; enforced, plan T5) — An HR manager can delete a rejected or withdrawn application
   earlier with **Delete now**, picking the reason: **the applicant's request**, **entered by
-  mistake**, or **other** (with a note). The reason shows on the deleted line.
+  mistake**, or **other** (with a note). The reason shows on the deleted line. It works on an
+  archived job too (a privacy request is honoured on any job; lead, 2026-12-03).
 - **GUESS** (enforced, plan T4, 2026-12-03) — **CVs open only for those who may view applications** of that job, and **each opening is
   recorded** (like contract documents). Word files are only downloaded, never opened in the browser.
   No CV is ever reachable from the website or the internet.
@@ -178,7 +183,8 @@ will be built unless the owner or the school's HR changes them.
   job per day ("5 new applications for Maths teacher"); each item is marked done when the application
   leaves New. **DECIDED** (lead, 2026-12-03): grouping works as in §11 — once the person has read the
   group, the next application starts a new notification. Whoever manages jobs is told when a job
-  **closes at its deadline**, with how many applications are **still in progress** (new to offer).
+  **closes at its deadline**, with how many applications are **still in progress** (new to offer;
+  with none, just the job) — enforced, plan T3: it goes away when the job is reopened or archived.
   Both can be turned off. Notifications name the job, **never the applicant**.
 
 ## Activity log (§9)

@@ -1,16 +1,24 @@
 import { Injectable } from '@nestjs/common';
 import type { AuditEntityType } from '@school-erp/shared';
 
-/** The records of one type the current viewer may see: their ids, or every one. */
-export type VisibleRecords = readonly string[] | 'all';
+/**
+ * The records of one type the current viewer may see: their ids, every one, or every one but a few
+ * (`{ except }` — e.g. all applications but the viewer's own, G-6 — which stays small as the table
+ * grows).
+ */
+export type VisibleRecords = readonly string[] | 'all' | { readonly except: readonly string[] };
 
 /** Answers, for the current request's user, which records of a type they may see. */
 export type VisibleRecordsResolver = () => Promise<VisibleRecords>;
 
-/** Entries about records of `entityType` outside `ids` are left out of what the viewer gets. */
+/**
+ * Entries about records of `entityType` outside `ids` are left out of what the viewer gets — or,
+ * with `except`, the entries about the records in `ids` are.
+ */
 export interface AuditRestriction {
   entityType: AuditEntityType;
   ids: readonly string[];
+  except?: boolean;
 }
 
 /** Some records of one type: an entry is about one of them when its type matches and its id is in `ids`. */
@@ -70,7 +78,10 @@ export class AuditRecordAccess {
     const out: AuditRestriction[] = [];
     for (const [entityType, resolve] of this.resolvers) {
       const ids = await resolve();
-      if (ids !== 'all') out.push({ entityType, ids });
+      if (ids === 'all') continue;
+      if ('except' in ids) {
+        if (ids.except.length) out.push({ entityType, ids: ids.except, except: true });
+      } else out.push({ entityType, ids });
     }
     return out;
   }
@@ -80,7 +91,9 @@ export class AuditRecordAccess {
     const resolve = this.resolvers.get(entityType);
     if (!resolve) return true;
     const ids = await resolve();
-    return ids === 'all' || ids.includes(entityId);
+    if (ids === 'all') return true;
+    if ('except' in ids) return !ids.except.includes(entityId);
+    return ids.includes(entityId);
   }
 
   /** What a record's History lists: the record itself, then its related records (types with any). */

@@ -121,6 +121,31 @@ export const jobPublishSchema = z
     }
   });
 
+/** What a draft can be missing before it goes on the website (F1); `description` = in either language. */
+export const JOB_PUBLISH_FIELDS = ['titleEn', 'titleAr', 'departmentId', 'employmentType', 'description'] as const;
+export type JobPublishField = (typeof JOB_PUBLISH_FIELDS)[number];
+
+/**
+ * The fields `jobPublishSchema` would refuse, by name, in `JOB_PUBLISH_FIELDS` order — for the jobs
+ * list (Publish disabled with what is missing) and the job form (each gap under its field). The
+ * openings are always valid on a saved job (the database's own check); the deadline is apart.
+ */
+export function jobPublishMissing(job: {
+  titleEn: string;
+  titleAr: string;
+  departmentId: string | null;
+  employmentType: string | null;
+  hasDescription: boolean;
+}): JobPublishField[] {
+  const missing: JobPublishField[] = [];
+  if (!job.titleEn.trim()) missing.push('titleEn');
+  if (!job.titleAr.trim()) missing.push('titleAr');
+  if (!job.departmentId) missing.push('departmentId');
+  if (!job.employmentType) missing.push('employmentType');
+  if (!job.hasDescription) missing.push('description');
+  return missing;
+}
+
 /** `POST /recruitment/jobs/:id/reopen`: the deadline it reopens with (empty, or today or later). */
 export const jobReopenSchema = z.object({ deadline: isoDate.nullable() });
 export type JobReopenInput = z.input<typeof jobReopenSchema>;
@@ -158,6 +183,12 @@ export const applicationListQuerySchema = z.object({
   stage: z.enum(APPLICATION_STAGES).optional(),
 });
 export type ApplicationListQuery = z.input<typeof applicationListQuerySchema>;
+export type ApplicationListQueryParsed = z.output<typeof applicationListQuerySchema>;
+
+/** `GET /recruitment/applications?jobId&stage&search&page&limit`: every job the reader may see, or one. */
+export const allApplicationsQuerySchema = applicationListQuerySchema.extend({ jobId: uuid.optional() });
+export type AllApplicationsQuery = z.input<typeof allApplicationsQuerySchema>;
+export type AllApplicationsQueryParsed = z.output<typeof allApplicationsQuerySchema>;
 
 /**
  * `POST /recruitment/applications/:id/move`: `fromStage` is the stage the screen showed (a second
@@ -179,6 +210,7 @@ export const applicationMoveSchema = z
     }
   });
 export type ApplicationMoveInput = z.input<typeof applicationMoveSchema>;
+export type ApplicationMoveParsed = z.output<typeof applicationMoveSchema>;
 
 /** A rejection's reason and note: the note is required with `OTHER` (G-7). */
 const rejectionFields = {
@@ -196,10 +228,15 @@ export const applicationRejectSchema = z
   .object({ fromStage: z.enum(APPLICATION_STAGES), ...rejectionFields })
   .superRefine(noteRequiredWithOther);
 export type ApplicationRejectInput = z.input<typeof applicationRejectSchema>;
+export type ApplicationRejectParsed = z.output<typeof applicationRejectSchema>;
 
 /** `POST /recruitment/applications/:id/withdraw`. */
 export const applicationWithdrawSchema = z.object({ fromStage: z.enum(APPLICATION_STAGES) });
 export type ApplicationWithdrawInput = z.input<typeof applicationWithdrawSchema>;
+
+/** `POST /recruitment/applications/:id/reopen`: the stage the screen showed (Rejected or Withdrawn). */
+export const applicationReopenSchema = applicationWithdrawSchema;
+export type ApplicationReopenInput = z.input<typeof applicationReopenSchema>;
 
 /**
  * `POST /recruitment/jobs/:id/applications/reject` (bulk, G-5). Each row carries the stage the list
@@ -243,6 +280,7 @@ export const applicationDeleteNowSchema = z
     }
   });
 export type ApplicationDeleteNowInput = z.input<typeof applicationDeleteNowSchema>;
+export type ApplicationDeleteNowParsed = z.output<typeof applicationDeleteNowSchema>;
 
 // ── Settings → Recruitment (T7) ─────────────────────────────────────────────
 

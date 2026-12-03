@@ -6,6 +6,7 @@ import {
   JOB_PUBLIC_ID,
   JobClosedHow,
   JobStatus,
+  jobPublishMissing,
   schoolDayOf,
   type AuditAction,
   type ApplicationStageCounts,
@@ -23,10 +24,13 @@ import {
 import { CodedException } from '../../../../common/errors/coded.exception';
 import { fromIsoDate, toIsoDate } from '../../../../common/utils/dates.util';
 import { AuditService } from '../../../../core/audit';
+import { NotificationsService } from '../../../../core/notifications';
 import { AfterCommit } from '../../../../database/transactions';
 import { RecruitmentAccessService } from '../../access/recruitment-access.service';
 import {
   acceptingOn,
+  closedAtDeadlineNotice,
+  JOB_CLOSED_AT_DEADLINE,
   archiveRefusal,
   deadlinePassed,
   deadlineRefusal,
@@ -127,6 +131,7 @@ export class JobsService {
     private readonly access: RecruitmentAccessService,
     private readonly audit: AuditService,
     private readonly afterCommit: AfterCommit,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /** The current instant. A test fixes it. */
@@ -156,13 +161,21 @@ export class JobsService {
       query.page,
       query.limit,
     );
-    const counts = await this.repository.applicationCounts(
-      rows.map((r) => r.id),
-      await this.access.ownContact(),
-    );
+    const ids = rows.map((r) => r.id);
+    const [counts, facts] = await Promise.all([
+      this.repository.applicationCounts(ids, await this.access.ownContact()),
+      this.repository.listFacts(ids),
+    ]);
     const now = this.now();
     return {
-      items: rows.map((row) => this.toListItem(row, counts.get(row.id) ?? emptyCounts(), now)),
+      items: rows.map((row) =>
+        this.toListItem(
+          row,
+          counts.get(row.id) ?? emptyCounts(),
+          facts.get(row.id) ?? { hasDescription: false, hiredWithoutEmployee: 0 },
+          now,
+        ),
+      ),
       total,
       page: query.page,
       limit: query.limit,
@@ -387,6 +400,16 @@ export class JobsService {
         { status: row.status, closedHow: null },
         { status: after.status, closedHow: after.closedHow },
       );
+      // Past its deadline it closed at the deadline (G-11): the other managers are told as by the
+      // nightly run, with the same dedupe key (lead, 2026-12-03); the one who closed it isn't.
+      if (atDeadline) {
+        const { inProgress } = await this.repository.archiveCounts(id);
+        await this.notifications.notify({
+          ...closedAtDeadlineNotice({ id, label: jobAuditLabel(after) }, atDeadline, inProgress),
+          actorId: this.access.actorId(),
+          now,
+        });
+      }
       return this.present(after);
     });
   }
@@ -416,6 +439,7 @@ export class JobsService {
         { status: row.status, deadline: isoDay(row.deadline) },
         { status: after.status, deadline: isoDay(after.deadline) },
       );
+      await this.resolveClosedAtDeadline(id, now);
       return this.present(after);
     });
   }
@@ -452,6 +476,7 @@ export class JobsService {
         { status: row.status },
         { status: after.status },
       );
+      await this.resolveClosedAtDeadline(id, now);
       return this.present(after);
     });
   }
@@ -587,6 +612,20 @@ export class JobsService {
     }
   }
 
+  /**
+   * The "closed at its deadline" notification (T3) is done once the job is reopened or archived
+   * (§11): every open item about the job, for every recipient, in this transaction. Nothing open → 0.
+   */
+  private async resolveClosedAtDeadline(id: string, now: Date): Promise<void> {
+    await this.notifications.resolve({
+      type: JOB_CLOSED_AT_DEADLINE,
+      subject: { entityType: AuditEntityType.RECRUITMENT_JOB, entityId: id },
+      resolution: 'done',
+      byUserId: this.access.actorId(),
+      now,
+    });
+  }
+
   /** Inserts with a fresh public id (36^8 of them: a second draw is already unheard of). */
   private async insert(data: JobData, questions: QuestionData[]): Promise<JobRow> {
     for (let attempt = 1; ; attempt++) {
@@ -608,9 +647,32 @@ export class JobsService {
     });
   }
 
-  private toListItem(row: JobListRow, counts: ApplicationStageCounts, now: Date): JobListItem {
+  /**
+   * A job as the list shows it. `facts`: whether it has a description and how many hires lack an
+   * employee record — so the screens offer Publish and Archive only when they would go through.
+   */
+  private toListItem(
+    row: JobListRow,
+    counts: ApplicationStageCounts,
+    facts: { hasDescription: boolean; hiredWithoutEmployee: number },
+    now: Date,
+  ): JobListItem {
     const deadline = isoDay(row.deadline);
+    const draft = row.status === JobStatus.DRAFT;
+    const publishMissing = draft
+      ? jobPublishMissing({
+          titleEn: row.titleEn,
+          titleAr: row.titleAr,
+          departmentId: row.department?.id ?? null,
+          employmentType: row.employmentType,
+          hasDescription: facts.hasDescription,
+        })
+      : [];
     return {
+      hiredWithoutEmployee: facts.hiredWithoutEmployee,
+      publishable:
+        draft && publishMissing.length === 0 && !deadlinePassed(deadline, schoolDayOf(now)),
+      publishMissing,
       id: row.id,
       publicId: row.publicId,
       titleEn: row.titleEn,
@@ -642,7 +704,15 @@ export class JobsService {
       this.repository.hasApplications(row.id),
     ]);
     return {
-      ...this.toListItem(row, counts.get(row.id) ?? emptyCounts(), this.now()),
+      ...this.toListItem(
+        row,
+        counts.get(row.id) ?? emptyCounts(),
+        {
+          hasDescription: Boolean(row.descriptionEn?.trim() || row.descriptionAr?.trim()),
+          hiredWithoutEmployee: archive.hiredWithoutEmployee,
+        },
+        this.now(),
+      ),
       jobTitle: ref(row.jobTitle),
       descriptionEn: row.descriptionEn,
       descriptionAr: row.descriptionAr,
@@ -657,7 +727,6 @@ export class JobsService {
         sortOrder: q.sortOrder,
       })),
       questionsLocked: locked,
-      hiredWithoutEmployee: archive.hiredWithoutEmployee,
       statusChange: row.statusChangedAt
         ? { by: row.statusChangedBy?.name ?? null, at: row.statusChangedAt.toISOString() }
         : null,
