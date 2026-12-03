@@ -15,6 +15,7 @@ import { createHash } from 'node:crypto';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
 import { IS_PUBLIC_KEY } from '../src/common/decorators/public.decorator';
+import { serviceKeyCallerOf } from '../src/common/decorators/service-key.decorator';
 import { hashPassword } from '../src/common/utils/password.util';
 import { DatabaseService } from '../src/database/database.service';
 import { http, unique } from './helpers';
@@ -88,6 +89,9 @@ describe('auth (e2e)', () => {
         if (sub === undefined) continue;
         const isPublic = reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [handler, metatype]);
         if (isPublic) continue;
+        // Service-key routes don't exist on the public listener (404 there): service-key.e2e-spec.ts
+        // and website-api.e2e-spec.ts cover them.
+        if (serviceKeyCallerOf(handler, metatype)) continue;
         const method = RequestMethod[Reflect.getMetadata(METHOD_METADATA, handler) as number];
         const path = `/${base}/${sub}`
           .replace(/\/+/g, '/')
