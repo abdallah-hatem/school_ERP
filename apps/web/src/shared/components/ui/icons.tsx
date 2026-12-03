@@ -14,6 +14,7 @@ import {
   ExamIcon as Exam,
   MoneyIcon as Money,
   SuitcaseIcon as Suitcase,
+  BriefcaseIcon as Briefcase,
   BusIcon as Bus,
   UsersFourIcon as UsersFour,
   SignOutIcon as SignOut,
@@ -157,6 +158,8 @@ export const SignOutIcon = duotone(SignOut, 'SignOut');
 // Modules (sidebar groups)
 export const HrModuleIcon = duotone(UsersThree, 'HrModule');
 export const AccountingModuleIcon = duotone(Calculator, 'AccountingModule');
+/** Recruitment (§12): job posts and applications. */
+export const RecruitmentModuleIcon = duotone(Briefcase, 'RecruitmentModule');
 export const SchoolModuleIcon = duotone(Backpack, 'SchoolModule');
 export const TransportModuleIcon = duotone(Bus, 'TransportModule');
 export const ParentPortalModuleIcon = duotone(UsersFour, 'ParentPortalModule');

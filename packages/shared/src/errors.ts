@@ -276,6 +276,42 @@ export const ErrorCode = {
   /** Too many PDFs are being made right now (edge case 17): refused before any render, no copy kept. */
   PDF_RENDER_BUSY: 'PDF_RENDER_BUSY',
 
+  // recruitment (§12, spec 2026-12-03 → Errors and monitoring)
+  /** No such job for the caller: unknown, out of their scope, or (the website) not public. Same answer for each. */
+  JOB_NOT_FOUND: 'JOB_NOT_FOUND',
+  /** Publish or reopen with a deadline before the school's today (edge cases 1, 4). */
+  JOB_DEADLINE_PASSED: 'JOB_DEADLINE_PASSED',
+  /** The job is archived: fully read-only, it and its applications (G-1). */
+  JOB_ARCHIVED: 'JOB_ARCHIVED',
+  /** Archive refused: applications still in progress (new through offer). `params.count`. */
+  JOB_HAS_OPEN_APPLICATIONS: 'JOB_HAS_OPEN_APPLICATIONS',
+  /** Archive refused: hired applications without their employee record (G-1). `params.count`. */
+  JOB_HAS_HIRES_WITHOUT_EMPLOYEE: 'JOB_HAS_HIRES_WITHOUT_EMPLOYEE',
+  /** Only a draft can be deleted (it never had an application). */
+  JOB_NOT_DRAFT: 'JOB_NOT_DRAFT',
+  /** After the first application only the questions' labels may change (edge case 7). */
+  JOB_QUESTIONS_LOCKED: 'JOB_QUESTIONS_LOCKED',
+  /** The job isn't accepting at the moment of saving: closed, or past its deadline on the school's clock. */
+  JOB_CLOSED: 'JOB_CLOSED',
+  /** The privacy notice (or the retention months) changed while the form was open (G-13). */
+  PRIVACY_NOTICE_CHANGED: 'PRIVACY_NOTICE_CHANGED',
+  /** A bulk reject of more than 200 (G-5). `params.count`: how many were selected. */
+  SELECTION_TOO_LARGE: 'SELECTION_TOO_LARGE',
+  /** Someone else moved the application since the screen loaded. `params.stage`, `params.by`. */
+  APPLICATION_STAGE_CHANGED: 'APPLICATION_STAGE_CHANGED',
+  /** That move isn't in the pipeline from the application's stage (e.g. New → Offer). */
+  APPLICATION_MOVE_NOT_ALLOWED: 'APPLICATION_MOVE_NOT_ALLOWED',
+  /** Bulk reject: some selected applications are hired, withdrawn or moved since; none rejected. `data`: references. */
+  APPLICATIONS_NOT_REJECTABLE: 'APPLICATIONS_NOT_REJECTABLE',
+  /** An employee record was already created from this application (a second save). */
+  APPLICATION_ALREADY_LINKED: 'APPLICATION_ALREADY_LINKED',
+  /** Back to offer is refused once the employee record exists (edge case 14). */
+  APPLICATION_HAS_EMPLOYEE: 'APPLICATION_HAS_EMPLOYEE',
+  /** The application was deleted (retention or Delete now): nothing more can be done with it. */
+  APPLICATION_DELETED: 'APPLICATION_DELETED',
+  /** Nobody acts on their own application (G-6). */
+  OWN_APPLICATION: 'OWN_APPLICATION',
+
   // service keys (core/auth, ARCHITECTURE → Public website)
   /**
    * A call to an internal service route (`/internal/website/v1/…`) without a valid service key,

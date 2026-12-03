@@ -38,29 +38,34 @@ model User {
   createdAt          DateTime  @default(now()) @map("created_at")
   updatedAt          DateTime  @updatedAt @map("updated_at")
 
-  linkedEmployee           Employee?                 @relation("UserLinkedEmployee", fields: [employeeId], references: [id], onDelete: SetNull)
+  linkedEmployee           Employee?                      @relation("UserLinkedEmployee", fields: [employeeId], references: [id], onDelete: SetNull)
   roles                    UserRoleAssignment[]
   refreshTokens            RefreshToken[]
   settingsUpdated          SchoolSetting[]
-  penaltiesCreated         PenaltyRecord[]           @relation("PenaltyCreatedBy")
-  penaltiesApproved        PenaltyRecord[]           @relation("PenaltyApprovedBy")
-  penaltiesCancelled       PenaltyRecord[]           @relation("PenaltyCancelledBy")
-  penaltiesReviewed        PenaltyRecord[]           @relation("PenaltyReviewedBy")
-  penaltiesRejected        PenaltyRecord[]           @relation("PenaltyRejectedBy")
-  contractsDecided         EmployeeContract[]        @relation("ContractDecidedBy")
-  earlyTerminationsDecided EmployeeContract[]        @relation("ContractEarlyTerminationDecidedBy")
-  contractFilesUploaded    EmployeeContractFile[]    @relation("ContractFileUploadedBy")
-  contractFilesRemoved     EmployeeContractFile[]    @relation("ContractFileRemovedBy")
-  contractTemplatesCreated ContractTemplate[]        @relation("ContractTemplateCreatedBy")
-  contractTemplatesUpdated ContractTemplate[]        @relation("ContractTemplateUpdatedBy")
-  contractTemplateVersions ContractTemplateVersion[] @relation("ContractTemplateVersionCreatedBy")
-  contractCopiesPrinted    ContractCopy[]            @relation("ContractCopyPrintedBy")
+  penaltiesCreated         PenaltyRecord[]                @relation("PenaltyCreatedBy")
+  penaltiesApproved        PenaltyRecord[]                @relation("PenaltyApprovedBy")
+  penaltiesCancelled       PenaltyRecord[]                @relation("PenaltyCancelledBy")
+  penaltiesReviewed        PenaltyRecord[]                @relation("PenaltyReviewedBy")
+  penaltiesRejected        PenaltyRecord[]                @relation("PenaltyRejectedBy")
+  contractsDecided         EmployeeContract[]             @relation("ContractDecidedBy")
+  earlyTerminationsDecided EmployeeContract[]             @relation("ContractEarlyTerminationDecidedBy")
+  contractFilesUploaded    EmployeeContractFile[]         @relation("ContractFileUploadedBy")
+  contractFilesRemoved     EmployeeContractFile[]         @relation("ContractFileRemovedBy")
+  contractTemplatesCreated ContractTemplate[]             @relation("ContractTemplateCreatedBy")
+  contractTemplatesUpdated ContractTemplate[]             @relation("ContractTemplateUpdatedBy")
+  contractTemplateVersions ContractTemplateVersion[]      @relation("ContractTemplateVersionCreatedBy")
+  contractCopiesPrinted    ContractCopy[]                 @relation("ContractCopyPrintedBy")
   latenessUpdated          LatenessEntry[]
-  payrollRunsCreated       PayrollRun[]              @relation("PayrollRunCreatedBy")
-  payrollRunsApproved      PayrollRun[]              @relation("PayrollRunApprovedBy")
+  payrollRunsCreated       PayrollRun[]                   @relation("PayrollRunCreatedBy")
+  payrollRunsApproved      PayrollRun[]                   @relation("PayrollRunApprovedBy")
   adjustmentsCreated       PayrollAdjustment[]
   notificationPrefs        NotificationPreference[]
   pushSubscriptions        PushSubscription[]
+  recruitmentJobsCreated   RecruitmentJob[]               @relation("RecruitmentJobCreatedBy")
+  recruitmentJobsUpdated   RecruitmentJob[]               @relation("RecruitmentJobUpdatedBy")
+  recruitmentStageMoves    RecruitmentApplication[]       @relation("RecruitmentApplicationStageChangedBy")
+  recruitmentNotes         RecruitmentApplicationNote[]
+  recruitmentRatings       RecruitmentApplicationRating[]
 
   /// Search text the database keeps up to date (search_fold of the searched columns):
   /// read-only, never written by the app (docs/ARCHITECTURE.md -> Search).
@@ -439,9 +444,11 @@ model Stage {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  employees      Employee[]
-  otherEmployees EmployeeStage[]
-  penalties      PenaltyRecord[]
+  employees       Employee[]
+  otherEmployees  EmployeeStage[]
+  penalties       PenaltyRecord[]
+  /// Recruitment's jobs (G-20): a stage in use is never deleted (Restrict), only hidden.
+  recruitmentJobs RecruitmentJob[]
 
   /// Search text the database keeps up to date (search_fold of the searched columns):
   /// read-only, never written by the app (docs/ARCHITECTURE.md -> Search).
@@ -595,7 +602,9 @@ model Department {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  employees Employee[]
+  employees       Employee[]
+  /// Recruitment's jobs (G-20): a department in use is never deleted (Restrict), only hidden.
+  recruitmentJobs RecruitmentJob[]
 
   /// Search text the database keeps up to date (search_fold of the searched columns):
   /// read-only, never written by the app (docs/ARCHITECTURE.md -> Search).
@@ -621,7 +630,9 @@ model JobTitle {
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
 
-  employees Employee[]
+  employees       Employee[]
+  /// Recruitment's jobs (G-20): a job title in use is never deleted (Restrict), only hidden.
+  recruitmentJobs RecruitmentJob[]
 
   /// Search text the database keeps up to date (search_fold of the searched columns):
   /// read-only, never written by the app (docs/ARCHITECTURE.md -> Search).
@@ -727,13 +738,15 @@ model Employee {
   linkedUser    User?          @relation("UserLinkedEmployee")
 
   /// "Also teaches in" (§3, owner 2026-11-21): stages besides the main one.
-  otherStages    EmployeeStage[]
-  penalties      PenaltyRecord[]
-  contracts      EmployeeContract[]
-  contractCopies ContractCopy[]
-  lateness       LatenessEntry[]
-  payrollLines   PayrollLine[]
-  adjustments    PayrollAdjustment[]
+  otherStages            EmployeeStage[]
+  penalties              PenaltyRecord[]
+  contracts              EmployeeContract[]
+  contractCopies         ContractCopy[]
+  lateness               LatenessEntry[]
+  payrollLines           PayrollLine[]
+  adjustments            PayrollAdjustment[]
+  /// The application it was created from (recruitment, hired → employee), if any.
+  recruitmentApplication RecruitmentApplication?
 
   /// Search text the database keeps up to date (search_fold of the searched columns):
   /// read-only, never written by the app (docs/ARCHITECTURE.md -> Search).
@@ -1325,6 +1338,289 @@ model PayrollAdjustment {
   @@index([employeeId])
   @@index([createdById])
   @@map("payroll_adjustments")
+}
+
+// ── recruitment (§12, spec docs/specs/2026-12-03-recruitment.md) ─────────────────
+// Above hr in the module order: job posts and their applications. Personal fields (P) are cleared
+// by the retention job; the application row itself is kept (reference, outcome, dates).
+
+/// Draft → Open → Closed → Archived (spec → Status). Draft is deletable; Archived is read-only.
+enum RecruitmentJobStatus {
+  DRAFT
+  OPEN
+  CLOSED
+  ARCHIVED
+}
+
+/// How a job was closed: by hand (closed at = that moment) or at its deadline (the deadline day's end).
+enum RecruitmentClosedHow {
+  BY_HAND
+  DEADLINE
+}
+
+enum RecruitmentQuestionType {
+  SHORT_TEXT
+  LONG_TEXT
+  YES_NO
+}
+
+/// The pipeline (spec → Stages and actions). HIRED, REJECTED and WITHDRAWN are the decisions.
+enum RecruitmentApplicationStage {
+  NEW
+  SHORTLISTED
+  INTERVIEW
+  OFFER
+  HIRED
+  REJECTED
+  WITHDRAWN
+}
+
+enum RecruitmentRejectionReason {
+  NOT_A_FIT
+  POSITION_FILLED
+  NO_SHOW_INTERVIEW
+  DECLINED_AFTER_OFFER
+  OTHER
+}
+
+/// Why an application was deleted: the nightly retention rule, or Delete now's reason (G-23).
+enum RecruitmentDeletionReason {
+  RETENTION_RULE
+  APPLICANT_REQUEST
+  ENTERED_BY_MISTAKE
+  OTHER
+}
+
+/// A job post. Its stage sets who sees it (scope) and its applications; no stage = scope `all` only.
+/// Department, stage and job title are Restrict (G-20): one in use by a job is never deleted, only
+/// hidden — a hidden one stays on the job, new choices can't pick it.
+///
+/// WARNING: CHECKs only in SQL (migration 20261203110000_recruitment_foundation), Prisma doesn't see
+/// them — keep them in any migration that rebuilds these columns: `recruitment_jobs_openings_check`
+/// (1–50), `…_published_complete_check` (only a draft lacks a title, department or employment type)
+/// and `…_closed_check` (a closed job has `closed_at` and `closed_how`, G-11).
+model RecruitmentJob {
+  id             String                @id @default(uuid()) @db.Uuid
+  /// 8 lower-case letters and digits, random: the website's address (`/<lang>/careers/<publicId>-<slug>`).
+  publicId       String                @unique @map("public_id") @db.VarChar(8)
+  /// Both titles are required to publish; a draft may be saved with either empty ("").
+  titleEn        String                @default("") @map("title_en") @db.VarChar(150)
+  titleAr        String                @default("") @map("title_ar") @db.VarChar(150)
+  /// Department and employment type are required to publish (null only on a draft).
+  departmentId   String?               @map("department_id") @db.Uuid
+  stageId        String?               @map("stage_id") @db.Uuid
+  jobTitleId     String?               @map("job_title_id") @db.Uuid
+  employmentType WorkSystem?           @map("employment_type")
+  /// 1–50 (a CHECK in SQL).
+  openings       Int                   @default(1)
+  /// The last day applications are accepted, until its end on the school's clock. Null = until closed.
+  deadline       DateTime?             @db.Date
+  /// Plain text: paragraphs and "- " bullets, up to 5,000 characters each.
+  descriptionEn  String?               @map("description_en")
+  descriptionAr  String?               @map("description_ar")
+  requirementsEn String?               @map("requirements_en")
+  requirementsAr String?               @map("requirements_ar")
+  status         RecruitmentJobStatus  @default(DRAFT)
+  publishedAt    DateTime?             @map("published_at")
+  /// By hand: that moment; at the deadline: the deadline day's end (23:59:59.999 Cairo). Cleared on reopen.
+  closedAt       DateTime?             @map("closed_at")
+  closedHow      RecruitmentClosedHow? @map("closed_how")
+  archivedAt     DateTime?             @map("archived_at")
+  createdById    String?               @map("created_by_id") @db.Uuid
+  updatedById    String?               @map("updated_by_id") @db.Uuid
+  createdAt      DateTime              @default(now()) @map("created_at")
+  updatedAt      DateTime              @updatedAt @map("updated_at")
+
+  department   Department?              @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  stage        Stage?                   @relation(fields: [stageId], references: [id], onDelete: Restrict)
+  jobTitle     JobTitle?                @relation(fields: [jobTitleId], references: [id], onDelete: Restrict)
+  createdBy    User?                    @relation("RecruitmentJobCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy    User?                    @relation("RecruitmentJobUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  questions    RecruitmentJobQuestion[]
+  applications RecruitmentApplication[]
+
+  /// Search text the database keeps up to date (search_fold of both titles):
+  /// read-only, never written by the app (docs/ARCHITECTURE.md -> Search).
+  searchText    String? @default(dbgenerated()) @map("search_text")
+  /// The same with every space removed (عبد الرحمن finds عبدالرحمن).
+  searchCompact String? @default(dbgenerated()) @map("search_compact")
+
+  @@index([status])
+  @@index([departmentId])
+  @@index([stageId])
+  @@index([jobTitleId])
+  /// The deadline close job and the website's "accepting today" filter.
+  @@index([status, deadline])
+  @@index([publishedAt])
+  @@index([createdById])
+  @@index([updatedById])
+  @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin, map: "recruitment_jobs_search_text_idx")
+  @@index([searchCompact(ops: raw("gin_trgm_ops"))], type: Gin, map: "recruitment_jobs_search_compact_idx")
+  @@map("recruitment_jobs")
+}
+
+/// 0–10 per job. Once the job has an application only the labels may change (JOB_QUESTIONS_LOCKED),
+/// so a question with answers is never deleted (Restrict from the answers).
+model RecruitmentJobQuestion {
+  id        String                  @id @default(uuid()) @db.Uuid
+  jobId     String                  @map("job_id") @db.Uuid
+  labelEn   String                  @map("label_en") @db.VarChar(200)
+  labelAr   String                  @map("label_ar") @db.VarChar(200)
+  type      RecruitmentQuestionType
+  required  Boolean                 @default(false)
+  sortOrder Int                     @default(0) @map("sort_order")
+  createdAt DateTime                @default(now()) @map("created_at")
+  updatedAt DateTime                @updatedAt @map("updated_at")
+
+  /// A draft's questions go with it when it is deleted (a draft never had an application).
+  job     RecruitmentJob                 @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  answers RecruitmentApplicationAnswer[]
+
+  @@index([jobId, sortOrder])
+  @@map("recruitment_job_questions")
+}
+
+/// An application to a job. `reference` (APP-0001) comes from the `counters` row
+/// `recruitment_application_reference` (`APPLICATION_REFERENCE_COUNTER`), bumped with one upsert in
+/// the submission's transaction like employee codes: in order, gapless, never reused. Personal fields
+/// (P) are null once deleted (`deletedAt`); the row stays, with its reference, outcome and dates.
+///
+/// WARNING: these exist only in SQL (migration 20261203110000_recruitment_foundation) — Prisma can't
+/// declare them and doesn't see them: never drop them, and recreate them in any migration that
+/// rebuilds the columns they use (check every generated migration touching this table for a DROP):
+/// - partial unique `recruitment_applications_job_email_live_key` / `…_job_phone_live_key`
+///   (`job_id`, `email_norm` / `phone_norm`) WHERE `deleted_at IS NULL` — one application per job
+///   per email and per phone;
+/// - partial indexes `recruitment_applications_retention_idx` (`stage`, `decided_at`) WHERE
+///   `deleted_at IS NULL` and `recruitment_applications_cv_pending_delete_idx` WHERE `cv_pending_delete`;
+/// - CHECKs `…_language_check`, `…_employee_hired_check`, `…_decided_at_check`, `…_cv_pending_check`.
+model RecruitmentApplication {
+  id                   String                       @id @default(uuid()) @db.Uuid
+  reference            String                       @unique
+  jobId                String                       @map("job_id") @db.Uuid
+  /// (P) 2–200 characters, any language.
+  fullName             String?                      @map("full_name") @db.VarChar(200)
+  /// (P) As typed, and normalised for matching (`+20…`, G-10).
+  phone                String?                      @db.VarChar(40)
+  phoneNorm            String?                      @map("phone_norm") @db.VarChar(40)
+  /// (P) As typed, and lower-cased for matching.
+  email                String?                      @db.VarChar(254)
+  emailNorm            String?                      @map("email_norm") @db.VarChar(254)
+  /// (P) Optional, 14 digits; not unique here.
+  nationalId           String?                      @map("national_id") @db.VarChar(14)
+  /// (P) "Anything you'd like us to know", up to 1,000.
+  note                 String?                      @db.VarChar(1000)
+  /// (P) `/files/recruitment-cvs/<uuid>.<ext>` (a sensitive folder): files follow their record, by this link.
+  cvUrl                String?                      @unique @map("cv_url")
+  cvMimeType           String?                      @map("cv_mime_type")
+  cvSizeBytes          Int?                         @map("cv_size_bytes")
+  /// The record was cleared but its CV file couldn't be deleted yet: retried the next night. `cvUrl`
+  /// stays until the file is really gone (a deleted application's CV opens for nobody: `canOpen`).
+  cvPendingDelete      Boolean                      @default(false) @map("cv_pending_delete")
+  /// The website's language when applying: `en` or `ar`.
+  language             String                       @db.VarChar(2)
+  consentAt            DateTime                     @map("consent_at")
+  privacyNoticeVersion Int                          @map("privacy_notice_version")
+  stage                RecruitmentApplicationStage  @default(NEW)
+  /// The stage a decision (rejected / withdrawn) left, for Reopen.
+  decidedFromStage     RecruitmentApplicationStage? @map("decided_from_stage")
+  /// Who last moved it and when: the 409 APPLICATION_STAGE_CHANGED names them.
+  stageChangedById     String?                      @map("stage_changed_by_id") @db.Uuid
+  stageChangedAt       DateTime?                    @map("stage_changed_at")
+  rejectionReason      RecruitmentRejectionReason?  @map("rejection_reason")
+  /// (P) Up to 500; required with OTHER.
+  rejectionNote        String?                      @map("rejection_note") @db.VarChar(500)
+  interviewAt          DateTime?                    @map("interview_at")
+  interviewPlace       String?                      @map("interview_place") @db.VarChar(200)
+  /// Later submissions with the same email or phone to the same job (changes nothing else, G-8).
+  appliedAgainCount    Int                          @default(0) @map("applied_again_count")
+  appliedAgainAt       DateTime?                    @map("applied_again_at")
+  /// The employee created from it (hired only); at most one.
+  employeeId           String?                      @unique @map("employee_id") @db.Uuid
+  /// When it last reached HIRED, REJECTED or WITHDRAWN; leaving a decision clears it. Retention counts from it.
+  decidedAt            DateTime?                    @map("decided_at")
+  deletedAt            DateTime?                    @map("deleted_at")
+  deletionReason       RecruitmentDeletionReason?   @map("deletion_reason")
+  /// Delete now's "other" note, up to 500 (holds no personal data by instruction).
+  deletionNote         String?                      @map("deletion_note") @db.VarChar(500)
+  appliedAt            DateTime                     @default(now()) @map("applied_at")
+  updatedAt            DateTime                     @updatedAt @map("updated_at")
+
+  job            RecruitmentJob                 @relation(fields: [jobId], references: [id], onDelete: Restrict)
+  employee       Employee?                      @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  stageChangedBy User?                          @relation("RecruitmentApplicationStageChangedBy", fields: [stageChangedById], references: [id], onDelete: SetNull)
+  answers        RecruitmentApplicationAnswer[]
+  notes          RecruitmentApplicationNote[]
+  ratings        RecruitmentApplicationRating[]
+
+  /// Search text the database keeps up to date (search_fold of the reference, name, email, phone and
+  /// the phone's matching form — only the reference once deleted): read-only, never written by the app (docs/ARCHITECTURE.md -> Search).
+  searchText    String? @default(dbgenerated()) @map("search_text")
+  /// The same with every space removed (عبد الرحمن finds عبدالرحمن).
+  searchCompact String? @default(dbgenerated()) @map("search_compact")
+
+  /// A job's applications by stage tab, newest first.
+  @@index([jobId, stage, appliedAt])
+  @@index([stage])
+  @@index([deletedAt])
+  /// Own application (G-6) and "other applications with this email or phone".
+  @@index([emailNorm])
+  @@index([phoneNorm])
+  @@index([stageChangedById])
+  @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin, map: "recruitment_applications_search_text_idx")
+  @@index([searchCompact(ops: raw("gin_trgm_ops"))], type: Gin, map: "recruitment_applications_search_compact_idx")
+  @@map("recruitment_applications")
+}
+
+/// (P) One per question of the job: `valueText` for short / long answers, `valueBool` for yes / no.
+model RecruitmentApplicationAnswer {
+  id            String   @id @default(uuid()) @db.Uuid
+  applicationId String   @map("application_id") @db.Uuid
+  questionId    String   @map("question_id") @db.Uuid
+  valueText     String?  @map("value_text") @db.VarChar(2000)
+  valueBool     Boolean? @map("value_bool")
+
+  application RecruitmentApplication @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  question    RecruitmentJobQuestion @relation(fields: [questionId], references: [id], onDelete: Restrict)
+
+  @@unique([applicationId, questionId])
+  @@index([questionId])
+  @@map("recruitment_application_answers")
+}
+
+/// (P) Append-only (no edit, no delete) until the retention job deletes them with the application.
+model RecruitmentApplicationNote {
+  id            String   @id @default(uuid()) @db.Uuid
+  applicationId String   @map("application_id") @db.Uuid
+  text          String   @db.VarChar(2000)
+  authorId      String?  @map("author_id") @db.Uuid
+  /// The author's name when written (a user may be renamed or removed later).
+  authorName    String   @map("author_name")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  application RecruitmentApplication @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  author      User?                  @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([applicationId, createdAt])
+  @@index([authorId])
+  @@map("recruitment_application_notes")
+}
+
+/// (P) 1–5 stars (a CHECK in SQL), one per person per application; changeable or cleared by them.
+model RecruitmentApplicationRating {
+  id            String   @id @default(uuid()) @db.Uuid
+  applicationId String   @map("application_id") @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  stars         Int
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  application RecruitmentApplication @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  user        User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([applicationId, userId])
+  @@index([userId])
+  @@map("recruitment_application_ratings")
 }
 
 // ── accounting (§10) ───────────────────────────────────────────────────────

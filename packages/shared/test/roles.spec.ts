@@ -178,6 +178,24 @@ describe('starting roles (spec table, GUESS)', () => {
     expect(role('principal').permissions['hr.contracts.view']).toBe('all');
   });
 
+  it('recruitment (§12, plan → Permissions and scope): view and review — HR manager, HR officer, principal (all), stage head (own stage); manage — HR manager and HR officer; settings — HR manager', () => {
+    const readers = ['hr_manager', 'hr_officer', 'principal', 'stage_head', 'system_admin'];
+    for (const key of ['recruitment.jobs.view', 'recruitment.applications.view', 'recruitment.applications.review'] as const) {
+      expect(holders(key)).toEqual(readers);
+      expect(role('stage_head').permissions[key]).toBe('own_stage');
+      expect(role('principal').permissions[key]).toBe('all');
+    }
+    for (const key of ['recruitment.jobs.manage', 'recruitment.applications.manage'] as const) {
+      expect(holders(key)).toEqual(['hr_manager', 'hr_officer', 'system_admin']);
+    }
+    expect(holders('recruitment.settings.edit')).toEqual(['hr_manager', 'system_admin']);
+    // Creating the employee from a hired application also needs Add employees, which both hold (§2).
+    expect(role('hr_officer').permissions['hr.employees.create']).toBe('all');
+    // Scoped by the job's stage, so a stage head's grant is a real scope; the settings are school-wide.
+    expect(isRowScoped('recruitment.applications.view')).toBe(true);
+    expect(isRowScoped('recruitment.settings.edit')).toBe(false);
+  });
+
   it('the seeded admin becomes System admin + HR manager', () => {
     expect(SEED_ADMIN_ROLES).toEqual(['system_admin', 'hr_manager']);
   });
@@ -204,10 +222,10 @@ describe('scopes (R5)', () => {
 });
 
 describe('row-level permissions (P3: the roles screen scopes only these)', () => {
-  it('are registry keys about particular employees', () => {
+  it('are registry keys about particular employees, or about recruitment jobs by their stage (§12)', () => {
     for (const key of ROW_SCOPED_PERMISSIONS) {
       expect(isPermissionKey(key)).toBe(true);
-      expect(key.startsWith('hr.')).toBe(true);
+      expect(key.startsWith('hr.') || key.startsWith('recruitment.')).toBe(true);
     }
     expect(isRowScoped('hr.employees.view')).toBe(true);
     expect(isRowScoped('hr.payroll.approve')).toBe(false);

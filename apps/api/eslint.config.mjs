@@ -256,6 +256,12 @@ export default tseslint.config(
               message: 'core/ must never import modules/. Emit an event and let the module react.',
             },
             {
+              // Module order: hr ← recruitment (recruitment calls HR's EmployeesService, never the reverse).
+              from: { element: { type: 'module', captured: { module: 'hr' } } },
+              disallow: { to: { element: { type: 'module', captured: { module: 'recruitment' } } } },
+              message: 'hr sits below recruitment and must never import it. Emit an event and let recruitment react.',
+            },
+            {
               // common is technical: it knows neither core nor modules.
               from: { element: { type: 'common' } },
               disallow: { to: { element: { types: ['core', 'core-root', 'module'] } } },

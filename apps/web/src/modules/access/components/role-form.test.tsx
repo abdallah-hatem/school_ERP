@@ -25,8 +25,8 @@ type Res<F extends (...a: never[]) => unknown> = Awaited<ReturnType<F>>;
 
 const row = (key: string) => document.querySelector(`[data-permission="${key}"]`) as HTMLElement;
 /** A module's fold button (its header: name and "n of total"). */
-const moduleButton = (name: 'School' | 'HR' | 'Accounting') => screen.getByRole('button', { name: new RegExp(`^${name}\\b`) });
-const openModules = async (user: ReturnType<typeof userEvent.setup>, ...names: ('School' | 'HR' | 'Accounting')[]) => {
+const moduleButton = (name: 'School' | 'HR' | 'Recruitment' | 'Accounting') => screen.getByRole('button', { name: new RegExp(`^${name}\\b`) });
+const openModules = async (user: ReturnType<typeof userEvent.setup>, ...names: ('School' | 'HR' | 'Recruitment' | 'Accounting')[]) => {
   for (const name of names) await user.click(moduleButton(name));
 };
 
@@ -101,7 +101,7 @@ describe('RoleForm', () => {
     );
     // Its modules start closed too.
     expect(document.querySelectorAll('[data-permission]')).toHaveLength(0);
-    await openModules(user, 'School', 'HR', 'Accounting');
+    await openModules(user, 'School', 'HR', 'Recruitment', 'Accounting');
     expect(screen.getByText('Holds every permission')).toBeTruthy();
     expect(screen.queryAllByRole('switch')).toHaveLength(0);
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
@@ -160,7 +160,7 @@ describe('RoleForm', () => {
   it('without core.roles.manage the page is read-only', async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     renderAccess(<RoleForm basePath="/en/roles" usersPath="/en/users" role={customRole} />, 'en', sessionWithout('core.roles.manage'));
-    await openModules(user, 'School', 'HR', 'Accounting');
+    await openModules(user, 'School', 'HR', 'Recruitment', 'Accounting');
     expect(document.querySelectorAll('[data-permission]')).toHaveLength(PERMISSION_KEYS.length);
     expect(screen.queryAllByRole('switch')).toHaveLength(0);
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();

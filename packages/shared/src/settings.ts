@@ -1,4 +1,5 @@
 import type { Language, PartTimeWorkSystem, RepetitionWindow, Weekday } from './enums';
+import { DEFAULT_PRIVACY_NOTICE } from './recruitment/privacy-notice';
 import type { Piastres } from './types/common';
 
 /**
@@ -59,6 +60,26 @@ export const AccountingSettingKey = {
 export type AccountingSettingKey = (typeof AccountingSettingKey)[keyof typeof AccountingSettingKey];
 
 /**
+ * Recruitment's settings (§12, §7; spec 2026-12-03 → Settings, GUESS): the privacy notice the
+ * careers website shows (EN / AR, plain text, `{retentionMonths}` filled in) and its version — every
+ * save of the notice or of the retention months is a new version (G-13), recorded on each
+ * application — the careers intro, the retention months, the CAPTCHA switch and the two submission
+ * limits the website reads from the school profile (G-22).
+ */
+export const RecruitmentSettingKey = {
+  PRIVACY_NOTICE_EN: 'recruitment.privacyNotice.en',
+  PRIVACY_NOTICE_AR: 'recruitment.privacyNotice.ar',
+  PRIVACY_NOTICE_VERSION: 'recruitment.privacyNotice.version',
+  CAREERS_INTRO_EN: 'recruitment.careersIntro.en',
+  CAREERS_INTRO_AR: 'recruitment.careersIntro.ar',
+  RETENTION_MONTHS: 'recruitment.retention.months',
+  CAPTCHA_ENABLED: 'recruitment.captcha.enabled',
+  LIMITS_PER_IP_PER_HOUR: 'recruitment.limits.perIpPerHour',
+  LIMITS_PER_IP_EMAIL_PER_HOUR: 'recruitment.limits.perIpEmailPerHour',
+} as const;
+export type RecruitmentSettingKey = (typeof RecruitmentSettingKey)[keyof typeof RecruitmentSettingKey];
+
+/**
  * Sign-in limits (core/sign-in-limit, owner 2026-11-18): `maxAttempts` wrong passwords within
  * `windowMinutes` lock that account's sign-in for `lockMinutes`. Per account only, never per IP.
  */
@@ -86,6 +107,7 @@ export type SettingKey =
   | SchoolSettingKey
   | HrSettingKey
   | AccountingSettingKey
+  | RecruitmentSettingKey
   | SecuritySettingKey
   | NotificationSettingKey;
 
@@ -159,6 +181,15 @@ export interface SettingValueMap {
   'accounting.payroll.taxBrackets': TaxBracket[];
   'accounting.payroll.martyrPercent': number;
   'accounting.payroll.insurancePercent': number;
+  'recruitment.privacyNotice.en': string;
+  'recruitment.privacyNotice.ar': string;
+  'recruitment.privacyNotice.version': number;
+  'recruitment.careersIntro.en': string;
+  'recruitment.careersIntro.ar': string;
+  'recruitment.retention.months': number;
+  'recruitment.captcha.enabled': boolean;
+  'recruitment.limits.perIpPerHour': number;
+  'recruitment.limits.perIpEmailPerHour': number;
   'security.login.maxAttempts': number;
   'security.login.windowMinutes': number;
   'security.login.lockMinutes': number;
@@ -221,6 +252,17 @@ export const SETTING_DEFAULTS: { [K in SettingKey]: SettingValueMap[K] } = {
   ],
   'accounting.payroll.martyrPercent': 0.05,
   'accounting.payroll.insurancePercent': 11,
+  // Recruitment (§12, GUESS): a generic notice (no school's name; the school's own text is entered
+  // at setup, never in code), version 1; no intro; 6 months; CAPTCHA off; 60 / 3 an hour (G-22).
+  'recruitment.privacyNotice.en': DEFAULT_PRIVACY_NOTICE.en,
+  'recruitment.privacyNotice.ar': DEFAULT_PRIVACY_NOTICE.ar,
+  'recruitment.privacyNotice.version': 1,
+  'recruitment.careersIntro.en': '',
+  'recruitment.careersIntro.ar': '',
+  'recruitment.retention.months': 6,
+  'recruitment.captcha.enabled': false,
+  'recruitment.limits.perIpPerHour': 60,
+  'recruitment.limits.perIpEmailPerHour': 3,
   // Sign-in limits (owner 2026-11-18): 5 wrong passwords in 15 minutes lock sign-in for 15 minutes.
   'security.login.maxAttempts': 5,
   'security.login.windowMinutes': 15,

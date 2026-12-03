@@ -13,7 +13,7 @@
  */
 
 /** Which module a permission belongs to (the roles screen groups them by module). */
-export const PERMISSION_MODULES = ['core', 'hr', 'accounting'] as const;
+export const PERMISSION_MODULES = ['core', 'hr', 'recruitment', 'accounting'] as const;
 export type PermissionModule = (typeof PERMISSION_MODULES)[number];
 
 export interface PermissionDefinition {
@@ -22,6 +22,7 @@ export interface PermissionDefinition {
 
 const core = { module: 'core' } as const;
 const hr = { module: 'hr' } as const;
+const recruitment = { module: 'recruitment' } as const;
 const accounting = { module: 'accounting' } as const;
 
 /** Every permission, grouped by module and area, in the order the roles screen lists them. */
@@ -89,6 +90,20 @@ export const PERMISSIONS = {
   'hr.payroll.adjust': hr,
   'hr.payroll.approve': hr,
   'hr.payroll.export_bank_sheet': hr,
+
+  // recruitment (§12, spec 2026-12-03): job posts and their applications, scoped by the job's stage
+  // (a job with no stage only at scope `all`). Every write also needs the view key covering the job.
+  'recruitment.jobs.view': recruitment,
+  // create, edit, publish, close, reopen, archive, copy, delete a draft
+  'recruitment.jobs.manage': recruitment,
+  // applications, their answers, notes, ratings and history; open CVs
+  'recruitment.applications.view': recruitment,
+  // add notes; give one's own rating
+  'recruitment.applications.review': recruitment,
+  // move between stages, reject (one or many), mark withdrawn, reopen, mark hired
+  'recruitment.applications.manage': recruitment,
+  // Settings → Recruitment (notice, intro, retention, rate limits, CAPTCHA); with …applications.manage, Delete now
+  'recruitment.settings.edit': recruitment,
 
   // accounting — rules (the payroll tax rule: slices, martyrs' fund, insurance share)
   'accounting.settings.view': accounting,
@@ -181,6 +196,12 @@ export const ROW_SCOPED_PERMISSIONS: ReadonlySet<PermissionKey> = new Set<Permis
   'hr.lateness.view',
   'hr.lateness.edit',
   'hr.payroll.view',
+  // Recruitment (§12): by the job's stage — a stage head reaches their stages' jobs and applications.
+  'recruitment.jobs.view',
+  'recruitment.jobs.manage',
+  'recruitment.applications.view',
+  'recruitment.applications.review',
+  'recruitment.applications.manage',
 ]);
 
 /** Whether a scope other than `all` may be granted for `key`. */

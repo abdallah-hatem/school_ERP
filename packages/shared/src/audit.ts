@@ -14,7 +14,7 @@ import type { PersonAvatarRef } from './types/core';
  */
 
 /** Which module an entry belongs to (the Activity page's module filter). */
-export const AUDIT_MODULES = ['core', 'hr', 'accounting'] as const;
+export const AUDIT_MODULES = ['core', 'hr', 'recruitment', 'accounting'] as const;
 export type AuditModule = (typeof AUDIT_MODULES)[number];
 
 /** The kind of record an entry is about — `GET /audit/records/:entityType/:entityId`. */
@@ -47,6 +47,15 @@ export const AuditEntityType = {
   CONTRACT_TEMPLATE: 'contract_template',
   /** One contract year's school calendar (Settings → HR rules). Label: the year, `2026/27`. */
   SCHOOL_CALENDAR: 'school_calendar',
+  /** A job post (recruitment, §12). Label: its two titles. */
+  RECRUITMENT_JOB: 'recruitment_job',
+  /**
+   * An application (§12). Label: its **reference only** (`APP-0042`), never the applicant's name —
+   * the log is append-only and outlives the retention rule.
+   */
+  RECRUITMENT_APPLICATION: 'recruitment_application',
+  /** Settings → Recruitment (privacy notice, intro, retention, limits, CAPTCHA). */
+  RECRUITMENT_SETTINGS: 'recruitment_settings',
 } as const;
 export type AuditEntityType = (typeof AuditEntityType)[keyof typeof AuditEntityType];
 export const AUDIT_ENTITY_TYPES = Object.values(AuditEntityType) as AuditEntityType[];
@@ -313,6 +322,53 @@ export const AUDIT_ACTIONS = {
     entityType: E.PAYROLL_RUN,
     kind: 'update',
   },
+  // recruitment (§12, spec 2026-12-03 → Audit) — job posts: changed fields only, long texts as "changed"
+  'recruitment.job.create': { module: 'recruitment', entityType: E.RECRUITMENT_JOB, kind: 'create' },
+  'recruitment.job.update': { module: 'recruitment', entityType: E.RECRUITMENT_JOB, kind: 'update' },
+  // A draft deleted (it never had an application).
+  'recruitment.job.delete': { module: 'recruitment', entityType: E.RECRUITMENT_JOB, kind: 'status' },
+  // Copy as new draft (G-17): the entry is on the new draft, naming the job it came from.
+  'recruitment.job.copy': { module: 'recruitment', entityType: E.RECRUITMENT_JOB, kind: 'create' },
+  'recruitment.job.publish': { module: 'recruitment', entityType: E.RECRUITMENT_JOB, kind: 'status' },
+  // By hand, or at the deadline by the nightly job (System, `how: deadline`).
+  'recruitment.job.close': { module: 'recruitment', entityType: E.RECRUITMENT_JOB, kind: 'status' },
+  'recruitment.job.reopen': { module: 'recruitment', entityType: E.RECRUITMENT_JOB, kind: 'status' },
+  'recruitment.job.archive': { module: 'recruitment', entityType: E.RECRUITMENT_JOB, kind: 'status' },
+  // Applications — the record is the reference only; personal values are never in before / after.
+  // A new application, by the careers website (job and consent version).
+  'recruitment.application.submit': { module: 'recruitment', entityType: E.RECRUITMENT_APPLICATION, kind: 'create' },
+  // The same email or phone applied to the same job again: count before → after.
+  'recruitment.application.applied_again': {
+    module: 'recruitment',
+    entityType: E.RECRUITMENT_APPLICATION,
+    kind: 'update',
+  },
+  // Any stage move (shortlist, interview, offer, hired, and back): stage before → after.
+  'recruitment.application.move': { module: 'recruitment', entityType: E.RECRUITMENT_APPLICATION, kind: 'status' },
+  // Rejected with a reason (bulk: one entry each); the note as "added".
+  'recruitment.application.reject': { module: 'recruitment', entityType: E.RECRUITMENT_APPLICATION, kind: 'status' },
+  'recruitment.application.withdraw': { module: 'recruitment', entityType: E.RECRUITMENT_APPLICATION, kind: 'status' },
+  // Back to the stage it left; decided at cleared.
+  'recruitment.application.reopen': { module: 'recruitment', entityType: E.RECRUITMENT_APPLICATION, kind: 'status' },
+  // A note added (never its text) …
+  'recruitment.application.note_add': {
+    module: 'recruitment',
+    entityType: E.RECRUITMENT_APPLICATION,
+    kind: 'update',
+  },
+  // … and a person's rating set or cleared (their stars).
+  'recruitment.application.rate': { module: 'recruitment', entityType: E.RECRUITMENT_APPLICATION, kind: 'update' },
+  // The employee created from a hired application (code and names), next to HR's own entry.
+  'recruitment.application.employee_link': {
+    module: 'recruitment',
+    entityType: E.RECRUITMENT_APPLICATION,
+    kind: 'update',
+  },
+  // A CV opened (a sensitive folder, like a contract document).
+  'recruitment.application.cv_open': { module: 'recruitment', entityType: E.RECRUITMENT_APPLICATION, kind: 'access' },
+  // Deleted under the retention rule (System) or by Delete now (the person, with the reason).
+  'recruitment.application.purge': { module: 'recruitment', entityType: E.RECRUITMENT_APPLICATION, kind: 'status' },
+  'recruitment.settings.update': { module: 'recruitment', entityType: E.RECRUITMENT_SETTINGS, kind: 'update' },
   // accounting — rules (the payroll tax rule)
   'accounting.settings.update': {
     module: 'accounting',
@@ -356,6 +412,7 @@ export const SETTINGS_HISTORY_ACTIONS = {
   'core.settings.logo_change': 'school',
   'hr.settings.update': 'hr',
   'accounting.settings.update': 'accounting',
+  'recruitment.settings.update': 'recruitment',
   'core.stage.create': 'lists',
   'core.stage.update': 'lists',
   'hr.department.create': 'lists',

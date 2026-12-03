@@ -68,6 +68,7 @@ export type SettingsChangeScope =
   | 'school'
   | 'hr'
   | 'accounting'
+  | 'recruitment'
   | 'lists'
   | 'catalogue'
   | 'notifications';
@@ -76,6 +77,7 @@ export const SETTINGS_CHANGE_SCOPES: readonly SettingsChangeScope[] = [
   'school',
   'hr',
   'accounting',
+  'recruitment',
   'lists',
   'catalogue',
   'notifications',

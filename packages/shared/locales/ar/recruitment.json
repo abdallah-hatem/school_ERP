@@ -1,0 +1,58 @@
+{
+  "title": "التوظيف",
+  "jobStatus": {
+    "DRAFT": "مسودة",
+    "OPEN": "مفتوحة",
+    "CLOSED": "مغلقة",
+    "ARCHIVED": "مؤرشفة"
+  },
+  "closedHow": {
+    "BY_HAND": "أُغلقت يدويًا",
+    "DEADLINE": "أُغلقت عند الموعد النهائي"
+  },
+  "questionType": {
+    "SHORT_TEXT": "إجابة قصيرة",
+    "LONG_TEXT": "إجابة طويلة",
+    "YES_NO": "نعم / لا"
+  },
+  "stage": {
+    "NEW": "جديد",
+    "SHORTLISTED": "القائمة المختصرة",
+    "INTERVIEW": "مقابلة",
+    "OFFER": "عرض عمل",
+    "HIRED": "تم التعيين",
+    "REJECTED": "مرفوض",
+    "WITHDRAWN": "انسحب المتقدّم"
+  },
+  "rejectionReason": {
+    "NOT_A_FIT": "غير مناسب",
+    "POSITION_FILLED": "تم شغل الوظيفة",
+    "NO_SHOW_INTERVIEW": "لم يحضر المقابلة",
+    "DECLINED_AFTER_OFFER": "اعتذرنا بعد عرض العمل",
+    "OTHER": "سبب آخر"
+  },
+  "deletionReason": {
+    "RETENTION_RULE": "قاعدة الاحتفاظ",
+    "APPLICANT_REQUEST": "بطلب من المتقدّم",
+    "ENTERED_BY_MISTAKE": "أُدخل بالخطأ",
+    "OTHER": "سبب آخر"
+  },
+  "counts": {
+    "applications": {
+      "zero": "لا طلبات",
+      "one": "طلب واحد",
+      "two": "طلبان",
+      "few": "{count} طلبات",
+      "many": "{count} طلبًا",
+      "other": "{count} طلب"
+    },
+    "openings": {
+      "zero": "لا وظائف شاغرة",
+      "one": "وظيفة شاغرة واحدة",
+      "two": "وظيفتان شاغرتان",
+      "few": "{count} وظائف شاغرة",
+      "many": "{count} وظيفةً شاغرة",
+      "other": "{count} وظيفة شاغرة"
+    }
+  }
+}

@@ -7,6 +7,7 @@
   "modules": {
     "core": "المدرسة",
     "hr": "الموارد البشرية",
+    "recruitment": "التوظيف",
     "accounting": "المحاسبة"
   },
   "kinds": {
@@ -39,7 +40,10 @@
     "push_device": "جهاز التنبيهات",
     "employee_contract": "عقد",
     "contract_template": "نموذج عقد",
-    "school_calendar": "تقويم المدرسة"
+    "school_calendar": "تقويم المدرسة",
+    "recruitment_job": "وظيفة معلنة",
+    "recruitment_application": "طلب توظيف",
+    "recruitment_settings": "إعدادات التوظيف"
   },
   "actions": {
     "core": {
@@ -166,6 +170,34 @@
       },
       "school_calendar": {
         "update": "تعديل تقويم المدرسة لعام {entity}"
+      }
+    },
+    "recruitment": {
+      "job": {
+        "create": "إنشاء الوظيفة {entity}",
+        "update": "تعديل الوظيفة {entity}",
+        "delete": "حذف مسودة الوظيفة {entity}",
+        "copy": "نسخ وظيفة كمسودة جديدة {entity}",
+        "publish": "نشر الوظيفة {entity}",
+        "close": "إغلاق الوظيفة {entity}",
+        "reopen": "إعادة فتح الوظيفة {entity}",
+        "archive": "أرشفة الوظيفة {entity}"
+      },
+      "application": {
+        "submit": "استلام طلب التوظيف {entity}",
+        "applied_again": "تسجيل تقديم متكرر على الطلب {entity}",
+        "move": "نقل الطلب {entity}",
+        "reject": "رفض الطلب {entity}",
+        "withdraw": "تسجيل انسحاب المتقدّم في الطلب {entity}",
+        "reopen": "إعادة فتح الطلب {entity}",
+        "note_add": "إضافة ملاحظة على الطلب {entity}",
+        "rate": "تقييم الطلب {entity}",
+        "employee_link": "إنشاء ملف الموظف من الطلب {entity}",
+        "cv_open": "فتح السيرة الذاتية في الطلب {entity}",
+        "purge": "حذف الطلب {entity}"
+      },
+      "settings": {
+        "update": "تعديل إعدادات التوظيف"
       }
     },
     "accounting": {
@@ -353,7 +385,28 @@
     "fixedAmount": "المبلغ الثابت",
     "effect": "الأثر",
     "percentBase": "من أي أجر",
-    "actionName": "الجزاء"
+    "actionName": "الجزاء",
+    "recruitment": {
+      "privacyNotice": {
+        "en": "إشعار الخصوصية (بالإنجليزية)",
+        "ar": "إشعار الخصوصية (بالعربية)",
+        "version": "إصدار إشعار الخصوصية"
+      },
+      "careersIntro": {
+        "en": "مقدمة صفحة الوظائف (بالإنجليزية)",
+        "ar": "مقدمة صفحة الوظائف (بالعربية)"
+      },
+      "retention": {
+        "months": "مدة الاحتفاظ بالطلبات المرفوضة والمنسحبة (بالأشهر)"
+      },
+      "captcha": {
+        "enabled": "التحقق البشري في نموذج التقديم"
+      },
+      "limits": {
+        "perIpPerHour": "عدد الطلبات في الساعة من عنوان إنترنت واحد",
+        "perIpEmailPerHour": "عدد الطلبات في الساعة من عنوان واحد بالبريد نفسه"
+      }
+    }
   },
   "totals": {
     "net": "الصافي",

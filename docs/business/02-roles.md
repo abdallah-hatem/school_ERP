@@ -11,7 +11,8 @@
   server. That key can do nothing else: list open jobs, read the school's name, logo and privacy
   notice, and submit an application. The ERP's own pages stay sign-in only; the public never reaches
   the ERP.
-- **Planned** (§12) — **Recruitment permissions:** View job posts, Manage job posts, View
+- **GUESS** (§12; the keys and starting roles are in place since 2026-12-03, recruitment plan T1 —
+  the screens that use them come with recruitment) — **Recruitment permissions:** View job posts, Manage job posts, View
   applications (including opening CVs), Review applications (notes and ratings), Manage applications,
   Change recruitment settings — starting roles and scopes in §12. "Their stage" covers the stage
   head's main and other stages, as everywhere here. Nobody sees or acts on their own application.

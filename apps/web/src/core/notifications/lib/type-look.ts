@@ -7,6 +7,7 @@ import {
   PayrollIcon,
   PenaltiesIcon,
   ProbationEndIcon,
+  RecruitmentModuleIcon,
   type AppIcon,
 } from '@/shared/components/ui/icons';
 
@@ -30,6 +31,9 @@ const LOOKS: Record<string, { icon: AppIcon; tone: string }> = {
   'hr.lateness.not_entered': { icon: LatenessDueIcon, tone: 'bg-accent-soft text-accent-foreground' },
   'hr.payroll.not_prepared': { icon: PayrollDueIcon, tone: 'bg-primary-soft text-primary' },
   'hr.payroll.not_approved': { icon: PayrollDueIcon, tone: 'bg-primary-soft text-primary' },
+  // Recruitment (§12): a new application to look at; a job its deadline closed.
+  'recruitment.application.received': { icon: RecruitmentModuleIcon, tone: 'bg-primary-soft text-primary' },
+  'recruitment.job.closed_at_deadline': { icon: RecruitmentModuleIcon, tone: 'bg-info-soft text-info-ink' },
 };
 
 const FALLBACK = { icon: NotificationsIcon, tone: 'bg-secondary text-muted-foreground' };

@@ -38,15 +38,20 @@ const SCHOOL_FIELDS = Object.keys(SCHOOL_FIELD_KEYS) as (keyof SchoolSettings)[]
 const SCHOOL_KEYS = Object.values(SCHOOL_FIELD_KEYS);
 
 /**
- * Who owns the keys a `setValues` call writes: core's school settings, HR's or accounting's rules,
+ * Who owns the keys a `setValues` call writes: core's school settings, HR's, accounting's or
+ * recruitment's rules,
  * or core/notifications' retention (Settings → Notifications).
  */
-export type SettingsOwner = Extract<SettingsChangeScope, 'school' | 'hr' | 'accounting' | 'notifications'>;
+export type SettingsOwner = Extract<
+  SettingsChangeScope,
+  'school' | 'hr' | 'accounting' | 'recruitment' | 'notifications'
+>;
 
 const OWNER_RECORD = {
   school: { type: AuditEntityType.SCHOOL_SETTINGS, id: 'school', label: '' },
   hr: { type: AuditEntityType.HR_SETTINGS, id: 'hr', label: '' },
   accounting: { type: AuditEntityType.ACCOUNTING_SETTINGS, id: 'accounting', label: '' },
+  recruitment: { type: AuditEntityType.RECRUITMENT_SETTINGS, id: 'recruitment', label: '' },
   notifications: { type: AuditEntityType.NOTIFICATION_SETTINGS, id: 'notifications', label: '' },
 } as const;
 
@@ -54,6 +59,7 @@ const OWNER_ACTION: Record<SettingsOwner, AuditAction> = {
   school: 'core.settings.update',
   hr: 'hr.settings.update',
   accounting: 'accounting.settings.update',
+  recruitment: 'recruitment.settings.update',
   notifications: 'core.notification_settings.update',
 };
 

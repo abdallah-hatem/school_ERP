@@ -59,6 +59,16 @@ const HR_KEYS = PERMISSION_KEYS.filter(
   (k) => k.startsWith('hr.') && !ADMIN_ONLY_AT_START.includes(k) && k !== 'hr.penalties.review',
 );
 
+/** Recruitment's keys (§12). */
+const RECRUITMENT_KEYS = PERMISSION_KEYS.filter((k) => k.startsWith('recruitment.'));
+
+/** Who sees jobs and applications and adds notes and ratings, without acting on them (§12, GUESS). */
+const RECRUITMENT_READERS: PermissionKey[] = [
+  'recruitment.jobs.view',
+  'recruitment.applications.view',
+  'recruitment.applications.review',
+];
+
 /** A team or stage role sees and records penalties for its people; the lists it picks from are school-wide. */
 const lineManager = (scope: Scope, ...extra: PermissionKey[]) => ({
   ...scoped(scope, 'hr.employees.view', 'hr.penalties.view', 'hr.penalties.record', ...extra),
@@ -77,7 +87,14 @@ export const BUILT_IN_ROLES: readonly BuiltInRoleDefinition[] = [
     nameEn: 'HR manager',
     nameAr: 'مدير شؤون الموظفين',
     // Settings → Notifications read-only (owner, 2026-11-18): the System admin changes it.
-    permissions: all(...HR_KEYS, 'core.stages.view', 'core.audit.view', 'core.notifications.view'),
+    // Recruitment (§12, GUESS): everything, Settings → Recruitment included.
+    permissions: all(
+      ...HR_KEYS,
+      ...RECRUITMENT_KEYS,
+      'core.stages.view',
+      'core.audit.view',
+      'core.notifications.view',
+    ),
   },
   {
     key: BuiltInRole.HR_OFFICER,
@@ -103,6 +120,8 @@ export const BUILT_IN_ROLES: readonly BuiltInRoleDefinition[] = [
       'hr.payroll.create',
       'hr.payroll.recalculate',
       'hr.payroll.adjust',
+      // Recruitment (§12, GUESS): jobs and applications, not Settings → Recruitment.
+      ...RECRUITMENT_KEYS.filter((k) => k !== 'recruitment.settings.edit'),
     ),
   },
   {
@@ -138,6 +157,8 @@ export const BUILT_IN_ROLES: readonly BuiltInRoleDefinition[] = [
       'hr.contracts.view',
       'hr.lateness.view',
       'hr.payroll.view',
+      // Recruitment (§12, GUESS): sees the whole school's jobs and applications, adds notes and ratings.
+      ...RECRUITMENT_READERS,
     ),
   },
   {
@@ -145,7 +166,11 @@ export const BUILT_IN_ROLES: readonly BuiltInRoleDefinition[] = [
     nameEn: 'Stage head',
     nameAr: 'رئيس المرحلة',
     // Contracts (spec 2026-11-24, GUESS): the stage head views their stage's contracts.
-    permissions: lineManager(PermissionScope.OWN_STAGE, 'hr.penalties.review', 'hr.contracts.view'),
+    // Recruitment (§12, GUESS, G-21): their stages' jobs and applications, notes and ratings.
+    permissions: {
+      ...lineManager(PermissionScope.OWN_STAGE, 'hr.penalties.review', 'hr.contracts.view'),
+      ...scoped(PermissionScope.OWN_STAGE, ...RECRUITMENT_READERS),
+    },
   },
   {
     key: BuiltInRole.DIRECT_MANAGER,

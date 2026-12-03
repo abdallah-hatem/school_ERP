@@ -19,6 +19,7 @@ export * from './types/contract-copies';
 export * from './types/contract-templates';
 export * from './contract-document';
 export * from './types/accounting';
+export * from './recruitment';
 export * from './types/notifications';
 export * from './rules';
 export * from './format';
