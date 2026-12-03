@@ -1,0 +1,97 @@
+import { JobStatus } from '@school-erp/shared';
+import { describe, expect, it } from 'vitest';
+import { job, listItem, TODAY } from '../test/fixtures';
+import { emptyJobForm, formToEdit, jobToForm, publishIssues, serverFieldIssues } from './job-form';
+import { daysUntil, deadlineState, jobAbilities, plainTextBlocks } from './job-text';
+
+describe('plainTextBlocks — how the website shows a job’s text', () => {
+  it('splits paragraphs on an empty line and groups “- ” lines into one list', () => {
+    expect(plainTextBlocks('We are hiring.\nJoin us.\n\n- A degree\n- Two years\nThanks')).toEqual([
+      { kind: 'paragraph', lines: ['We are hiring.', 'Join us.'] },
+      { kind: 'bullets', items: ['A degree', 'Two years'] },
+      { kind: 'paragraph', lines: ['Thanks'] },
+    ]);
+  });
+
+  it('nothing written → no blocks; Windows line ends and blank-ish lines are fine; a dash without a space is text', () => {
+    expect(plainTextBlocks('')).toEqual([]);
+    expect(plainTextBlocks(null)).toEqual([]);
+    expect(plainTextBlocks('a\r\n \r\nb')).toEqual([
+      { kind: 'paragraph', lines: ['a'] },
+      { kind: 'paragraph', lines: ['b'] },
+    ]);
+    expect(plainTextBlocks('-5 degrees')).toEqual([{ kind: 'paragraph', lines: ['-5 degrees'] }]);
+  });
+});
+
+describe('the deadline on the school’s calendar', () => {
+  it('counts whole days, across a month end and a leap day', () => {
+    expect(daysUntil('2027-01-31', '2027-01-11')).toBe(20);
+    expect(daysUntil('2027-01-11', '2027-01-11')).toBe(0);
+    expect(daysUntil('2027-01-10', '2027-01-11')).toBe(-1);
+    expect(daysUntil('2028-03-01', '2028-02-28')).toBe(2);
+  });
+
+  it('only a draft or an open job counts down; red at 7 days or fewer', () => {
+    expect(deadlineState(listItem({ status: JobStatus.OPEN, deadline: '2027-01-19' }), TODAY)).toEqual({ kind: 'left', days: 8, soon: false });
+    expect(deadlineState(listItem({ status: JobStatus.OPEN, deadline: '2027-01-18' }), TODAY)).toEqual({ kind: 'left', days: 7, soon: true });
+    expect(deadlineState(listItem({ status: JobStatus.OPEN, deadline: '2027-01-10' }), TODAY)).toEqual({ kind: 'passed' });
+    expect(deadlineState(listItem({ status: JobStatus.CLOSED, deadline: '2027-01-10' }), TODAY)).toEqual({ kind: 'quiet' });
+    expect(deadlineState(listItem({ deadline: null }), TODAY)).toEqual({ kind: 'none' });
+  });
+});
+
+describe('jobAbilities — the time walk’s “Actions shown”', () => {
+  const ids = (status: JobStatus) => jobAbilities(listItem({ status }), { manage: true, today: TODAY }).map((a) => a.id);
+
+  it('per status, and nothing without the manage key', () => {
+    expect(ids(JobStatus.DRAFT)).toEqual(['edit', 'publish', 'copy', 'delete']);
+    expect(ids(JobStatus.OPEN)).toEqual(['edit', 'close', 'copy']);
+    expect(ids(JobStatus.CLOSED)).toEqual(['edit', 'reopen', 'archive', 'copy']);
+    expect(ids(JobStatus.ARCHIVED)).toEqual(['copy']);
+    expect(jobAbilities(listItem(), { manage: false, today: TODAY })).toEqual([]);
+  });
+});
+
+describe('the job form’s rules', () => {
+  it('publishing needs both titles, the department, the employment type and one description', () => {
+    expect(publishIssues(emptyJobForm(), TODAY).map((i) => i.field)).toEqual([
+      'titleEn',
+      'titleAr',
+      'departmentId',
+      'employmentType',
+      'descriptionEn',
+      'descriptionAr',
+    ]);
+    expect(publishIssues({ ...jobToForm(job()), descriptionEn: '', descriptionAr: 'وصف' }, TODAY)).toEqual([]);
+  });
+
+  it('a past deadline is refused when publishing; on a published job only when changed', () => {
+    const late = { ...jobToForm(job()), deadline: '2027-01-10' };
+    expect(publishIssues(late, TODAY).map((i) => i.field)).toEqual(['deadline']);
+    expect(publishIssues(late, TODAY, { checkDeadline: false })).toEqual([]);
+    expect(publishIssues({ ...late, deadline: TODAY }, TODAY)).toEqual([]);
+  });
+
+  it('an edit sends only what changed; the whole questions list when any of it did', () => {
+    const saved = jobToForm(job());
+    expect(formToEdit(saved, saved)).toEqual({});
+    expect(formToEdit({ ...saved, openings: 3, stageId: '__none__' }, saved)).toEqual({ openings: 3, stageId: null });
+    const relabelled = { ...saved, questions: [{ ...saved.questions[0]!, labelEn: 'Licence?' }] };
+    expect(Object.keys(formToEdit(relabelled, saved))).toEqual(['questions']);
+  });
+
+  it('the API’s field lines land on their fields; a past deadline on the deadline', () => {
+    expect(
+      serverFieldIssues({ error: 'VALIDATION_FAILED', details: ['titleAr: Required', 'descriptionEn: x', 'questions.1.labelAr: y', 'nonsense'] }),
+    ).toEqual([
+      { field: 'titleAr', message: 'ui.form.required' },
+      { field: 'descriptionEn', message: 'recruitment.jobs.form.errors.description' },
+      { field: 'questions.1.labelAr', message: 'ui.form.required' },
+    ]);
+    expect(serverFieldIssues({ error: 'JOB_DEADLINE_PASSED' })).toEqual([
+      { field: 'deadline', message: 'recruitment.jobs.form.errors.deadlinePassed' },
+    ]);
+    expect(serverFieldIssues({ error: 'JOB_ARCHIVED' })).toEqual([]);
+  });
+});

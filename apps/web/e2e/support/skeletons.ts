@@ -4,6 +4,7 @@ import { AccountingPayrollStatus, monthOf, PAGINATION, PayrollStatus, PenaltySta
 import { join } from 'node:path';
 import { Api } from './api';
 import { penaltiesListPath } from './penalties';
+import { skeletonJob } from './recruitment-jobs';
 import { SKELETON_SCREENS, type SkeletonScreenName } from './skeleton-screens';
 import { diff, tolerance, type MeasuredBlock } from './skeleton-diff';
 
@@ -289,6 +290,9 @@ async function readPaths(): Promise<Record<SkeletonScreenName, string | null>> {
     const pendingMonth = accountingMonths.find((m) => m.status === AccountingPayrollStatus.PENDING);
     // The seed's contract template (contract templates spec): its editor's skeleton.
     const templates = await api.get<{ id: string }[]>('/hr/contract-templates', { limit: 1 });
+    // A draft with no questions, kept for this check (Recruitment → Jobs, plan T10): the list has a
+    // row to trace, and its form loads in the shape the skeleton draws.
+    const job = await skeletonJob(api);
     const e = `/employees/${employee.id}`;
     return {
       dashboard: '',
@@ -301,6 +305,9 @@ async function readPaths(): Promise<Record<SkeletonScreenName, string | null>> {
       'employee-new': '/employees/new',
       'employee-edit': `${e}/edit`,
       contracts: '/contracts',
+      'recruitment-jobs': '/recruitment/jobs',
+      'recruitment-job-new': '/recruitment/jobs/new',
+      'recruitment-job-edit': `/recruitment/jobs/${job.id}/edit`,
       // The newest month with penalties: the list opens on the current month, empty on its first
       // days (the phone pass records none) — an empty list is a state the skeleton can't know.
       penalties: await penaltiesListPath(api),
