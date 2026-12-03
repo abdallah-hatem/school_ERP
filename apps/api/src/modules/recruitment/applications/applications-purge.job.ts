@@ -18,18 +18,24 @@ import { RetentionRepository } from './repositories/retention.repository';
 import {
   dueForPurge,
   isOrphanToSweep,
+  orphanSweepRefusal,
   purgeRunSummary,
   retentionCutoffDay,
   type PurgeRunCounts,
 } from './retention.pure';
 import { RECRUITMENT_CV_FOLDER } from './services/application-intake.service';
+import { CvFileRemover } from './services/cv-file-remover';
 
 export const RECRUITMENT_PURGE_JOB = 'recruitment.applications.purge';
+
+/** Records one failed item: its label (ids, never values) and its failure text. */
+type Fail = (what: string, e: unknown) => void;
 
 /**
  * The nightly retention purge (§12 → Privacy; spec → Retention and the deletion job, F6; plan T7), at
  * 03:15 school time (Africa/Cairo) under the runner's advisory lock — a second container's run is
- * `skipped` (E43). In order:
+ * `skipped` (E43). Three steps, each on its own — one that can't even read its list is recorded and
+ * the next still runs:
  *
  * 1. **CV files left marked** (`cv_pending_delete`: a file that wouldn't delete on an earlier night,
  *    or after a Delete now) are deleted again; the link is cleared once the file is really gone (E42).
@@ -39,11 +45,13 @@ export const RECRUITMENT_PURGE_JOB = 'recruitment.applications.purge';
  *    fields cleared, deleted at set, reason "retention rule" (`ApplicationsRepository.purge`, Delete
  *    now's own), its "new application" item resolved if still open (G-15: normally already), one
  *    `recruitment.application.purge` entry by the System, by reference. Its CV file is deleted after
- *    the commit; a failure leaves it marked for the next night. Hired and in-progress applications
- *    are never touched (E41); a reopened one has no decided at (E39).
+ *    the commit (`CvFileRemover`, Delete now's own); a failure leaves it marked for the next night.
+ *    Hired and in-progress applications are never touched (E41); a reopened one has no decided at (E39).
  * 3. **The orphan sweep** (T4 security review): files in `recruitment-cvs` that no application row
  *    points at and that are older than 24 hours — what a crash between the CV write and the
- *    rollback can leave — are deleted.
+ *    rollback can leave — are deleted. **Safety valve**: when no row points at any stored file (a
+ *    database restored behind the uploads, the wrong `DATABASE_URL`), or the sweep would delete more
+ *    than 50 files or 10% of the folder, nothing is deleted and the run fails with the counts.
  *
  * Idempotent (a second run finds nothing due), catches up after missed nights (due = today or
  * earlier), and one failure never stops the others. The run's `job_runs` row keeps the counts; a run
@@ -62,6 +70,7 @@ export class ApplicationsPurgeJob implements JobHandler {
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
     private readonly files: FileStorageService,
+    private readonly cvFiles: CvFileRemover,
     private readonly afterCommit: AfterCommit,
   ) {}
 
@@ -72,29 +81,59 @@ export class ApplicationsPurgeJob implements JobHandler {
 
   async run(): Promise<JobRunReport> {
     const now = this.now();
-    const today = schoolDayOf(now);
-    const months = (await this.settings.getValues([RecruitmentSettingKey.RETENTION_MONTHS]))[
-      RecruitmentSettingKey.RETENTION_MONTHS
-    ];
     const counts: PurgeRunCounts = { purged: 0, cvDeleted: 0, cvRetried: 0, orphansDeleted: 0, failed: 0 };
     const failed: string[] = [];
     const stacks: string[] = [];
-    const fail = (what: string, e: unknown) => {
+    const fail: Fail = (what, e) => {
       failed.push(what);
       stacks.push(`${what}: ${jobFailureText(e)}`);
     };
 
-    // 1. The CV files earlier nights (or Delete now) couldn't delete.
+    await this.step('cv retry', fail, () => this.retryMarkedCvs(counts, fail));
+    await this.step('purge', fail, () => this.purgeDue(now, counts, fail));
+    await this.step('orphan sweep', fail, () => this.sweepOrphans(now, counts, fail));
+
+    counts.failed = failed.length;
+    const summary = purgeRunSummary(counts);
+    if (failed.length) {
+      // The ids first, then the counts, then the stacks: the run's record keeps 4,000 characters,
+      // and the ids are what the next step needs. Ids and codes only (Errors).
+      throw new JobRunFailedError(
+        `Retention purge failed for ${failed.length} item(s): ${failed.join(', ')}\n${summary}\n${stacks.join('\n')}`,
+        summary,
+      );
+    }
+    if (counts.purged || counts.cvRetried || counts.orphansDeleted) this.logger.log(`${summary} (${schoolDayOf(now)})`);
+    return { summary };
+  }
+
+  /** Runs one step; a step that fails as a whole (its list unreadable) is one failed item. */
+  private async step(name: string, fail: Fail, fn: () => Promise<void>): Promise<void> {
+    try {
+      await fn();
+    } catch (e) {
+      fail(name, e);
+    }
+  }
+
+  /** 1. The CV files earlier nights (or Delete now) couldn't delete. */
+  private async retryMarkedCvs(counts: PurgeRunCounts, fail: Fail): Promise<void> {
     for (const { id, cvUrl } of await this.retention.pendingCvDeletes()) {
       try {
-        await this.removeCv(id, cvUrl);
+        await this.cvFiles.remove(id, cvUrl);
         counts.cvRetried++;
       } catch (e) {
         fail(`cv ${id}`, e);
       }
     }
+  }
 
-    // 2. What is due tonight, each in its own transaction.
+  /** 2. What is due tonight, each in its own transaction. */
+  private async purgeDue(now: Date, counts: PurgeRunCounts, fail: Fail): Promise<void> {
+    const today = schoolDayOf(now);
+    const months = (await this.settings.getValues([RecruitmentSettingKey.RETENTION_MONTHS]))[
+      RecruitmentSettingKey.RETENTION_MONTHS
+    ];
     const decidedBefore = startOfSchoolDay(nextDay(retentionCutoffDay(today, months)));
     for (const id of await this.retention.dueIds(decidedBefore)) {
       let purged: { cvUrl: string | null } | null;
@@ -108,44 +147,42 @@ export class ApplicationsPurgeJob implements JobHandler {
       counts.purged++;
       if (!purged.cvUrl) continue;
       try {
-        await this.removeCv(id, purged.cvUrl);
+        await this.cvFiles.remove(id, purged.cvUrl);
         counts.cvDeleted++;
       } catch (e) {
         // The record is cleared; the file stays marked (`cv_pending_delete`) for the next night.
         fail(`cv ${id}`, e);
       }
     }
+  }
 
-    // 3. Files no application points at, older than the grace period. The folder is listed before
-    // the links are read, so a file whose application commits in between is seen as in use.
-    try {
-      const stored = await this.files.listWithTimes(RECRUITMENT_CV_FOLDER);
-      const inUse = await this.retention.cvUrlsInUse();
-      for (const file of stored) {
-        if (!isOrphanToSweep(file, inUse, now)) continue;
-        try {
-          await this.files.discard(file.url);
-          counts.orphansDeleted++;
-        } catch (e) {
-          fail(`orphan ${file.name}`, e);
-        }
+  /**
+   * 3. Files no application points at, older than the grace period — unless the safety valve holds.
+   * The folder is listed before the links are read, so a file whose application commits in between
+   * is seen as in use.
+   */
+  private async sweepOrphans(now: Date, counts: PurgeRunCounts, fail: Fail): Promise<void> {
+    const stored = await this.files.listWithTimes(RECRUITMENT_CV_FOLDER);
+    const inUse = await this.retention.cvUrlsInUse();
+    const orphans = stored.filter((file) => isOrphanToSweep(file, inUse, now));
+    const refusal = orphanSweepRefusal({
+      stored: stored.length,
+      referenced: stored.filter((file) => inUse.has(file.url)).length,
+      toDelete: orphans.length,
+    });
+    if (refusal) {
+      counts.orphansHeld = orphans.length;
+      fail(refusal, new Error('orphan sweep safety valve'));
+      return;
+    }
+    for (const file of orphans) {
+      try {
+        if ((await this.files.discard(file.url)) === 'not-ours') throw new Error('not a stored file address');
+        counts.orphansDeleted++;
+      } catch (e) {
+        fail(`orphan ${file.name}`, e);
       }
-    } catch (e) {
-      fail('orphan sweep', e);
     }
-
-    counts.failed = failed.length;
-    const summary = purgeRunSummary(counts);
-    if (failed.length) {
-      // The ids first, then the counts, then the stacks: the run's record keeps 4,000 characters,
-      // and the ids are what the next step needs. Ids and codes only (Errors).
-      throw new JobRunFailedError(
-        `Retention purge failed for ${failed.length} item(s): ${failed.join(', ')}\n${summary}\n${stacks.join('\n')}`,
-        summary,
-      );
-    }
-    if (counts.purged || counts.cvRetried || counts.orphansDeleted) this.logger.log(`${summary} (${today})`);
-    return { summary };
   }
 
   /**
@@ -186,11 +223,5 @@ export class ApplicationsPurgeJob implements JobHandler {
       actor: null,
     });
     return { cvUrl: row.cvUrl };
-  }
-
-  /** Deletes a CV file, then clears its link (throws, leaving it marked, when the file won't go). */
-  private async removeCv(id: string, cvUrl: string): Promise<void> {
-    await this.files.discard(cvUrl);
-    await this.afterCommit.inTransaction(() => this.applications.clearCv(id));
   }
 }

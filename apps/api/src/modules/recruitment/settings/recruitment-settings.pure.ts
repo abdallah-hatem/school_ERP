@@ -34,7 +34,10 @@ export function settingsChanges(current: RecruitmentValues, input: RecruitmentSe
   const out: Partial<Record<K, unknown>> = {};
   for (const [field, key] of Object.entries(FIELD_KEYS) as [keyof RecruitmentSettingsParsed, K][]) {
     const value = input[field];
-    if (value !== undefined && value !== current[key]) out[key] = value;
+    // The input comes trimmed (the schema); a stored text is compared trimmed too, so saving the
+    // same notice again never makes a new version over a stray space or line break.
+    const stored = current[key];
+    if (value !== undefined && value !== (typeof stored === 'string' ? stored.trim() : stored)) out[key] = value;
   }
   if (NOTICE_KEYS.some((key) => key in out)) {
     out[K.PRIVACY_NOTICE_VERSION] = current[K.PRIVACY_NOTICE_VERSION] + 1;

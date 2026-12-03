@@ -57,6 +57,22 @@ describe('Settings → Recruitment — what a save writes', () => {
     expect(settingsChanges(current, {})).toEqual({});
   });
 
+  it('a stored text with stray spaces or line breaks, saved again as the same text (trimmed by the schema): no change, no new version', () => {
+    const stored = { ...current, [K.PRIVACY_NOTICE_EN]: '  Our notice.\n', [K.CAREERS_INTRO_AR]: ' مرحبا ' };
+    expect(settingsChanges(stored, { privacyNoticeEn: 'Our notice.', careersIntroAr: 'مرحبا' })).toEqual({});
+  });
+
+  it('the default notice (the seed’s) is stored trimmed, so saving it unchanged is a no-op', () => {
+    expect(SETTING_DEFAULTS[K.PRIVACY_NOTICE_EN]).toBe(SETTING_DEFAULTS[K.PRIVACY_NOTICE_EN].trim());
+    expect(SETTING_DEFAULTS[K.PRIVACY_NOTICE_AR]).toBe(SETTING_DEFAULTS[K.PRIVACY_NOTICE_AR].trim());
+    expect(
+      settingsChanges(current, {
+        privacyNoticeEn: SETTING_DEFAULTS[K.PRIVACY_NOTICE_EN].trim(),
+        privacyNoticeAr: SETTING_DEFAULTS[K.PRIVACY_NOTICE_AR].trim(),
+      }),
+    ).toEqual({});
+  });
+
   it('the response names every field, the version included', () => {
     expect(toRecruitmentSettings(current)).toEqual({
       privacyNoticeEn: SETTING_DEFAULTS[K.PRIVACY_NOTICE_EN],

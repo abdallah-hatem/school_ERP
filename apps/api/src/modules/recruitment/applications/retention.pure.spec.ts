@@ -4,6 +4,8 @@ import {
   dueForPurge,
   isOrphanToSweep,
   ORPHAN_CV_GRACE_MS,
+  orphanSweepLimit,
+  orphanSweepRefusal,
   purgeRunSummary,
   retentionCutoffDay,
   retentionDueDay,
@@ -65,19 +67,22 @@ describe('retention — the cutoff day matches the due day exactly', () => {
     expect(retentionCutoffDay(today, months)).toBe(cutoff);
   });
 
-  it('for every today in 2027–2028 and N in {1, 2, 3, 6, 12, 36}: decided ≤ cutoff ⇔ due ≤ today', () => {
+  it('for every day of 2027–2028 as today, every decision day from Dec 2023 and every N from 1 to 36: decided ≤ cutoff ⇔ due ≤ today', () => {
     const decidedDays = days('2023-12-01', '2028-12-31');
-    for (const months of [1, 2, 3, 6, 12, 36]) {
-      for (const today of days('2027-01-01', '2028-12-31').filter((_, i) => i % 3 === 0 || _.endsWith('-29') || _.endsWith('-28'))) {
+    const todays = days('2027-01-01', '2028-12-31');
+    for (let months = 1; months <= 36; months++) {
+      // The due day of every decision day, once per N (the check below is then a comparison).
+      const dues = decidedDays.map((d) => retentionDueDay(d, months));
+      for (const today of todays) {
         const cutoff = retentionCutoffDay(today, months);
-        for (const decided of decidedDays) {
-          if ((decided <= cutoff) !== (retentionDueDay(decided, months) <= today)) {
-            throw new Error(`today ${today}, N ${months}, decided ${decided}: cutoff ${cutoff}`);
+        for (let i = 0; i < decidedDays.length; i++) {
+          if ((decidedDays[i] <= cutoff) !== (dues[i] <= today)) {
+            throw new Error(`today ${today}, N ${months}, decided ${decidedDays[i]}: cutoff ${cutoff}`);
           }
         }
       }
     }
-  });
+  }, 60_000);
 });
 
 describe('retention — which applications are due', () => {
@@ -141,5 +146,42 @@ describe('retention — the orphan sweep and the run summary', () => {
     expect(purgeRunSummary({ purged: 2, cvDeleted: 1, cvRetried: 1, orphansDeleted: 3, failed: 1 })).toBe(
       'purged 2; CV files deleted 1; CV deletions retried 1; orphan files deleted 3; failed 1',
     );
+    expect(purgeRunSummary({ purged: 0, cvDeleted: 0, cvRetried: 0, orphansDeleted: 0, failed: 1, orphansHeld: 7 })).toBe(
+      'purged 0; CV files deleted 0; CV deletions retried 0; orphan files deleted 0; failed 1; orphan sweep skipped (7 held)',
+    );
+  });
+});
+
+describe('retention — the orphan sweep’s safety valve', () => {
+  it.each([
+    [0, 1],
+    [5, 1],
+    [19, 1],
+    [20, 2],
+    [100, 10],
+    [499, 49],
+    [500, 50],
+    [10_000, 50],
+  ])('a folder of %i files may lose at most %i in one run (10%, at most 50, at least 1)', (stored, limit) => {
+    expect(orphanSweepLimit(stored)).toBe(limit);
+  });
+
+  it('nothing to delete: no refusal, whatever the counts', () => {
+    expect(orphanSweepRefusal({ stored: 10, referenced: 0, toDelete: 0 })).toBeNull();
+  });
+
+  it('files but no row points at any (a database restored behind the uploads, the wrong DATABASE_URL): refused', () => {
+    expect(orphanSweepRefusal({ stored: 12, referenced: 0, toDelete: 1 })).toBe(
+      'orphan sweep skipped: no application points at any of the 12 stored file(s)',
+    );
+  });
+
+  it('over the limit: refused; at the limit: allowed', () => {
+    expect(orphanSweepRefusal({ stored: 100, referenced: 80, toDelete: 11 })).toBe(
+      'orphan sweep skipped: 11 of 100 file(s) to delete, over the limit of 10',
+    );
+    expect(orphanSweepRefusal({ stored: 100, referenced: 80, toDelete: 10 })).toBeNull();
+    expect(orphanSweepRefusal({ stored: 2000, referenced: 1900, toDelete: 51 })).toContain('over the limit of 50');
+    expect(orphanSweepRefusal({ stored: 2000, referenced: 1900, toDelete: 50 })).toBeNull();
   });
 });

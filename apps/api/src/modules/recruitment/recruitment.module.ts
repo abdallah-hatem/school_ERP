@@ -16,6 +16,7 @@ import { ApplicationsController } from './applications/controllers/applications.
 import { ApplicationsRepository } from './applications/repositories/applications.repository';
 import { RetentionRepository } from './applications/repositories/retention.repository';
 import { ApplicationCvService } from './applications/services/application-cv.service';
+import { CvFileRemover } from './applications/services/cv-file-remover';
 import { ApplicationsService } from './applications/services/applications.service';
 import { PipelineService } from './applications/services/pipeline.service';
 import { ApplicationIntakeService } from './applications/services/application-intake.service';
@@ -79,6 +80,8 @@ import { WebsiteLimitSettingsSource } from './website-api/website-limit-settings
     ApplicationsRepository,
     ApplicationsService,
     PipelineService,
+    // deletes a deleted application's CV file, then its link (Delete now and the purge, T7)
+    CvFileRemover,
     // the nightly deadline close, 00:05 (T3)
     JobsCloseDueJob,
     // the nightly retention purge, 03:15, and its orphan-CV sweep (T7)

@@ -83,13 +83,15 @@ export class FileStorageService {
   /**
    * Deletes the file a `urlFor` path points at, and **throws when it is there but can't be deleted**
    * (a disk error, a permission) — for a caller that must know, and retries later (recruitment's
-   * `cv_pending_delete`). A missing file is already gone; a malformed or unsafe address was never a
-   * stored file: both are done, not errors.
+   * `cv_pending_delete`). A missing file is already gone: `'deleted'`. An address it can't parse (or
+   * an unsafe one) is `'not-ours'` — nothing was deleted, and the caller must not act as if it was
+   * (it keeps the record marked and reports it).
    */
-  async discard(url: string): Promise<void> {
+  async discard(url: string): Promise<'deleted' | 'not-ours'> {
     const match = /^\/files\/([^/]+)\/([^/]+)$/.exec(url);
-    if (!match || !SAFE_FOLDER.test(match[1]) || !SAFE_NAME.test(match[2])) return;
+    if (!match || !SAFE_FOLDER.test(match[1]) || !SAFE_NAME.test(match[2])) return 'not-ours';
     await rm(this.pathFor(match[1], match[2]), { force: true });
+    return 'deleted';
   }
 
   /**

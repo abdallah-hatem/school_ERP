@@ -166,6 +166,12 @@ describe('Recruitment — retention purge and Settings → Recruitment (e2e)', (
     outsider = await newUser('No recruitment keys', []);
     // The rule as the spec states it: 6 months.
     await putSettings({ retentionMonths: 6 }).expect(200);
+    // Start from a folder holding only CVs some row points at: what earlier suites left would look
+    // like orphans to this suite's runs (dated 2027) and could trip the sweep's safety valve.
+    const inUse = await app.get(RetentionRepository).cvUrlsInUse();
+    for (const file of await files.listWithTimes(RECRUITMENT_CV_FOLDER)) {
+      if (!inUse.has(file.url)) await files.discard(file.url);
+    }
   });
 
   afterAll(async () => {
@@ -401,7 +407,8 @@ describe('Recruitment — retention purge and Settings → Recruitment (e2e)', (
       clock = winter('2027-03-01T10:00:00');
       const live = await apply(job);
       const referenced = (await row(live)).cvUrl!;
-      const now = winter('2027-11-20T03:15:00');
+      // The real clock: other suites' files, written minutes ago, stay younger than the grace period.
+      const now = new Date();
       const oldName = `${unique('orphan-old').replace(/[^A-Za-z0-9_-]/g, '-')}.pdf`;
       const freshName = `${unique('orphan-fresh').replace(/[^A-Za-z0-9_-]/g, '-')}.pdf`;
       strayFiles.push(oldName, freshName);
@@ -416,7 +423,45 @@ describe('Recruitment — retention purge and Settings → Recruitment (e2e)', (
       expect(await files.readUrl(oldUrl)).toBeNull();
       expect(await files.readUrl(freshUrl)).not.toBeNull();
       expect(await files.readUrl(referenced)).not.toBeNull();
-      expect((await lastRun()).summary).toMatch(/orphan files deleted [1-9]/);
+      expect((await lastRun()).summary).toMatch(/orphan files deleted 1;/);
+      // Gone again before the next runs, which look from 2027 (every leftover old by then).
+      await files.discard(freshUrl);
+    });
+
+    it('the safety valve: the database knows none of the stored files (restored behind the uploads, the wrong DATABASE_URL) — nothing deleted, the run fails with the counts', async () => {
+      const job = await openJob();
+      clock = winter('2027-03-01T10:00:00');
+      const live = await apply(job);
+      const cv = (await row(live)).cvUrl!;
+      const stored = (await files.listWithTimes(RECRUITMENT_CV_FOLDER)).length;
+      // What such a database answers: no application points at any CV.
+      jest.spyOn(app.get(RetentionRepository), 'cvUrlsInUse').mockResolvedValueOnce(new Set());
+
+      expect(await runAt(new Date(Date.now() + 2 * 24 * 3_600_000))).toBe('failed');
+      const run = await lastRun();
+      expect(run.error?.split('\n')[0]).toContain(`orphan sweep skipped: no application points at any of the ${stored} stored file(s)`);
+      expect(run.summary).toContain(`orphan files deleted 0; failed 1; orphan sweep skipped (${stored} held)`);
+      expect(await files.readUrl(cv)).not.toBeNull();
+      expect((await files.listWithTimes(RECRUITMENT_CV_FOLDER)).length).toBe(stored);
+    });
+
+    it('a CV link that isn’t a stored file’s address is never cleared silently: the record stays marked and the run reports it', async () => {
+      const job = await openJob();
+      clock = winter('2027-03-02T10:00:00');
+      const a = await apply(job);
+      await reject(a, 'NEW');
+      const realCv = (await row(a)).cvUrl!;
+      await db.recruitmentApplication.update({ where: { id: a }, data: { cvUrl: '/files/not a folder/cv.pdf' } });
+      rmSync(cvPath(realCv), { force: true });
+
+      expect(await runAt(at0315('2027-09-02'))).toBe('failed');
+      expect(await row(a)).toMatchObject({ fullName: null, cvPendingDelete: true, cvUrl: '/files/not a folder/cv.pdf' });
+      const run = await lastRun();
+      expect(run.error?.split('\n')[0]).toContain(`cv ${a}`);
+      expect(run.error).toContain('CvNotOursError');
+      expect(run.error).not.toContain('not a folder');
+      // Tidy for the runs after this one: the link is cleared by hand.
+      await db.recruitmentApplication.update({ where: { id: a }, data: { cvUrl: null, cvPendingDelete: false } });
     });
 
     it('E43 — run twice at once (two containers): the advisory lock lets one run, the other is skipped', async () => {

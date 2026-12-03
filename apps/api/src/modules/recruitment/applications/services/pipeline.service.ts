@@ -19,7 +19,7 @@ import { CodedException } from '../../../../common/errors/coded.exception';
 import { reportError } from '../../../../common/error-tracking';
 import { AuditService } from '../../../../core/audit';
 import { NotificationsService } from '../../../../core/notifications';
-import { FileStorageService } from '../../../../core/settings';
+import { CvFileRemover } from './cv-file-remover';
 import { AfterCommit } from '../../../../database/transactions';
 import { RecruitmentAccessService } from '../../access/recruitment-access.service';
 import { jobInScope } from '../../jobs/jobs.pure';
@@ -86,7 +86,7 @@ export class PipelineService {
     private readonly access: RecruitmentAccessService,
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
-    private readonly files: FileStorageService,
+    private readonly cvFiles: CvFileRemover,
     private readonly afterCommit: AfterCommit,
   ) {}
 
@@ -371,10 +371,9 @@ export class PipelineService {
 
   private async removeCv(id: string, cvUrl: string): Promise<void> {
     try {
-      // `discard` throws when the file is there but won't go (`remove` would hide it and clear the
-      // link anyway, leaving the file behind with nothing to retry it).
-      await this.files.discard(cvUrl);
-      await this.repository.clearCv(id);
+      // The same removal as the nightly purge's: throws (link kept, still marked) when the file
+      // won't go or the link isn't a stored file's address.
+      await this.cvFiles.remove(id, cvUrl);
     } catch (e) {
       // The record is already cleared; the file stays marked (`cv_pending_delete`) for the nightly retry.
       reportError(e, { tags: { area: 'recruitment.delete_now', application_id: id } });

@@ -8,6 +8,7 @@ import { ApplicationsPurgeJob } from './applications-purge.job';
 import type { ApplicationsRepository } from './repositories/applications.repository';
 import type { RetentionRepository } from './repositories/retention.repository';
 import { ORPHAN_CV_GRACE_MS } from './retention.pure';
+import { CvFileRemover } from './services/cv-file-remover';
 
 /*
  * The nightly retention purge (plan T7; spec → Retention and the deletion job, F6; scenarios 29–31;
@@ -58,6 +59,10 @@ interface Options {
   /** Files in the CV folder that no fake row may point at, with their last write. */
   extraFiles?: { name: string; modifiedAt: Date }[];
   beforeLock?: (id: string) => void;
+  /** Lists that can't be read (the database down for that query). */
+  failingReads?: Set<'pendingCvDeletes' | 'dueIds' | 'cvUrlsInUse'>;
+  /** What the rows point at, when not their own links (a database restored behind the files). */
+  inUse?: Set<string>;
 }
 
 function makeJob(apps: FakeApp[], opts: Options = {}) {
@@ -96,8 +101,11 @@ function makeJob(apps: FakeApp[], opts: Options = {}) {
     pendingCvDeletes: jest.fn(() =>
       Promise.resolve(apps.filter((a) => a.cvPendingDelete && a.cvUrl).map((a) => ({ id: a.id, cvUrl: a.cvUrl! }))),
     ),
-    cvUrlsInUse: jest.fn(() => Promise.resolve(new Set(apps.flatMap((a) => (a.cvUrl ? [a.cvUrl] : []))))),
+    cvUrlsInUse: jest.fn(() => Promise.resolve(opts.inUse ?? new Set(apps.flatMap((a) => (a.cvUrl ? [a.cvUrl] : []))))),
   };
+  for (const read of opts.failingReads ?? []) {
+    (retention[read] as jest.Mock).mockImplementation(() => Promise.reject(new Error(`connection lost reading ${read}`)));
+  }
   const applications = {
     jobIdOf: jest.fn((id: string) => Promise.resolve(byId.get(id)?.jobId ?? null)),
     lockJobShared: jest.fn(() => {
@@ -146,8 +154,9 @@ function makeJob(apps: FakeApp[], opts: Options = {}) {
   const files = {
     discard: jest.fn((url: string) => {
       if (opts.stuck?.has(url)) return Promise.reject(new Error(`EACCES: could not delete ${url}`));
+      if (!url.startsWith('/files/recruitment-cvs/')) return Promise.resolve('not-ours' as const);
       disk.delete(url);
-      return Promise.resolve();
+      return Promise.resolve('deleted' as const);
     }),
     listWithTimes: jest.fn(() =>
       Promise.resolve(
@@ -177,6 +186,11 @@ function makeJob(apps: FakeApp[], opts: Options = {}) {
     audit as unknown as AuditService,
     notifications as unknown as NotificationsService,
     files as unknown as FileStorageService,
+    new CvFileRemover(
+      files as unknown as FileStorageService,
+      applications as unknown as ApplicationsRepository,
+      afterCommit as unknown as AfterCommit,
+    ),
     afterCommit as unknown as AfterCommit,
   );
   /** Runs it at `iso` (UTC): 03:15 Cairo is 01:15 UTC in winter, 00:15 UTC in summer. */
@@ -251,7 +265,7 @@ describe('recruitment.applications.purge', () => {
     expect(byId.get(a.id)!.deletedAt).not.toBeNull();
   });
 
-  it('summer time — decided at 00:30 Cairo on the day summer time starts counts as that school day', async () => {
+  it('summer time — decided at 01:30 Cairo on the day summer time starts (the clocks skip 00:00–01:00) counts as that school day', async () => {
     // 30 Apr 2027: the clocks jump 00:00 → 01:00. 01:30 Cairo (UTC+3) = 29 Apr 22:30 UTC.
     const a = app({ decidedAt: new Date('2027-04-29T22:30:00Z') });
     const { runAt, byId } = makeJob([a]);
@@ -378,7 +392,9 @@ describe('recruitment.applications.purge', () => {
   it('an orphan that won’t delete fails the run with its name, and the rest of the sweep goes on', async () => {
     const now = new Date('2027-08-05T00:15:00Z');
     const old = new Date(now.getTime() - 2 * ORPHAN_CV_GRACE_MS);
-    const { runAt, disk } = makeJob([], {
+    // Twenty live applications: the folder is big enough for the valve to allow two orphans.
+    const live = Array.from({ length: 20 }, () => app({ stage: ApplicationStage.NEW, decidedAt: null }));
+    const { runAt, disk } = makeJob(live, {
       extraFiles: [
         { name: 'a.pdf', modifiedAt: old },
         { name: 'b.pdf', modifiedAt: old },
@@ -389,5 +405,82 @@ describe('recruitment.applications.purge', () => {
     expect(error.message.split('\n')[0]).toBe('Retention purge failed for 1 item(s): orphan a.pdf');
     expect(error.summary).toContain('orphan files deleted 1');
     expect(disk.has('/files/recruitment-cvs/b.pdf')).toBe(false);
+  });
+
+  describe('the orphan sweep’s safety valve', () => {
+    const now = new Date('2027-08-05T00:15:00Z');
+    const old = new Date(now.getTime() - 2 * ORPHAN_CV_GRACE_MS);
+    const orphans = (count: number) => Array.from({ length: count }, (_, i) => ({ name: `orphan-${i}.pdf`, modifiedAt: old }));
+
+    it('no row points at any stored file (a database restored behind the uploads, the wrong DATABASE_URL): nothing deleted, the run fails with the counts', async () => {
+      const live = Array.from({ length: 30 }, () => app({ stage: ApplicationStage.NEW, decidedAt: null }));
+      // Every CV looks orphaned: the rows the database has point elsewhere.
+      const { runAt, disk } = makeJob(live, { inUse: new Set(['/files/recruitment-cvs/elsewhere.pdf']) });
+      for (const a of live) disk.set(a.cvUrl!, old);
+      const error = (await runAt(now.toISOString()).catch((e: JobRunFailedError) => e)) as JobRunFailedError;
+      expect(error).toBeInstanceOf(JobRunFailedError);
+      expect(error.message.split('\n')[0]).toBe(
+        'Retention purge failed for 1 item(s): orphan sweep skipped: no application points at any of the 30 stored file(s)',
+      );
+      expect(error.summary).toBe(
+        'purged 0; CV files deleted 0; CV deletions retried 0; orphan files deleted 0; failed 1; orphan sweep skipped (30 held)',
+      );
+      expect(disk.size).toBe(30);
+    });
+
+    it('more than 10% of the folder: nothing deleted (3 orphans among 20 files; the limit is 2)', async () => {
+      const live = Array.from({ length: 17 }, () => app({ stage: ApplicationStage.NEW, decidedAt: null }));
+      const { runAt, disk } = makeJob(live, { extraFiles: orphans(3) });
+      const error = (await runAt(now.toISOString()).catch((e: JobRunFailedError) => e)) as JobRunFailedError;
+      expect(error.message.split('\n')[0]).toBe(
+        'Retention purge failed for 1 item(s): orphan sweep skipped: 3 of 20 file(s) to delete, over the limit of 2',
+      );
+      expect(disk.size).toBe(20);
+    });
+
+    it('more than 50 files, even in a big folder: nothing deleted; exactly 50 go', async () => {
+      const live = Array.from({ length: 1000 }, () => app({ stage: ApplicationStage.NEW, decidedAt: null }));
+      const over = makeJob(live, { extraFiles: orphans(51) });
+      const error = (await over.runAt(now.toISOString()).catch((e: JobRunFailedError) => e)) as JobRunFailedError;
+      expect(error.message).toContain('51 of 1051 file(s) to delete, over the limit of 50');
+      expect(over.disk.size).toBe(1051);
+
+      const at = makeJob(live, { extraFiles: orphans(50) });
+      expect((await at.runAt(now.toISOString())).summary).toContain('orphan files deleted 50');
+    });
+
+    it('a small folder may still lose its one leftover file (at least 1 allowed)', async () => {
+      const live = [app({ stage: ApplicationStage.NEW, decidedAt: null })];
+      const { runAt, disk } = makeJob(live, { extraFiles: orphans(1) });
+      expect((await runAt(now.toISOString())).summary).toContain('orphan files deleted 1');
+      expect(disk.size).toBe(1);
+    });
+  });
+
+  it('a CV link that isn’t a stored file’s address: never cleared silently — the record stays marked and the run reports it', async () => {
+    const a = app({ cvUrl: 'https://elsewhere.example/cv.pdf' });
+    const { runAt, byId } = makeJob([a]);
+    const error = (await runAt('2027-08-05T00:15:00Z').catch((e: JobRunFailedError) => e)) as JobRunFailedError;
+    expect(error.message.split('\n')[0]).toBe(`Retention purge failed for 1 item(s): cv ${a.id}`);
+    expect(error.message).toContain('CvNotOursError');
+    expect(error.message).not.toContain('elsewhere.example');
+    expect(byId.get(a.id)!).toMatchObject({ fullName: null, cvPendingDelete: true, cvUrl: 'https://elsewhere.example/cv.pdf' });
+    // The next night: retried, still not ours, still marked.
+    await expect(runAt('2027-08-06T00:15:00Z')).rejects.toBeInstanceOf(JobRunFailedError);
+    expect(byId.get(a.id)!.cvPendingDelete).toBe(true);
+  });
+
+  it('one step’s list can’t be read: recorded as failed, the other steps still run', async () => {
+    const due = app();
+    const marked = app({ deletedAt: new Date('2027-03-01T08:00:00Z'), fullName: null, cvPendingDelete: true });
+    const failing = makeJob([due, marked], { failingReads: new Set(['pendingCvDeletes']) });
+    const first = (await failing.runAt('2027-08-05T00:15:00Z').catch((e: JobRunFailedError) => e)) as JobRunFailedError;
+    expect(first.message.split('\n')[0]).toBe('Retention purge failed for 1 item(s): cv retry');
+    expect(first.summary).toContain('purged 1');
+    expect(failing.byId.get(due.id)!.deletedAt).not.toBeNull();
+
+    const noDue = makeJob([app()], { failingReads: new Set(['dueIds', 'cvUrlsInUse']) });
+    const second = (await noDue.runAt('2027-08-05T00:15:00Z').catch((e: JobRunFailedError) => e)) as JobRunFailedError;
+    expect(second.message.split('\n')[0]).toBe('Retention purge failed for 2 item(s): purge, orphan sweep');
   });
 });

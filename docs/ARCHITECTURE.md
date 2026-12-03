@@ -111,7 +111,10 @@ backups proven by a restore).
   (e.g. Cloudflare R2) is added if we find we need it. A night whose copy fails (their server off or
   unreachable) alerts us and the copy is re-sent.
 - **A backup counts only once a restore has been tested:** restore into a throwaway database and
-  compare row counts. Do this before the first school goes live, then regularly.
+  compare row counts. Do this before the first school goes live, then regularly. Restore the
+  database and the uploads together (or the database first): recruitment's nightly orphan-CV sweep
+  refuses to run when the database knows none of the stored CVs, but a partial mismatch within its
+  limit (50 files or 10%) would still be swept.
 - **Daily report on Telegram** (owner, 2026-12-01), sent from the server every morning at 9:00 AM
   Cairo time, one message per school deployment: the app's last 24 hours from the database (new or
   changed user accounts and roles, admins flagged; sign-ins by admins with their device; locked
@@ -1239,7 +1242,9 @@ Work on a clock — backups, reminders, reports (`core/jobs`, `@nestjs/schedule`
   ends clamped) is today or earlier — one transaction each, re-checked under its row lock
   (`ApplicationsRepository.purge`, Delete now's own; one `recruitment.application.purge` entry by
   the System), its CV file deleted after the commit (a failure leaves it marked for the next night);
-  then sweeps `recruitment-cvs` for files no application points at, older than 24 hours. Its
+  then sweeps `recruitment-cvs` for files no application points at, older than 24 hours — with a
+  safety valve: when no row points at any stored file, or the sweep would delete more than 50 files
+  or 10% of the folder (at least 1 allowed), it deletes nothing and the run fails with the counts. Its
   `summary` counts each; any failure makes the run `failed`, naming the ids first.
 - **Summer time skips or repeats a clock time.** In Egypt the clocks jump from 00:00 to 01:00 on the
   last Friday of April, so a job set between 00:00 and 00:59 (`recruitment.jobs.close_due` at 00:05)

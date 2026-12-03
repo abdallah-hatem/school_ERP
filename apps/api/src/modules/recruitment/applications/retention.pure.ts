@@ -68,9 +68,14 @@ export interface PurgeRunCounts {
   cvRetried: number;
   orphansDeleted: number;
   failed: number;
+  /** The orphans the safety valve kept this night (0: the sweep ran, or had nothing to do). */
+  orphansHeld?: number;
 }
 
-/** `purged 2; CV files deleted 2; CV deletions retried 1; orphan files deleted 0; failed 0`. */
+/**
+ * `purged 2; CV files deleted 2; CV deletions retried 1; orphan files deleted 0; failed 0` — and
+ * `; orphan sweep skipped (N held)` when the safety valve stopped it.
+ */
 export function purgeRunSummary(c: PurgeRunCounts): string {
   return [
     `purged ${c.purged}`,
@@ -78,11 +83,53 @@ export function purgeRunSummary(c: PurgeRunCounts): string {
     `CV deletions retried ${c.cvRetried}`,
     `orphan files deleted ${c.orphansDeleted}`,
     `failed ${c.failed}`,
+    ...(c.orphansHeld ? [`orphan sweep skipped (${c.orphansHeld} held)`] : []),
   ].join('; ');
 }
 
 /** How long a file in the CV folder no application points at is kept: a submission may still be in flight. */
 export const ORPHAN_CV_GRACE_MS = 24 * 60 * 60 * 1000;
+
+/** At most this many orphan files are deleted in one run (the safety valve's absolute cap). */
+export const ORPHAN_SWEEP_MAX_FILES = 50;
+/** …and at most this share of the folder. */
+export const ORPHAN_SWEEP_MAX_SHARE = 0.1;
+
+/**
+ * How many orphans one run may delete from a folder of `stored` files: 10% of the folder, at most 50 —
+ * and at least 1, so a small school's single leftover file can still go.
+ */
+export function orphanSweepLimit(stored: number): number {
+  return Math.min(ORPHAN_SWEEP_MAX_FILES, Math.max(1, Math.floor(stored * ORPHAN_SWEEP_MAX_SHARE)));
+}
+
+/** What the orphan sweep found, for the safety valve. */
+export interface OrphanSweepPlan {
+  /** Files in the folder. */
+  stored: number;
+  /** Of those, how many an application row points at. */
+  referenced: number;
+  /** The orphans old enough to delete. */
+  toDelete: number;
+}
+
+/**
+ * Why the orphan sweep must not run this night, or null: the folder has files but **no** row points
+ * at any of them (a database restored behind the uploads, or a container on the wrong
+ * `DATABASE_URL` — every CV would look orphaned), or it would delete more than `orphanSweepLimit`.
+ * Counts only: the run fails with them and a person looks.
+ */
+export function orphanSweepRefusal(plan: OrphanSweepPlan): string | null {
+  if (plan.toDelete === 0) return null;
+  if (plan.stored > 0 && plan.referenced === 0) {
+    return `orphan sweep skipped: no application points at any of the ${plan.stored} stored file(s)`;
+  }
+  const limit = orphanSweepLimit(plan.stored);
+  if (plan.toDelete > limit) {
+    return `orphan sweep skipped: ${plan.toDelete} of ${plan.stored} file(s) to delete, over the limit of ${limit}`;
+  }
+  return null;
+}
 
 /** A stored file no application row points at, older than the grace period. */
 export function isOrphanToSweep(

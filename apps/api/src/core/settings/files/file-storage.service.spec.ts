@@ -68,13 +68,19 @@ describe('FileStorageService.discard and listWithTimes', () => {
     { isKnown: () => true } as unknown as FileFolders,
   );
 
-  it('deletes a stored file; a missing one and a malformed address are done, not errors', async () => {
+  it('deletes a stored file; a missing one is already deleted', async () => {
     writeFileSync(join(folder, 'a1.pdf'), '%PDF-');
-    await storage.discard('/files/recruitment-cvs/a1.pdf');
+    await expect(storage.discard('/files/recruitment-cvs/a1.pdf')).resolves.toBe('deleted');
     expect(existsSync(join(folder, 'a1.pdf'))).toBe(false);
-    await expect(storage.discard('/files/recruitment-cvs/a1.pdf')).resolves.toBeUndefined();
-    await expect(storage.discard('/files/recruitment-cvs/../../etc/passwd')).resolves.toBeUndefined();
-    await expect(storage.discard('not a url')).resolves.toBeUndefined();
+    await expect(storage.discard('/files/recruitment-cvs/a1.pdf')).resolves.toBe('deleted');
+  });
+
+  it('an address it can’t parse, or an unsafe one, is "not-ours": nothing deleted, never reported as done', async () => {
+    writeFileSync(join(folder, 'kept.pdf'), '%PDF-');
+    for (const url of ['/files/recruitment-cvs/../../etc/passwd', 'not a url', '/files/recruitment-cvs/', '/files/Bad Folder/kept.pdf', 'recruitment-cvs/kept.pdf']) {
+      await expect(storage.discard(url)).resolves.toBe('not-ours');
+    }
+    expect(existsSync(join(folder, 'kept.pdf'))).toBe(true);
   });
 
   it('throws when the file is there but cannot be deleted (here: a folder in its place)', async () => {
@@ -88,7 +94,8 @@ describe('FileStorageService.discard and listWithTimes', () => {
     const at = new Date('2027-08-01T00:00:00Z');
     utimesSync(join(folder, 'old.docx'), at, at);
     const listed = await storage.listWithTimes('recruitment-cvs');
-    expect(listed).toEqual([{ name: 'old.docx', url: '/files/recruitment-cvs/old.docx', modifiedAt: at }]);
+    expect(listed).toContainEqual({ name: 'old.docx', url: '/files/recruitment-cvs/old.docx', modifiedAt: at });
+    expect(listed.map((f) => f.name)).not.toContain('stuck.pdf'); // a folder, not a file
     expect(await storage.listWithTimes('no-such-folder')).toEqual([]);
   });
 });
