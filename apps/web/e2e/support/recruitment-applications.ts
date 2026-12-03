@@ -75,7 +75,9 @@ async function openJob(api: Api, titleEn: string, titleAr: string): Promise<Job>
   return api.post<Job>(`/recruitment/jobs/${made.id}/publish`);
 }
 
-const SKELETON_APPLICATIONS_JOB = 'Skeleton check applications job';
+// As long as the skeletons' placeholder ("Maths teacher"): a longer title wraps on a phone, in the
+// job's header and in the application's "applied to …" line, and the header grows a line.
+const SKELETON_APPLICATIONS_JOB = 'Skeleton job';
 
 /**
  * The job and application the skeleton spec opens (`recruitment-job*`, `recruitment-application*`):
@@ -88,7 +90,7 @@ export async function skeletonApplication(api: Api): Promise<{ job: Pick<Job, 'i
   // Without the key (smoke against dev), no application can be submitted: a job made now would
   // only show its empty state, which the skeletons don't draw — so these screens are skipped.
   if (!job && !env.canSubmitApplications) return null;
-  if (!job) job = await openJob(api, SKELETON_APPLICATIONS_JOB, 'وظيفة فحص هيكل الطلبات');
+  if (!job) job = await openJob(api, SKELETON_APPLICATIONS_JOB, 'وظيفة الهيكل');
   let [application] = (await api.get<ApplicationsPage>(`/recruitment/jobs/${job.id}/applications`, { limit: 1 })).items;
   if (!application) {
     if (!env.canSubmitApplications) return null;
