@@ -184,6 +184,23 @@ export class EnvironmentVariables {
   RATE_LIMIT_HEAVY: number = 20;
 
   /**
+   * The `website` bucket (service-key requests): submissions per sliding hour from every applicant
+   * together — the ERP's backstop behind the website's own total, protecting the disk.
+   */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  RATE_LIMIT_WEBSITE_SUBMISSIONS: number = 600;
+
+  /** The `website` bucket: reads per sliding minute, per applicant IP (or the website's own without one). */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  RATE_LIMIT_WEBSITE_READS: number = 600;
+
+  /**
    * The service key the school's website calls the internal API with (`Authorization: Service
    * <key>`, docs/ARCHITECTURE.md → Public website): at least 32 bytes — `openssl rand -base64 48`.
    * Unset = this deployment has no website, and every `/internal/*` route answers 404. Never committed.

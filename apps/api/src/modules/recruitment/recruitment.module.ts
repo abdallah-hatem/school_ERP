@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { WEBSITE_LIMIT_SETTINGS, WebsiteRateLimitModule } from '../../common/rate-limit';
 import { AuditModule } from '../../core/audit';
 import { NotificationsModule } from '../../core/notifications';
 import { PermissionsModule } from '../../core/permissions';
@@ -15,6 +16,11 @@ import { ApplicationIntakeService } from './applications/services/application-in
 import { JobsController } from './jobs/controllers/jobs.controller';
 import { JobsRepository } from './jobs/repositories/jobs.repository';
 import { JobsService } from './jobs/services/jobs.service';
+import { ApplicationUploadGuard } from './website-api/application-upload.guard';
+import { WebsiteApiController } from './website-api/controllers/website-api.controller';
+import { WebsiteApiRepository } from './website-api/repositories/website-api.repository';
+import { WebsiteApiService } from './website-api/services/website-api.service';
+import { WebsiteLimitSettingsSource } from './website-api/website-limit-settings';
 
 /**
  * Recruitment (§12, spec docs/specs/2026-12-03-recruitment.md, plan
@@ -24,15 +30,18 @@ import { JobsService } from './jobs/services/jobs.service';
  * (`.dependency-cruiser.cjs`). Accounting stays the top.
  *
  * T1 (foundation) is the data model, keys, settings and words; T2 the job posts; T4 intake (no
- * endpoint: the website's internal API, T9, calls `ApplicationIntakeService.submit`). The rest join
- * task by task (T3 the deadline close, T5 the pipeline, T6 hired → employee, T7 retention and
- * settings, T9 the website's API).
+ * endpoint of its own); T9 the careers website's internal API (`website-api/`: `@ServiceKey`
+ * routes on the internal listener, submissions through `ApplicationIntakeService.submit`). The rest
+ * join task by task (T3 the deadline close, T5 the pipeline, T6 hired → employee, T7 retention and
+ * settings).
  */
 @Module({
-  imports: [PermissionsModule, AuditModule, SettingsModule, NotificationsModule],
+  imports: [PermissionsModule, AuditModule, SettingsModule, NotificationsModule, WebsiteRateLimitModule],
   controllers: [
     // job posts (T2)
     JobsController,
+    // the careers website's internal API (T9)
+    WebsiteApiController,
   ],
   providers: [
     // who sees which jobs (§2): the job's stage; one's own application (G-6)
@@ -51,6 +60,14 @@ import { JobsService } from './jobs/services/jobs.service';
     ApplicationCvService,
     RecruitmentFileAccess,
     RecruitmentNotificationScopes,
+    // the careers website's internal API (T9); the G-22 limits its rate-limit bucket reads
+    WebsiteApiRepository,
+    WebsiteApiService,
+    ApplicationUploadGuard,
+    WebsiteLimitSettingsSource,
+    { provide: WEBSITE_LIMIT_SETTINGS, useExisting: WebsiteLimitSettingsSource },
   ],
+  // For the global RateLimitGuard (AppModule): Settings → Recruitment's submission limits.
+  exports: [WEBSITE_LIMIT_SETTINGS],
 })
 export class RecruitmentModule {}

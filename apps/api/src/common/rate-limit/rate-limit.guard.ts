@@ -1,4 +1,4 @@
-import { ExecutionContext, HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { ExecutionContext, HttpStatus, Inject, Injectable, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import {
@@ -11,11 +11,13 @@ import {
   type ThrottlerStorage,
 } from '@nestjs/throttler';
 import { ErrorCode } from '@school-erp/shared';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
+import type { ServiceKeyRequest } from '../decorators/service-key.decorator';
 import { CodedException } from '../errors/coded.exception';
 import { clientIpOf } from '../security/client-ip';
+import { isInternalListener } from '../security/internal-listener';
 import { RATE_LIMIT_ROUTE, type RouteRateLimitMeta } from './rate-limit.decorator';
-import { RATE_LIMITS } from './rate-limit.tokens';
+import { RATE_LIMITS, WEBSITE_LIMIT_SETTINGS } from './rate-limit.tokens';
 import {
   bucketApplies,
   rateLimitFor,
@@ -26,13 +28,25 @@ import {
   type RateLimits,
   type RateLimitSubject,
 } from './rate-limit.pure';
+import {
+  DEFAULT_SUBMISSION_SETTINGS,
+  WebsiteRateLimiter,
+  type WebsiteLimitSettings,
+  type WebsiteRateLimitedRequest,
+} from './website-rate-limit.service';
 
-type RequestWithUser = Request & { user?: { id?: string } };
+type RequestWithUser = Request & { user?: { id?: string } } & ServiceKeyRequest & WebsiteRateLimitedRequest;
 
 /**
  * The rate limits (`rate-limit.pure.ts`) as a global guard. It runs after `JwtAuthGuard`, so a
  * signed-in caller is counted by user. Over a limit → 429 `TOO_MANY_REQUESTS` in the usual
  * envelope, `params.count` = seconds to wait, plus a `Retry-After-<bucket>` header.
+ *
+ * A service-key request on the internal listener — its key already passed (`ServiceKeyGuard` runs
+ * first) — is counted in the `website` bucket alone (`website-rate-limit.pure.ts`), by the
+ * applicant IP the website names in `X-Applicant-Ip`: never in the buckets above, which would
+ * count every applicant as the website container's one address. Anywhere else that header means
+ * nothing.
  */
 @Injectable()
 export class RateLimitGuard extends ThrottlerGuard {
@@ -44,9 +58,40 @@ export class RateLimitGuard extends ThrottlerGuard {
     reflector: Reflector,
     config: ConfigService,
     @Inject(RATE_LIMITS) private readonly limits: RateLimits,
+    private readonly website: WebsiteRateLimiter,
+    @Optional() @Inject(WEBSITE_LIMIT_SETTINGS) private readonly websiteSettings?: WebsiteLimitSettings,
   ) {
     super(options, storage, reflector);
     this.trustCloudflare = config.get<boolean>('http.trustCloudflare') ?? false;
+  }
+
+  override async canActivate(context: ExecutionContext): Promise<boolean> {
+    if (context.getType() === 'http') {
+      const req = context.switchToHttp().getRequest<RequestWithUser>();
+      if (isInternalListener(req) && req.serviceCaller) {
+        await this.countWebsite(req, context.switchToHttp().getResponse<Response>());
+        return true;
+      }
+    }
+    return super.canActivate(context);
+  }
+
+  /**
+   * The `website` bucket: a read per applicant (or the website's own count), a submission per
+   * applicant IP and in total — before its body is read. A submission must name its applicant.
+   */
+  private async countWebsite(req: RequestWithUser, res: Response): Promise<void> {
+    const applicant = this.website.applicantOf(req.headers['x-applicant-ip']);
+    req.applicantKey = applicant;
+    if (req.method === 'GET' || req.method === 'HEAD') {
+      this.website.read(applicant, res);
+      return;
+    }
+    if (applicant === null) throw WebsiteRateLimiter.badApplicantIp();
+    const settings = this.websiteSettings
+      ? await this.websiteSettings.submissionSettings()
+      : DEFAULT_SUBMISSION_SETTINGS;
+    this.website.submission(applicant, settings, res);
   }
 
   protected override async handleRequest(props: ThrottlerRequest): Promise<boolean> {

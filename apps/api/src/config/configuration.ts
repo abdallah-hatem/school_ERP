@@ -1,5 +1,6 @@
 import { parseTrustProxy } from '../common/security/client-ip';
 import type { RateLimits } from '../common/rate-limit/rate-limit.pure';
+import type { WebsiteRateLimits } from '../common/rate-limit/website-rate-limit.pure';
 import {
   validateEnv,
   vapidFrom,
@@ -33,6 +34,8 @@ export interface AppConfig {
   };
   /** Requests allowed per `ttlSeconds` window, per bucket (`common/rate-limit`). */
   rateLimit: RateLimits;
+  /** The `website` bucket's own limits (service-key requests; the per-IP ones are recruitment settings). */
+  websiteRateLimit: WebsiteRateLimits;
   jobs: {
     /** Scheduled jobs run on their clock (off under NODE_ENV=test unless JOBS_ENABLED=true). */
     enabled: boolean;
@@ -76,6 +79,10 @@ export const configuration = (): AppConfig => {
       authIp: env.RATE_LIMIT_AUTH_IP,
       refresh: env.RATE_LIMIT_REFRESH,
       heavy: env.RATE_LIMIT_HEAVY,
+    },
+    websiteRateLimit: {
+      submissionsPerHour: env.RATE_LIMIT_WEBSITE_SUBMISSIONS,
+      readsPerMinute: env.RATE_LIMIT_WEBSITE_READS,
     },
     jobs: { enabled: env.JOBS_ENABLED ?? env.NODE_ENV !== 'test' },
     pdf: {

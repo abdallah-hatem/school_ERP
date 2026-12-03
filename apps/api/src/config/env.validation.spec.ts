@@ -77,6 +77,8 @@ describe('validateEnv', () => {
         RATE_LIMIT_AUTH_IP: 200,
         RATE_LIMIT_REFRESH: 60,
         RATE_LIMIT_HEAVY: 20,
+        RATE_LIMIT_WEBSITE_SUBMISSIONS: 600,
+        RATE_LIMIT_WEBSITE_READS: 600,
       });
     });
 
