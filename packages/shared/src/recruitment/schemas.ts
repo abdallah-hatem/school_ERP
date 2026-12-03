@@ -150,6 +150,12 @@ export const applicationListQuerySchema = z.object({
   stage: z.enum(APPLICATION_STAGES).optional(),
 });
 export type ApplicationListQuery = z.input<typeof applicationListQuerySchema>;
+export type ApplicationListQueryParsed = z.output<typeof applicationListQuerySchema>;
+
+/** `GET /recruitment/applications?jobId&stage&search&page&limit`: every job the reader may see, or one. */
+export const allApplicationsQuerySchema = applicationListQuerySchema.extend({ jobId: uuid.optional() });
+export type AllApplicationsQuery = z.input<typeof allApplicationsQuerySchema>;
+export type AllApplicationsQueryParsed = z.output<typeof allApplicationsQuerySchema>;
 
 /**
  * `POST /recruitment/applications/:id/move`: `fromStage` is the stage the screen showed (a second
@@ -171,6 +177,7 @@ export const applicationMoveSchema = z
     }
   });
 export type ApplicationMoveInput = z.input<typeof applicationMoveSchema>;
+export type ApplicationMoveParsed = z.output<typeof applicationMoveSchema>;
 
 /** A rejection's reason and note: the note is required with `OTHER` (G-7). */
 const rejectionFields = {
@@ -188,10 +195,15 @@ export const applicationRejectSchema = z
   .object({ fromStage: z.enum(APPLICATION_STAGES), ...rejectionFields })
   .superRefine(noteRequiredWithOther);
 export type ApplicationRejectInput = z.input<typeof applicationRejectSchema>;
+export type ApplicationRejectParsed = z.output<typeof applicationRejectSchema>;
 
 /** `POST /recruitment/applications/:id/withdraw`. */
 export const applicationWithdrawSchema = z.object({ fromStage: z.enum(APPLICATION_STAGES) });
 export type ApplicationWithdrawInput = z.input<typeof applicationWithdrawSchema>;
+
+/** `POST /recruitment/applications/:id/reopen`: the stage the screen showed (Rejected or Withdrawn). */
+export const applicationReopenSchema = applicationWithdrawSchema;
+export type ApplicationReopenInput = z.input<typeof applicationReopenSchema>;
 
 /**
  * `POST /recruitment/jobs/:id/applications/reject` (bulk, G-5). Each row carries the stage the list
@@ -235,6 +247,7 @@ export const applicationDeleteNowSchema = z
     }
   });
 export type ApplicationDeleteNowInput = z.input<typeof applicationDeleteNowSchema>;
+export type ApplicationDeleteNowParsed = z.output<typeof applicationDeleteNowSchema>;
 
 // ── Settings → Recruitment (T7) ─────────────────────────────────────────────
 

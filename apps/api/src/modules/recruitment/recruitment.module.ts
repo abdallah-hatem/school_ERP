@@ -10,7 +10,11 @@ import { RecruitmentFileAccess } from './access/recruitment-file-access';
 import { RecruitmentNotificationScopes } from './access/recruitment-notification-scopes';
 import { ApplicationIntakeRepository } from './applications/repositories/application-intake.repository';
 import { ApplicationRecordsRepository } from './applications/repositories/application-records.repository';
+import { ApplicationsController } from './applications/controllers/applications.controller';
+import { ApplicationsRepository } from './applications/repositories/applications.repository';
 import { ApplicationCvService } from './applications/services/application-cv.service';
+import { ApplicationsService } from './applications/services/applications.service';
+import { PipelineService } from './applications/services/pipeline.service';
 import { ApplicationIntakeService } from './applications/services/application-intake.service';
 import { JobsController } from './jobs/controllers/jobs.controller';
 import { JobsRepository } from './jobs/repositories/jobs.repository';
@@ -25,7 +29,8 @@ import { JobsService } from './jobs/services/jobs.service';
  *
  * T1 (foundation) is the data model, keys, settings and words; T2 the job posts; T4 intake (no
  * endpoint: the website's internal API, T9, calls `ApplicationIntakeService.submit`). The rest join
- * task by task (T3 the deadline close, T5 the pipeline, T6 hired → employee, T7 retention and
+ * task by task (T3 the deadline close, T5 the pipeline (`ApplicationsService` reads, `PipelineService` writes — T6 locks through
+ * `PipelineService.lockForWrite`), T6 hired → employee, T7 retention and
  * settings, T9 the website's API).
  */
 @Module({
@@ -33,6 +38,8 @@ import { JobsService } from './jobs/services/jobs.service';
   controllers: [
     // job posts (T2)
     JobsController,
+    // applications and their pipeline (T5)
+    ApplicationsController,
   ],
   providers: [
     // who sees which jobs (§2): the job's stage; one's own application (G-6)
@@ -51,6 +58,10 @@ import { JobsService } from './jobs/services/jobs.service';
     ApplicationCvService,
     RecruitmentFileAccess,
     RecruitmentNotificationScopes,
+    // the pipeline (T5): lists, one application, moves, bulk reject, notes, ratings, Delete now
+    ApplicationsRepository,
+    ApplicationsService,
+    PipelineService,
   ],
 })
 export class RecruitmentModule {}

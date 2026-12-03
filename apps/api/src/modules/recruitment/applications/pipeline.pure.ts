@@ -1,0 +1,218 @@
+import {
+  ApplicationStage,
+  DECISION_STAGES,
+  ErrorCode,
+  IN_PROGRESS_STAGES,
+  RECRUITMENT_LIMITS,
+  type ApplicationActions,
+  type MoveTargetStage,
+} from '@school-erp/shared';
+
+/*
+ * The pipeline's rules (§12 → Working through applications, spec → The pipeline; plan T5). Pure: no
+ * database, no clock, no request — the services pass in what the row holds.
+ */
+
+// ── The stage table ─────────────────────────────────────────────────────────
+
+/**
+ * Where a **move** may go from each stage (spec → Stages and actions): one step forward, one step
+ * back. Rejecting, withdrawing and reopening are their own actions (below).
+ *
+ * ```
+ * New ⇄ Shortlisted ⇄ Interview ⇄ Offer ⇄ Hired
+ * ```
+ *
+ * Hired → Offer only while no employee record exists (`APPLICATION_HAS_EMPLOYEE`, edge case 14).
+ */
+export const MOVES: Readonly<Record<ApplicationStage, readonly MoveTargetStage[]>> = {
+  NEW: [ApplicationStage.SHORTLISTED],
+  SHORTLISTED: [ApplicationStage.INTERVIEW, ApplicationStage.NEW],
+  INTERVIEW: [ApplicationStage.OFFER, ApplicationStage.SHORTLISTED],
+  OFFER: [ApplicationStage.HIRED, ApplicationStage.INTERVIEW],
+  HIRED: [ApplicationStage.OFFER],
+  REJECTED: [],
+  WITHDRAWN: [],
+};
+
+/** Rejecting and withdrawing are open from New to Offer (spec → Stages and actions); never from Hired. */
+export function canDecideFrom(stage: ApplicationStage): boolean {
+  return IN_PROGRESS_STAGES.includes(stage);
+}
+
+/** A decision stage: reaching one sets "decided at", leaving one clears it (G-8). */
+export function isDecision(stage: ApplicationStage): boolean {
+  return DECISION_STAGES.includes(stage);
+}
+
+// ── One action on one application ───────────────────────────────────────────
+
+/** Do it; do nothing (a second click, or a colleague did the same a second earlier); or refuse. */
+export type PipelineOutcome =
+  | { kind: 'apply' }
+  | { kind: 'noop' }
+  | { kind: 'stale' }
+  | { kind: 'refuse'; code: ErrorCode };
+
+const APPLY = { kind: 'apply' } as const;
+const NOOP = { kind: 'noop' } as const;
+const STALE = { kind: 'stale' } as const;
+const NOT_ALLOWED = { kind: 'refuse', code: ErrorCode.APPLICATION_MOVE_NOT_ALLOWED } as const;
+
+/** What the server holds when deciding (under the application's row lock). */
+export interface PipelineRow {
+  stage: ApplicationStage;
+  /** The stage a decision left (Reopen's target). */
+  decidedFromStage: ApplicationStage | null;
+  /** An employee record was created from it (hired only). */
+  hasEmployee: boolean;
+}
+
+/**
+ * Every action sends the stage the screen showed (`fromStage`). The order (spec → What a second
+ * click does):
+ * 1. already at the target → **no-op** (200, nothing written, no entry);
+ * 2. not at `fromStage` → **stale** (409 `APPLICATION_STAGE_CHANGED`, naming who moved it);
+ * 3. the target isn't reachable from here → 409 `APPLICATION_MOVE_NOT_ALLOWED` (New → Offer);
+ * 4. otherwise it happens.
+ */
+function decide(row: PipelineRow, fromStage: ApplicationStage, target: ApplicationStage | null, allowed: boolean): PipelineOutcome {
+  if (target !== null && row.stage === target) return NOOP;
+  if (row.stage !== fromStage) return STALE;
+  return allowed ? APPLY : NOT_ALLOWED;
+}
+
+/** A move to one of the pipeline's own stages (`MOVES`). Hired → Offer is refused once an employee exists. */
+export function moveOutcome(row: PipelineRow, fromStage: ApplicationStage, to: MoveTargetStage): PipelineOutcome {
+  const outcome = decide(row, fromStage, to, MOVES[row.stage].includes(to));
+  if (outcome.kind === 'apply' && row.stage === ApplicationStage.HIRED && row.hasEmployee) {
+    return { kind: 'refuse', code: ErrorCode.APPLICATION_HAS_EMPLOYEE };
+  }
+  return outcome;
+}
+
+/** Reject (from New to Offer). Already Rejected → no-op. */
+export function rejectOutcome(row: PipelineRow, fromStage: ApplicationStage): PipelineOutcome {
+  return decide(row, fromStage, ApplicationStage.REJECTED, canDecideFrom(row.stage));
+}
+
+/** Mark withdrawn (from New to Offer). Already Withdrawn → no-op. */
+export function withdrawOutcome(row: PipelineRow, fromStage: ApplicationStage): PipelineOutcome {
+  return decide(row, fromStage, ApplicationStage.WITHDRAWN, canDecideFrom(row.stage));
+}
+
+/**
+ * Reopen a Rejected or Withdrawn application, back to the stage it left (`decidedFromStage`). The
+ * stage it left is kept after the reopen, so a second click finds the application already there: a
+ * no-op. From any other stage (it was moved since) → stale; never decided → not allowed.
+ */
+export function reopenOutcome(row: PipelineRow, fromStage: ApplicationStage): PipelineOutcome {
+  const decided = row.stage === ApplicationStage.REJECTED || row.stage === ApplicationStage.WITHDRAWN;
+  if (!decided) {
+    if (row.decidedFromStage !== null && row.stage === row.decidedFromStage && isDecisionLeft(fromStage)) return NOOP;
+    return row.stage === fromStage ? NOT_ALLOWED : STALE;
+  }
+  if (row.stage !== fromStage) return STALE;
+  return row.decidedFromStage ? APPLY : NOT_ALLOWED;
+}
+
+const isDecisionLeft = (s: ApplicationStage) => s === ApplicationStage.REJECTED || s === ApplicationStage.WITHDRAWN;
+
+/** Where a reopen goes: the stage the decision left (New for an old row that never recorded one). */
+export function reopenTarget(row: Pick<PipelineRow, 'decidedFromStage'>): ApplicationStage {
+  return row.decidedFromStage ?? ApplicationStage.NEW;
+}
+
+/**
+ * "Decided at" after reaching `to` (G-8): set to `now` on reaching Hired, Rejected or Withdrawn;
+ * cleared on leaving one (a reopen, Hired → Back to offer); otherwise unchanged (`undefined`).
+ */
+export function decidedAtAfter(from: ApplicationStage, to: ApplicationStage, now: Date): Date | null | undefined {
+  if (isDecision(to)) return now;
+  if (isDecision(from)) return null;
+  return undefined;
+}
+
+/** What the application's page offers from its stage (the stage table), before permissions. */
+export function availableActions(row: PipelineRow & { deleted: boolean; jobArchived: boolean }): ApplicationActions {
+  if (row.deleted || row.jobArchived) return { moves: [], reject: false, withdraw: false, reopen: false, deleteNow: false };
+  const decided = row.stage === ApplicationStage.REJECTED || row.stage === ApplicationStage.WITHDRAWN;
+  return {
+    moves: MOVES[row.stage].filter((to) => !(row.stage === ApplicationStage.HIRED && to === ApplicationStage.OFFER && row.hasEmployee)),
+    reject: canDecideFrom(row.stage),
+    withdraw: canDecideFrom(row.stage),
+    reopen: decided,
+    deleteNow: decided,
+  };
+}
+
+// ── Bulk reject (G-5) ───────────────────────────────────────────────────────
+
+/** One selected row, as the server finds it under the lock. */
+export interface BulkRow {
+  id: string;
+  reference: string;
+  /** What the list showed. */
+  fromStage: ApplicationStage;
+  /** What it is now. */
+  stage: ApplicationStage;
+  /** The reader's own application (G-6). */
+  own: boolean;
+}
+
+/** The whole action's verdict: reject these (skipping those), or refuse it all. */
+export type BulkRejectPlan =
+  | { kind: 'apply'; reject: string[]; skip: string[] }
+  | { kind: 'refuse'; code: ErrorCode; references?: string[] };
+
+/**
+ * Bulk reject, all or nothing (spec → Bulk reject, G-5), checked in this order:
+ * 1. more than 200 → 400 `SELECTION_TOO_LARGE` (before anything else);
+ * 2. one's own application in the selection → 409 `OWN_APPLICATION`, none rejected;
+ * 3. any row now Hired or Withdrawn, or moved since the list loaded → 409
+ *    `APPLICATIONS_NOT_REJECTABLE` naming those references, none rejected;
+ * 4. rows already Rejected are skipped (a repeated send, or a colleague's rejection), the rest rejected.
+ */
+export function planBulkReject(rows: readonly BulkRow[]): BulkRejectPlan {
+  if (rows.length > RECRUITMENT_LIMITS.bulkRejectMax) return { kind: 'refuse', code: ErrorCode.SELECTION_TOO_LARGE };
+  if (rows.some((r) => r.own)) return { kind: 'refuse', code: ErrorCode.OWN_APPLICATION };
+  const skip: string[] = [];
+  const reject: string[] = [];
+  const blocked: string[] = [];
+  for (const row of rows) {
+    if (row.stage === ApplicationStage.REJECTED) skip.push(row.id);
+    else if (row.stage !== row.fromStage || !canDecideFrom(row.stage)) blocked.push(row.reference);
+    else reject.push(row.id);
+  }
+  if (blocked.length > 0) {
+    return { kind: 'refuse', code: ErrorCode.APPLICATIONS_NOT_REJECTABLE, references: blocked.sort() };
+  }
+  return { kind: 'apply', reject, skip };
+}
+
+// ── Ratings ─────────────────────────────────────────────────────────────────
+
+/** The average of the stars, to one decimal (3.5), or null with nobody rating. */
+export function averageStars(stars: readonly number[]): number | null {
+  if (stars.length === 0) return null;
+  const sum = stars.reduce((a, b) => a + b, 0);
+  return Math.round((sum / stars.length) * 10) / 10;
+}
+
+// ── One's own application (G-3, G-6) ────────────────────────────────────────
+
+/**
+ * Whether the application is the reader's own: their linked employee's email or phone (matching
+ * forms) equals the application's. Explicit about NULL on both sides: a reader with no linked
+ * employee (`own` null) or no email / phone there is never matched, and a deleted application
+ * (email and phone NULL) is nobody's.
+ */
+export function isOwnApplication(
+  own: { emailNorm: string | null; phoneNorm: string | null } | null,
+  application: { emailNorm: string | null; phoneNorm: string | null },
+): boolean {
+  if (!own) return false;
+  const email = own.emailNorm !== null && application.emailNorm !== null && own.emailNorm === application.emailNorm;
+  const phone = own.phoneNorm !== null && application.phoneNorm !== null && own.phoneNorm === application.phoneNorm;
+  return email || phone;
+}
