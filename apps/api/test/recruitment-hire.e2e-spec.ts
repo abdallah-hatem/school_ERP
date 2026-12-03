@@ -300,7 +300,7 @@ describe('Recruitment — hired → employee (e2e)', () => {
       const link = (await entries(id)).filter((e) => e.action === 'recruitment.application.employee_link');
       expect(link).toHaveLength(1);
       expect(link[0].entityLabel).toBe(saved.reference);
-      expect(link[0].actorName).toBe('Mona');
+      expect(link[0].actorId).toBe(who.mona);
       expect(JSON.stringify(link[0].changes)).toContain(saved.employee!.code);
 
       // E33 — the second save → 409 with the link; still one employee.
