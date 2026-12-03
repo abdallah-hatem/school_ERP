@@ -382,7 +382,7 @@ describe('Recruitment — retention purge and Settings → Recruitment (e2e)', (
       expect(await purgeEntries(a)).toHaveLength(1);
       const failed = await lastRun();
       expect(failed.status).toBe('failed');
-      expect(failed.error?.split('\n')[0]).toMatch(/^Retention purge failed for \d+ item\(s\): /);
+      expect(failed.error?.split('\n')[0]).toMatch(/^(JobRunFailedError: )?Retention purge failed for \d+ item\(s\): /);
       expect(failed.error?.split('\n')[0]).toContain(`cv ${a}`);
       expect(failed.summary).toMatch(/failed [1-9]/);
       // Nobody can open it meanwhile (deleted).
