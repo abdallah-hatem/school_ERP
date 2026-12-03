@@ -102,7 +102,7 @@ export function ApplicationShellSkeleton({ applicationHref, children }: { applic
     <div className="flex flex-col gap-6">
       <PageHeader
         title={<SkeletonProse>{locale === 'ar' ? 'منى أحمد حسن' : 'Mona Ahmed Hassan'}</SkeletonProse>}
-        status={<SkeletonPill>{t('recruitment.stage.SHORTLISTED')}</SkeletonPill>}
+        status={<SkeletonPill>{t('recruitment.stage.NEW')}</SkeletonPill>}
         description={
           <SkeletonProse>
             {t('recruitment.application.appliedTo', {
@@ -309,9 +309,9 @@ export function ApplicationView({ app, recruitmentHref }: { app: Application; re
  * and notes, then the ratings and other applications; from `lg` the applicant's cards on the start
  * side and the stage over the ratings on the end side.
  */
-function ApplicationColumns({ stage, main, aside }: { stage: ReactNode; main: ReactNode; aside: ReactNode }) {
+function ApplicationColumns({ stage, main, aside, busy }: { stage: ReactNode; main: ReactNode; aside: ReactNode; busy?: boolean }) {
   return (
-    <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:grid-rows-[auto_1fr]">
+    <div aria-busy={busy || undefined} className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:grid-rows-[auto_1fr]">
       <div className="flex min-w-0 flex-col gap-5 lg:col-start-2 lg:row-start-1">{stage}</div>
       <div className="flex min-w-0 flex-col gap-5 lg:col-start-1 lg:row-span-2 lg:row-start-1">{main}</div>
       <div className="flex min-w-0 flex-col gap-5 lg:col-start-2 lg:row-start-2">{aside}</div>
@@ -849,6 +849,7 @@ export function ApplicationViewSkeleton() {
   );
   return (
     <ApplicationColumns
+      busy
       stage={<StageCardSkeleton />}
       main={
         <>

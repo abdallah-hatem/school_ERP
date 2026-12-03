@@ -54,7 +54,7 @@ function JobDetailsBody() {
     </FactsCard>
   );
   return (
-    <div className="flex flex-col gap-5">
+    <div aria-busy="true" className="flex flex-col gap-5">
       {block(t('recruitment.jobPage.details.job'), 8)}
       {block(t('recruitment.jobPage.details.texts'), 2)}
       {block(t('recruitment.jobPage.details.questions'), 2)}

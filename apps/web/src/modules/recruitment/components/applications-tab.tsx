@@ -271,6 +271,8 @@ export function ApplicationsTab({ jobHref, applicationsHref, jobId, query, rows,
       id: 'rating',
       header: t('recruitment.applications.columns.rating'),
       className: 'w-40',
+      // One nowrap line: "4.0 from 2 ratings" or "Not rated".
+      skeleton: <SkeletonText width="w-28" />,
       cell: (app) => <RatingText rating={app.rating} />,
     },
     {
