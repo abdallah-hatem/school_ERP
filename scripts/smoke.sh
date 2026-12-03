@@ -8,9 +8,13 @@
 #      password generated for this run only
 #   3. builds and starts the API (port ${SMOKE_API_PORT:-4180}) and the web app (${SMOKE_WEB_PORT:-4181})
 #   4. runs Playwright, then stops both servers by PID
+#   5. builds and starts the public website (apps/website, standalone, port ${SMOKE_WEBSITE_PORT:-4182})
+#      and runs its specs (apps/website/e2e) in the same Playwright project — so the website's smoke
+#      is part of the `Smoke (desktop-en)` / `Smoke (phone-ar)` jobs and their GlitchTip-down legs
 #
 # Output is quiet: full logs go to apps/web/e2e/.logs/, the summary and any failures are printed.
-# Extra arguments go to Playwright (e.g. `pnpm smoke 03-penalties`).
+# Extra arguments go to Playwright (e.g. `pnpm smoke 03-penalties`). The website's specs run only with
+# no arguments or only `--project=…` ones (a named ERP spec skips them).
 set -euo pipefail
 
 # On a machine that has ~/.config/school-erp/e2e-ci-only (the owner's, so also every Claude agent on it),
@@ -24,6 +28,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 n="${SMOKE_DB:-18}"
 api_port="${SMOKE_API_PORT:-4180}"
 web_port="${SMOKE_WEB_PORT:-4181}"
+website_port="${SMOKE_WEBSITE_PORT:-4182}"
 db="school_erp_e2e_${n}"
 pg_server="${E2E_PG_URL:-postgresql://postgres:postgres@localhost:5442}"
 db_url="${pg_server}/${db}?schema=public"
@@ -32,9 +37,10 @@ mkdir -p "$logs"
 
 api_pid=""
 web_pid=""
+website_pid=""
 uploads=""
 stop_servers() {
-  for pid in "$web_pid" "$api_pid"; do
+  for pid in "$website_pid" "$web_pid" "$api_pid"; do
     if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
       kill "$pid" 2>/dev/null || true
       wait "$pid" 2>/dev/null || true
@@ -51,9 +57,17 @@ fail() {
   exit 1
 }
 
-for port in "$api_port" "$web_port"; do
+# The website's specs take only the Playwright project from the arguments; any other argument names
+# ERP specs, and the website's are skipped.
+website_args=()
+run_website=true
+for arg in "$@"; do
+  if [[ "$arg" == --project=* ]]; then website_args+=("$arg"); else run_website=false; fi
+done
+
+for port in "$api_port" "$web_port" "$website_port"; do
   if lsof -ti "tcp:${port}" -sTCP:LISTEN >/dev/null 2>&1; then
-    echo "smoke: port ${port} is already in use — stop that server or set SMOKE_API_PORT / SMOKE_WEB_PORT" >&2
+    echo "smoke: port ${port} is already in use — stop that server or set SMOKE_API_PORT / SMOKE_WEB_PORT / SMOKE_WEBSITE_PORT" >&2
     exit 1
   fi
 done
@@ -79,6 +93,13 @@ pnpm --filter api exec nest build >>"$logs/build.log" 2>&1 || fail "building the
 # NEXT_PUBLIC_E2E_HOOKS: test-only hooks (window.__e2eToast) baked into this build, never a real one.
 (cd "$root/apps/web" && BASE_URL="http://localhost:${api_port}" NEXT_PUBLIC_E2E_HOOKS=true pnpm exec next build) >>"$logs/build.log" 2>&1 \
   || fail "building the web app" "$logs/build.log"
+if $run_website; then
+  # The standalone server, as in its Docker image (deploy/docker/Dockerfile.website), with its static files.
+  site="$root/apps/website"
+  (cd "$site" && pnpm exec next build && rm -rf .next/standalone/apps/website/.next/static \
+    && cp -R .next/static .next/standalone/apps/website/.next/static) >"$logs/website-build.log" 2>&1 \
+    || fail "building the website" "$logs/website-build.log"
+fi
 
 uploads="$(mktemp -d)"
 api_env=(
@@ -123,20 +144,43 @@ wait_for "http://localhost:${api_port}/health" "$api_pid" "$logs/api.log"
 web_pid=$!
 wait_for "http://localhost:${web_port}/en/login" "$web_pid" "$logs/web.log"
 
+# Summary lines ("6 passed (1.2m)", "1 failed", …) and, on failure, the failures in full.
+report() {
+  local status="$1" log="$2"
+  grep -E '^\s+[0-9]+ (passed|failed|flaky|skipped|did not run)' "$log" || true
+  if [[ $status -ne 0 ]]; then
+    # Every failing test's title first (the details below are cut at 200 lines).
+    grep -E '^  [0-9]+\) ' "$log" || true
+    sed -n '/^  [0-9]*) /,$p' "$log" | head -n 200
+    echo "smoke: FAILED — full log: ${log#"$root"/}" >&2
+  fi
+}
+
 step "running the specs"
 set +e
 (cd "$root/apps/web" && BASE_URL="http://localhost:${web_port}" API_URL="http://localhost:${api_port}" \
   pnpm exec playwright test "$@") >"$logs/playwright.log" 2>&1
 status=$?
 set -e
+report "$status" "$logs/playwright.log"
 
-# Summary lines ("6 passed (1.2m)", "1 failed", …) and, on failure, the failures in full.
-grep -E '^\s+[0-9]+ (passed|failed|flaky|skipped|did not run)' "$logs/playwright.log" || true
-if [[ $status -ne 0 ]]; then
-  # Every failing test's title first (the details below are cut at 200 lines).
-  grep -E '^  [0-9]+\) ' "$logs/playwright.log" || true
-  sed -n '/^  [0-9]*) /,$p' "$logs/playwright.log" | head -n 200
-  echo "smoke: FAILED — full log: apps/web/e2e/.logs/playwright.log" >&2
-  exit "$status"
+website_status=0
+if $run_website; then
+  # No ERP call yet (T16): the website runs on its placeholder school profile. 127.0.0.1, not
+  # localhost, so the server and the browser agree on the address family.
+  step "starting the website on ${website_port} and running its specs"
+  (cd "$site/.next/standalone/apps/website" && exec env NODE_ENV=production HOSTNAME=127.0.0.1 PORT="$website_port" \
+    node server.js) >"$logs/website.log" 2>&1 &
+  website_pid=$!
+  wait_for "http://127.0.0.1:${website_port}/en/careers" "$website_pid" "$logs/website.log"
+  set +e
+  (cd "$site" && BASE_URL="http://127.0.0.1:${website_port}" \
+    pnpm exec playwright test ${website_args[@]+"${website_args[@]}"}) >"$logs/website-playwright.log" 2>&1
+  website_status=$?
+  set -e
+  report "$website_status" "$logs/website-playwright.log"
 fi
-echo "smoke: passed — screenshots in apps/web/e2e/screenshots/"
+
+if [[ $status -ne 0 ]]; then exit "$status"; fi
+if [[ $website_status -ne 0 ]]; then exit "$website_status"; fi
+echo "smoke: passed — screenshots in apps/web/e2e/screenshots/ and apps/website/e2e/screenshots/"
