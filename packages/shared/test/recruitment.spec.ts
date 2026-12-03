@@ -322,3 +322,17 @@ describe('audit and notifications', () => {
     });
   });
 });
+
+describe('jobEditSchema (T2 review)', () => {
+  const q = { id: '11111111-1111-4111-8111-111111111111', labelEn: 'Years?', labelAr: 'سنوات؟', type: 'SHORT_TEXT' };
+
+  it('a question in an edit must say whether it is required: a label fix never becomes required → optional', () => {
+    expect(jobEditSchema.safeParse({ questions: [q] }).success).toBe(false);
+    expect(failingFields(jobEditSchema.safeParse({ questions: [q] }).error!)).toEqual(['questions.0.required']);
+    expect(jobEditSchema.parse({ questions: [{ ...q, required: true }] }).questions?.[0]?.required).toBe(true);
+  });
+
+  it('creating still defaults required to false', () => {
+    expect(jobInputSchema.parse({ questions: [q] }).questions[0]?.required).toBe(false);
+  });
+});

@@ -54,6 +54,28 @@ export const JOB_SELECT = {
 
 export type JobRow = Prisma.RecruitmentJobGetPayload<{ select: typeof JOB_SELECT }>;
 
+/** What a row of the jobs list shows: no texts, questions or people (a lighter read per page). */
+export const JOB_LIST_SELECT = {
+  id: true,
+  publicId: true,
+  titleEn: true,
+  titleAr: true,
+  employmentType: true,
+  openings: true,
+  deadline: true,
+  status: true,
+  publishedAt: true,
+  closedAt: true,
+  closedHow: true,
+  archivedAt: true,
+  createdAt: true,
+  updatedAt: true,
+  department: { select: REF_SELECT },
+  stage: { select: { ...REF_SELECT, isNoStage: true } },
+} satisfies Prisma.RecruitmentJobSelect;
+
+export type JobListRow = Prisma.RecruitmentJobGetPayload<{ select: typeof JOB_LIST_SELECT }>;
+
 /** A job's own columns, as the service writes them (never the search columns, never the status dates by hand). */
 export type JobData = Partial<
   Pick<
@@ -169,7 +191,7 @@ export class JobsRepository {
     scope: JobScope,
     page: number,
     limit: number,
-  ): Promise<{ rows: JobRow[]; total: number }> {
+  ): Promise<{ rows: JobListRow[]; total: number }> {
     const where: Prisma.RecruitmentJobWhereInput = {
       AND: [
         jobScopeWhere(scope),
@@ -182,7 +204,7 @@ export class JobsRepository {
     const [rows, total] = await Promise.all([
       this.db.recruitmentJob.findMany({
         where,
-        select: JOB_SELECT,
+        select: JOB_LIST_SELECT,
         orderBy: ORDER[filter.sort],
         skip: (page - 1) * limit,
         take: limit,
