@@ -50,6 +50,7 @@ describe('Recruitment applications — the pipeline (e2e)', () => {
   let departmentId: string;
   let jobTitleId: string;
   const users: string[] = [];
+  const roles: string[] = [];
   const employees: string[] = [];
   const jobIds: string[] = [];
   const who = { hana: '', mona: '', karim: '', adel: '', laila: '', laila2: '', sami: '', noLink: '' };
@@ -203,7 +204,18 @@ describe('Recruitment applications — the pipeline (e2e)', () => {
 
     who.hana = await newUser('Hana', ['hr_manager']);
     who.mona = await newUser('Mona', ['hr_officer']);
-    who.karim = await newUser('Karim', ['hr_officer'], await employee(primary, KARIM_PHONE));
+    // Karim also reads the activity log (a custom role), to show his own application's entries stay hidden.
+    const auditRole = await db.role.create({
+      data: {
+        key: unique('custom_e2e_t5_audit'),
+        nameEn: unique('Audit reader'),
+        nameAr: unique('قارئ السجل'),
+        permissions: { create: [{ permissionKey: 'core.audit.view', scope: 'all' }] },
+      },
+      select: { id: true, key: true },
+    });
+    roles.push(auditRole.id);
+    who.karim = await newUser('Karim', ['hr_officer', auditRole.key], await employee(primary, KARIM_PHONE));
     who.adel = await newUser('Dr Adel', ['principal']);
     who.laila = await newUser('Laila', ['stage_head'], await employee(primary, nextPhone()));
     who.laila2 = await newUser('Laila2', ['stage_head'], await employee(kg, nextPhone(), [primary]));
@@ -223,6 +235,7 @@ describe('Recruitment applications — the pipeline (e2e)', () => {
     await db.notification.deleteMany({ where: { recipientKind: 'user', recipientId: { in: [...users, user.id] }, type: { startsWith: 'recruitment.' } } });
     await db.recruitmentJob.deleteMany({ where: { id: { in: jobIds } } });
     await db.user.deleteMany({ where: { id: { in: users } } });
+    await db.role.deleteMany({ where: { id: { in: roles } } });
     await deleteEmployees(db, { where: { id: { in: employees } } });
     await app.close();
   });
@@ -480,7 +493,17 @@ describe('Recruitment applications — the pipeline (e2e)', () => {
           expect(res.status).toBe(409);
           expect(res.body.error).toBe(ErrorCode.OWN_APPLICATION);
         }
+
+        // T4 security review — his own application's entries ("received") are hidden from him too:
+        // its History is not found, and Activity's search by its reference finds none of them.
+        const ownRef = (await db.recruitmentApplication.findUniqueOrThrow({ where: { id: own } })).reference;
+        await http(app).get(`/audit/records/recruitment_application/${own}`).expect(404);
+        await http(app).get(`/audit/records/recruitment_application/${other}`).expect(200);
+        const activity = (await http(app).get('/audit').query({ q: ownRef, limit: 100 }).expect(200)).body.data as { entityId: string }[];
+        expect(activity.map((e) => e.entityId)).not.toContain(own);
       });
+      // Hana (no linked employee) reads its History.
+      await as(who.hana, () => http(app).get(`/audit/records/recruitment_application/${own}`).expect(200));
       expect((await stageOf(other)).stage).toBe('NEW');
       expect(await actions(own)).toEqual(['recruitment.application.submit']);
 
@@ -502,9 +525,10 @@ describe('Recruitment applications — the pipeline (e2e)', () => {
       await reject(id, 'NEW').expect(200);
       await http(app).post(`/recruitment/applications/${id}/delete-now`).send({ reason: 'APPLICANT_REQUEST' }).expect(200);
       await as(who.karim, async () => {
-        // Deleted: no email or phone left, so it is nobody's own — Karim sees its bare line.
+        // Deleted: no email or phone left, so it is nobody's own — Karim sees its bare line and its History.
         expect((await listOf(job.id)).items.map((i) => i.id)).toEqual([id]);
         expect((await detail(id)).fullName).toBeNull();
+        await http(app).get(`/audit/records/recruitment_application/${id}`).expect(200);
       });
       // The test user (no linked employee) sees everything.
       expect((await listOf(job.id)).total).toBe(1);
