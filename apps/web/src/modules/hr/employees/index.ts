@@ -2,7 +2,7 @@
  * Front door of the employees screens. Routes under `app/[locale]/(dashboard)/employees` and other
  * modules (penalties T12, payroll T14 — the profile tabs) import from here only.
  */
-export { EmployeeForm, type EmployeeFormProps } from './components/employee-form';
+export { EmployeeForm, type EmployeeFormProps, type EmployeeFormSource, type EmployeeSaveRefusal } from './components/employee-form';
 export { useEmployeeCreateExtras, type AfterCreate, type EmployeeCreateExtras } from './components/employee-create-extras';
 export {
   EmployeeDetails,

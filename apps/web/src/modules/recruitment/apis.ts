@@ -10,7 +10,9 @@ import {
   type ApplicationsPage,
   type BulkRejectInput,
   type BulkRejectResult,
+  type CreateEmployeeRequest,
   type Department,
+  type EmployeeDraft,
   type Job,
   type JobEditInput,
   type JobInput,
@@ -27,6 +29,7 @@ import {
 import { apiFetch } from '@/lib/api';
 import { handleResponse } from '@/lib/handleResponse';
 import { APPLICATIONS_TAG, JOBS_TAG, LISTS_TAGS } from './lib/cache-tags';
+import { EMPLOYEES_TAG } from '@/modules/hr';
 import type { ApplicationsQuery } from './lib/applications-query';
 import type { JobsListQuery } from './lib/list-query';
 
@@ -168,6 +171,45 @@ export async function GET_SELECTABLE_APPLICATIONS(jobId: Uuid, query: { stage?: 
 export async function GET_APPLICATION(id: Uuid) {
   const response = await apiFetch<Application>(applicationPath(id), { method: 'GET', next: { tags: [APPLICATIONS_TAG] } });
   return handleResponse({ response, showErrorToast: false });
+}
+
+// ── Hired → employee (plan T6's API, T12's screens) ─────────────────────────
+// Creating or linking changes the application, its job's "hired without a record" and HR's lists.
+
+const HIRE_WRITE_TAGS = [APPLICATIONS_TAG, JOBS_TAG, EMPLOYEES_TAG];
+
+/**
+ * `GET /recruitment/applications/:id/employee-draft` — the Add employee form's pre-fill. 409 when the
+ * application can't get a record now (not Hired, already linked, archived job, deleted); 404 outside
+ * the caller's reach. Never cached: it is read just before the form opens.
+ */
+export async function GET_EMPLOYEE_DRAFT(id: Uuid) {
+  const response = await apiFetch<EmployeeDraft>(`${applicationPath(id)}/employee-draft`, { method: 'GET', cache: 'no-store' });
+  return handleResponse({ response, showErrorToast: false });
+}
+
+/**
+ * `POST /recruitment/applications/:id/employee` — HR's Add employee body; the employee is created and
+ * linked in one transaction. HR's 400 / 409 pass through; a national ID already used names its
+ * holder in `data.employee` when the caller may view them (G-24).
+ */
+export async function CREATE_EMPLOYEE_FROM_APPLICATION(id: Uuid, body: CreateEmployeeRequest) {
+  const response = await apiFetch<Application>(`${applicationPath(id)}/employee`, {
+    method: 'POST',
+    body: { ...body },
+    revalidateTags: HIRE_WRITE_TAGS,
+  });
+  return handleResponse({ response });
+}
+
+/** `POST /recruitment/applications/:id/employee-link` — an employee already in HR, linked instead (G-24). */
+export async function LINK_APPLICATION_EMPLOYEE(id: Uuid, employeeId: Uuid) {
+  const response = await apiFetch<Application>(`${applicationPath(id)}/employee-link`, {
+    method: 'POST',
+    body: { employeeId },
+    revalidateTags: HIRE_WRITE_TAGS,
+  });
+  return handleResponse({ response });
 }
 
 /** `POST /recruitment/applications/:id/move` — with the stage the screen showed; Interview may carry its date and place. */

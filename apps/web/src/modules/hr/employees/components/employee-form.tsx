@@ -11,9 +11,11 @@ import {
   PAYMENT_METHODS,
   PaymentMethod,
   WORK_SYSTEMS,
+  type CreateEmployeeRequest,
   type Employee,
   type EmployeeSummary,
   type Gender,
+  type NamedRef,
 } from '@school-erp/shared';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -34,6 +36,7 @@ import { PageHeader } from '@/shared/components/layout/page-header';
 import { Button } from '@/shared/components/ui/button';
 import { ErrorIcon } from '@/shared/components/ui/icons';
 import { callApi } from '@/lib/callApi';
+import type { ApiResult } from '@/lib/types';
 import { localName } from '@/shared/lib/i18n';
 import { useTranslation } from '@/shared/providers/i18n-provider';
 import { PICKER_PAGE, useServerOptions } from '@/shared/hooks/use-server-options';
@@ -80,6 +83,35 @@ export interface EmployeeFormProps {
    * through `useEmployeeCreateExtras`.
    */
   contractExtra?: ReactNode;
+  /** Adding for another module (see `EmployeeFormSource`): pre-filled, saved through its own endpoint. */
+  source?: EmployeeFormSource;
+  /** Extra notes under fields, set by the page placing the form (its skeleton passes the same). */
+  fieldHints?: { hireDate?: string };
+}
+
+/** A refused save as `EmployeeFormSource.refusal` reads it: the API's code, message and `data`. */
+export interface EmployeeSaveRefusal {
+  error?: unknown;
+  message?: string;
+  data?: unknown;
+}
+
+/**
+ * Adding an employee for another module — recruitment's hired application (plan T12): the form
+ * opens with `values` over a new employee's empty ones (`selected` names the list items they pick,
+ * so the pickers show them at once), and Save sends HR's own request body to `save` instead of HR's
+ * create, answering with the new employee's id. Every §3 rule still applies — the API's create is
+ * HR's. Saved → `doneHref`; Cancel → `cancelHref`. `refusal` may show a refused save its own way (a
+ * part above Save, e.g. "this national ID belongs to …" with its own action); null leaves it to the
+ * form (under its field, or the form's error line).
+ */
+export interface EmployeeFormSource {
+  values: Partial<EmployeeFormValues>;
+  selected?: { stage?: NamedRef | null; department?: NamedRef | null; jobTitle?: NamedRef | null };
+  save: (body: CreateEmployeeRequest) => Promise<ApiResult<{ id: string }>>;
+  doneHref: string;
+  cancelHref: string;
+  refusal?: (res: EmployeeSaveRefusal) => ReactNode | null;
 }
 
 /** Add or edit an employee (§3). Server rule errors land on their field. */
@@ -91,11 +123,17 @@ export function EmployeeForm({
   header,
   editing = false,
   contractExtra,
+  source,
+  fieldHints = {},
 }: EmployeeFormProps) {
   const { t, has, locale } = useTranslation();
   const router = useRouter();
   const isEdit = Boolean(employee) || editing;
-  const initial = useMemo(() => (employee ? employeeToForm(employee, locale) : emptyEmployeeForm()), [employee, locale]);
+  const sourceValues = source?.values;
+  const initial = useMemo(
+    () => (employee ? employeeToForm(employee, locale) : { ...emptyEmployeeForm(), ...sourceValues }),
+    [employee, locale, sourceValues],
+  );
   // Salary-type fields (R7): editing, only when the API sent them; adding, with the salary key.
   const canSeeSalary = useCan()('hr.employees.view_salary');
   const salary = employee ? employee.salaryVisible : canSeeSalary;
@@ -118,6 +156,8 @@ export function EmployeeForm({
   const inFlight = useRef(false);
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  // A refusal `source.refusal` shows its own way (in place of the error line).
+  const [sourceRefusal, setSourceRefusal] = useState<ReactNode>(null);
 
   // §3: a start given without an end gets a one-year contract — until the end is set by hand.
   const contractStart = useWatch({ control, name: 'contractStart' });
@@ -149,9 +189,9 @@ export function EmployeeForm({
 
   // The choices are visible items only, searched by the API; the employee's own (even hidden) item
   // stays the choice until changed.
-  const stage = useListItemOptions(GET_STAGES, locale, { selected: employee?.stage });
-  const department = useListItemOptions(GET_DEPARTMENTS, locale, { selected: employee?.department });
-  const jobTitle = useListItemOptions(GET_JOB_TITLES, locale, { selected: employee?.jobTitle });
+  const stage = useListItemOptions(GET_STAGES, locale, { selected: employee?.stage ?? source?.selected?.stage });
+  const department = useListItemOptions(GET_DEPARTMENTS, locale, { selected: employee?.department ?? source?.selected?.department });
+  const jobTitle = useListItemOptions(GET_JOB_TITLES, locale, { selected: employee?.jobTitle ?? source?.selected?.jobTitle });
   const hiddenHint = t('employees.hints.hiddenItem');
   // §3: a manager who no longer manages people is kept — noted while they are still the choice.
   const managerId = useWatch({ control, name: 'managerId' });
@@ -193,6 +233,7 @@ export function EmployeeForm({
     inFlight.current = true;
     setBusy(true);
     setFormError(null);
+    setSourceRefusal(null);
     let saved = false;
     try {
       // The toast names them in the screen's language (the API's message is generic English).
@@ -203,7 +244,7 @@ export function EmployeeForm({
             showSuccessToast: true,
             successMessage: t('employees.edit.done', { name }),
           })
-        : await callApi(CREATE_EMPLOYEE(formToRequest(values)), {
+        : await callApi(source ? source.save(formToRequest(values)) : CREATE_EMPLOYEE(formToRequest(values)), {
             showErrorToast: false,
             showSuccessToast: true,
             successMessage: t('employees.create.done', { name }),
@@ -212,7 +253,7 @@ export function EmployeeForm({
       if (res.success) {
         saved = true;
         const id = res.data?.id ?? employee?.id;
-        let target = id ? `${basePath}/${id}` : basePath;
+        let target = source ? source.doneHref : id ? `${basePath}/${id}` : basePath;
         let photoFailed = false;
         if (!employee && id && pendingPhoto.current) {
           // The employee is saved either way; a failed photo (its error toast shows) is retried
@@ -231,10 +272,18 @@ export function EmployeeForm({
         router.refresh();
         return;
       }
+      const own = source?.refusal?.(res);
+      if (own) {
+        setSourceRefusal(own);
+        return;
+      }
       const field = fieldForError(res.error);
       if (field) {
         const key = `errors.${String(res.error)}`;
         setError(field, { message: has(key) ? key : res.message }, { shouldFocus: true });
+      } else if (!employee && res.status === 403) {
+        // Adding needs every salary (the API's rule); its message is generic English.
+        setFormError(t('employees.errors.createForbidden'));
       } else {
         setFormError(res.message || t('employees.errors.saveFailed'));
       }
@@ -246,7 +295,7 @@ export function EmployeeForm({
     }
   }
 
-  const cancelHref = employee ? `${basePath}/${employee.id}` : basePath;
+  const cancelHref = employee ? `${basePath}/${employee.id}` : (source?.cancelHref ?? basePath);
   const title = employee ? t('employees.edit.title') : t('employees.create.title');
 
   return (
@@ -295,7 +344,7 @@ export function EmployeeForm({
         </Section>
 
         <Section title={t('employees.sections.job')}>
-          <DateField control={control} name="hireDate" label={t('employees.fields.hireDate')} max={today} required />
+          <DateField control={control} name="hireDate" label={t('employees.fields.hireDate')} hint={fieldHints.hireDate} max={today} required />
           {/* §3 (N0): left empty on a new employee, the API fills it from the hire date + the school's length. */}
           <DateField
             control={control}
@@ -436,6 +485,7 @@ export function EmployeeForm({
           <TextField control={control} name="university" label={t('employees.fields.university')} placeholder={t('employees.placeholders.university')} maxLength={200} />
         </Section>
 
+        {sourceRefusal}
         {formError ? (
           <p role="alert" className="flex items-start gap-2 rounded-xl bg-destructive-soft px-4 py-3 text-sm font-semibold text-destructive-ink">
             <ErrorIcon className="mt-0.5 size-5 shrink-0" />

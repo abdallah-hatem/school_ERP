@@ -2,7 +2,9 @@
 
 import { RecordHistorySkeleton } from '@/core/audit';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { SkeletonText } from '@/shared/components/ui/skeleton';
+import { EmployeePageSkeleton } from '@/modules/hr';
+import { PageHeader } from '@/shared/components/layout/page-header';
+import { SkeletonProse, SkeletonText } from '@/shared/components/ui/skeleton';
 import { useTranslation } from '@/shared/providers/i18n-provider';
 import { parseApplicationsQuery } from '../lib/applications-query';
 import { RecruitmentI18n } from '../messages';
@@ -185,5 +187,60 @@ export function ApplicationHistorySkeleton() {
     <WithMessages>
       <ApplicationHistoryBody />
     </WithMessages>
+  );
+}
+
+/**
+ * Create employee record while it loads (plan T12): HR's Add employee form skeleton under this
+ * page's header — its title, the "From APP-0012 · name" line as bars — with the hire-date note the
+ * loaded form adds. `contractExtra`: the signed-contract part, as the route places it on the form.
+ */
+export function ApplicationEmployeePageSkeleton({ contractExtra }: { contractExtra?: React.ReactNode }) {
+  return (
+    <WithMessages>
+      <ApplicationEmployeeBody contractExtra={contractExtra} />
+    </WithMessages>
+  );
+}
+
+// The skeleton check's own application, job and applicant: the bars are as wide as what loads.
+const SKELETON_REFERENCE = 'APP-0012';
+const SKELETON_JOB = { en: 'Skeleton hire job', ar: 'وظيفة تعيين الهيكل' } as const;
+const SKELETON_APPLICANT = 'Mona Ahmed Hassan';
+
+function ApplicationEmployeeBody({ contractExtra }: { contractExtra?: React.ReactNode }) {
+  const { t, locale } = useTranslation();
+  const title = t('recruitment.application.employee.formTitle');
+  return (
+    <EmployeePageSkeleton
+      contractExtra={contractExtra}
+      fieldHints={{ hireDate: t('recruitment.application.employee.hireDateHint') }}
+      header={
+        <PageHeader
+          title={<SkeletonProse>{title}</SkeletonProse>}
+          description={
+            <SkeletonProse>
+              {/* An applicant's name as typed on the website, in either script (the skeleton check's applicant). */}
+              {t('recruitment.application.employee.formDescription', { reference: SKELETON_REFERENCE, name: SKELETON_APPLICANT })}
+            </SkeletonProse>
+          }
+          breadcrumbs={[
+            { label: t('recruitment.title') },
+            { label: t('recruitment.jobs.title'), href: `/${locale}/recruitment/jobs` },
+            // The job and the application as bars, not blanks.
+            { label: <SkeletonProse>{SKELETON_JOB[locale]}</SkeletonProse> },
+            {
+              label: (
+                <bdi dir="ltr">
+                  <SkeletonProse>{SKELETON_REFERENCE}</SkeletonProse>
+                </bdi>
+              ),
+            },
+            { label: title },
+          ]}
+          breadcrumbsLabel={t('ui.shell.breadcrumbs')}
+        />
+      }
+    />
   );
 }

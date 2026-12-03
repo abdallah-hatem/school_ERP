@@ -21,7 +21,11 @@ vi.mock('../apis', () => ({
   REOPEN_APPLICATION: vi.fn(),
   WITHDRAW_APPLICATION: vi.fn(),
   BULK_REJECT_APPLICATIONS: vi.fn(),
+  LINK_APPLICATION_EMPLOYEE: vi.fn(),
+  CREATE_EMPLOYEE_FROM_APPLICATION: vi.fn(),
 }));
+// The page's Hired part links to HR's form (its own tests, and hire.test.tsx): not drawn here.
+vi.mock('@/modules/hr', () => ({ EmployeeForm: () => null, EmployeesI18n: () => null, EmployeePageSkeleton: () => null, GET_EMPLOYEES: vi.fn() }));
 
 import { ApplicationStage, JobStatus, type Application, type SessionUser } from '@school-erp/shared';
 import { sessionWithout } from '@/test/render';

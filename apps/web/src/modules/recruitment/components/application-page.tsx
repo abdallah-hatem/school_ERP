@@ -45,6 +45,7 @@ import { CvLink, dayOf, StagePill } from './application-bits';
 import { useRejectReasons } from './bulk-reject-dialog';
 import { InterviewDialog } from './interview-dialog';
 import { StaleNotice } from './job-bits';
+import { EmployeeFormClosedNotice, HiredEmployee, LinkEmployeeDialog } from './hire';
 import { Fact, Facts, FactsCard } from './job-details';
 import { ReasonDialog, type ReasonOutcome } from './reason-dialog';
 
@@ -128,7 +129,7 @@ export function ApplicationShellSkeleton({ applicationHref, children }: { applic
 
 type Dialog =
   | { kind: 'interview'; mode: 'move' | 'edit' }
-  | { kind: 'hired' | 'withdraw' | 'reopen' | 'reject' | 'deleteNow' }
+  | { kind: 'hired' | 'withdraw' | 'reopen' | 'reject' | 'deleteNow' | 'linkEmployee' }
   | null;
 
 /**
@@ -221,6 +222,7 @@ export function ApplicationView({ app, recruitmentHref }: { app: Application; re
 
   return (
     <div className="flex flex-col gap-5">
+      <EmployeeFormClosedNotice />
       {stale ? <StaleNotice message={stale} onReload={reload} onDismiss={() => setStale(null)} reloading={reloading} /> : null}
       <ApplicationColumns
         stage={
@@ -232,6 +234,15 @@ export function ApplicationView({ app, recruitmentHref }: { app: Application; re
             busy={busy}
             onRun={(a) => void run(a)}
             onEditInterview={() => setDialog({ kind: 'interview', mode: 'edit' })}
+            hired={
+              <HiredEmployee
+                app={app}
+                employeesHref={`/${locale}/employees`}
+                createHref={`${recruitmentHref}/applications/${app.id}/employee`}
+                busy={busy}
+                onLink={() => setDialog({ kind: 'linkEmployee' })}
+              />
+            }
           />
         }
         main={
@@ -300,6 +311,13 @@ export function ApplicationView({ app, recruitmentHref }: { app: Application; re
       />
       <RejectDialog app={app} open={dialog?.kind === 'reject'} onOpenChange={(open) => !open && setDialog(null)} write={write} />
       <DeleteNowDialog app={app} open={dialog?.kind === 'deleteNow'} onOpenChange={(open) => !open && setDialog(null)} write={write} />
+      <LinkEmployeeDialog
+        app={app}
+        open={dialog?.kind === 'linkEmployee'}
+        onOpenChange={(open) => !open && setDialog(null)}
+        onLinked={() => startReload(() => router.refresh())}
+        onStale={setStale}
+      />
     </div>
   );
 }
@@ -479,6 +497,7 @@ function StageCard({
   busy,
   onRun,
   onEditInterview,
+  hired,
 }: {
   app: Application;
   abilities: ApplicationAbility[];
@@ -488,6 +507,8 @@ function StageCard({
   busy: boolean;
   onRun: (ability: ApplicationAbility) => void;
   onEditInterview: () => void;
+  /** A Hired application's employee record, or the ways to make one (`HiredEmployee`). */
+  hired?: ReactNode;
 }) {
   const { t, locale } = useTranslation();
   const reasonId = useId();
@@ -526,10 +547,10 @@ function StageCard({
         </ul>
       ) : null}
       {app.stage === ApplicationStage.HIRED ? (
-        <ul className="flex flex-col gap-1 text-sm">
-          {decidedDate ? <li className="font-semibold">{t('recruitment.application.decided.HIRED', { date: decidedDate })}</li> : null}
-          <li>{t(app.employeeId ? 'recruitment.application.employee.linked' : 'recruitment.application.employee.notYet')}</li>
-        </ul>
+        <>
+          {decidedDate ? <p className="text-sm font-semibold">{t('recruitment.application.decided.HIRED', { date: decidedDate })}</p> : null}
+          {hired}
+        </>
       ) : null}
 
       {app.stage === ApplicationStage.INTERVIEW ? (

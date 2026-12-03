@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { Api } from './api';
 import { penaltiesListPath } from './penalties';
 import { skeletonApplication } from './recruitment-applications';
+import { skeletonHiredApplication } from './recruitment-hire';
 import { skeletonJobs } from './recruitment-jobs';
 import { SKELETON_SCREENS, type SkeletonScreenName } from './skeleton-screens';
 import { diff, tolerance, type MeasuredBlock } from './skeleton-diff';
@@ -299,6 +300,8 @@ async function readPaths(): Promise<Record<SkeletonScreenName, string | null>> {
     // application's page load in the shape their skeletons draw. None without the website's key
     // (smoke against dev): those five screens are skipped.
     const applied = await skeletonApplication(api);
+    // A Hired application without its employee record (plan T12): Create employee record's form.
+    const hired = await skeletonHiredApplication(api);
     const e = `/employees/${employee.id}`;
     return {
       dashboard: '',
@@ -320,6 +323,7 @@ async function readPaths(): Promise<Record<SkeletonScreenName, string | null>> {
       'recruitment-job-history': applied ? `/recruitment/jobs/${applied.job.id}/history` : null,
       'recruitment-application': applied ? `/recruitment/applications/${applied.application.id}` : null,
       'recruitment-application-history': applied ? `/recruitment/applications/${applied.application.id}/history` : null,
+      'recruitment-application-employee': hired ? `/recruitment/applications/${hired.id}/employee` : null,
       // The newest month with penalties: the list opens on the current month, empty on its first
       // days (the phone pass records none) — an empty list is a state the skeleton can't know.
       penalties: await penaltiesListPath(api),

@@ -131,6 +131,14 @@ export const SCREENS = {
   // One application (plan T11) and its History tab.
   recruitmentApplication: screen('/recruitment/applications/:id', 'recruitment.applications.view'),
   recruitmentApplicationHistory: screen('/recruitment/applications/:id/history', ['recruitment.applications.view', 'core.audit.view']),
+  // Create employee record from a hired application (plan T12): HR's Add employee form, pre-filled.
+  // The API needs both modules' keys, and HR's create needs every salary (R7) — the salary key here.
+  recruitmentApplicationEmployee: screen('/recruitment/applications/:id/employee', [
+    'recruitment.applications.view',
+    'recruitment.applications.manage',
+    'hr.employees.create',
+    'hr.employees.view_salary',
+  ]),
   activity: screen('/activity', 'core.audit.view'),
   users: screen('/users', 'core.users.view'),
   userNew: screen('/users/new', 'core.users.manage'),
