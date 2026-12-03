@@ -258,6 +258,18 @@ export class EmployeesService {
   }
 
   /**
+   * The employee holding `nationalId`, when `hr.employees.view` covers them for the user; else null
+   * (unknown, or outside their scope — never confirming who holds it). For recruitment's "link this
+   * employee instead" after a create refused with `DUPLICATE_NATIONAL_ID` (G-24).
+   */
+  async findViewableByNationalId(nationalId: string): Promise<Employee | null> {
+    const id = await this.repository.findIdByNationalId(nationalId);
+    if (!id) return null;
+    const row = await this.repository.findDetail(id, await this.access.where('hr.employees.view'));
+    return row ? this.present(row) : null;
+  }
+
+  /**
    * Whether `user` may open the stored photo at `photoUrl` (files follow their record): it must be
    * an employee's current photo, and `hr.employees.view` must cover that employee for `user` — the
    * rule for opening the employee — or it is `user`'s own linked employee (their avatar in the top

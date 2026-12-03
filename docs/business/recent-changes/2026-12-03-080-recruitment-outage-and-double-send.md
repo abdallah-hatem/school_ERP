@@ -8,5 +8,5 @@ Recruitment plan T16 follow-ups (`docs/plans/2026-12-03-recruitment-plan.md`), d
   still count.
 - **§12** (G-26) — Each press of Submit carries its own reference; the ERP stores it with the
   application and answers a repeat with the same confirmation, so a double click or the website's
-  retry after a slow answer stores one application. A repeat is not recorded again in the activity
-  log (§9).
+  retry after a slow answer stores one application — or, for someone who had already applied,
+  counts "applied again" once. A repeat is not recorded again in the activity log (§9).

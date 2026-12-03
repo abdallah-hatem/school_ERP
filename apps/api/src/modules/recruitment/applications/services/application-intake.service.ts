@@ -45,8 +45,9 @@ export interface IntakeSubmission {
   cv: Buffer | null | undefined;
   /**
    * The website's id for this form submission (`Idempotency-Key`, G-26), or null. A submission whose
-   * id already stored an application is a repeat (a retry after a lost answer): the same 201, nothing
-   * stored again — checked first, and again under the job's lock so two copies at once store one.
+   * id was already seen — it stored an application, or counted one "applied again" — is a repeat (a
+   * retry after a lost answer, a double click): the same 201 and nothing changes. Checked first, and
+   * again under the job's lock so two copies at once change things once.
    */
   submissionId?: string | null;
   /**
@@ -142,6 +143,7 @@ export class ApplicationIntakeService {
       const duplicate = await this.repository.findDuplicate(locked.id, check.emailNorm, check.phoneNorm);
       if (duplicate) {
         const after = await this.repository.markAppliedAgain(duplicate.id, now);
+        if (input.submissionId) await this.repository.rememberSubmission(input.submissionId, duplicate.id);
         await this.audit.record({
           action: 'recruitment.application.applied_again',
           entity: { type: AuditEntityType.RECRUITMENT_APPLICATION, id: duplicate.id, label: duplicate.reference },
@@ -174,10 +176,10 @@ export class ApplicationIntakeService {
           consentAt: now,
           privacyNoticeVersion: value.privacyNoticeVersion,
           appliedAt: now,
-          submissionId: input.submissionId ?? null,
         },
         check.answers,
       );
+      if (input.submissionId) await this.repository.rememberSubmission(input.submissionId, id);
       const jobLabel = jobAuditLabel(locked);
       // The reference only: never the applicant's name or contact (spec → Audit).
       await this.audit.record({
@@ -193,9 +195,9 @@ export class ApplicationIntakeService {
   }
 
   /**
-   * Whether `submissionId` already stored an application (G-26). If so the request counts as the
-   * original's `submit` for `@Audited` without writing an entry (equal snapshots write nothing):
-   * nothing changed.
+   * Whether `submissionId` was already seen (G-26). If so the request counts as a `submit` of the
+   * application it reached, for `@Audited`, without writing an entry (equal snapshots write
+   * nothing): nothing changed.
    */
   private async repeatOf(submissionId: string, actor: IntakeSubmission['actor']): Promise<boolean> {
     const stored = await this.repository.findBySubmissionId(submissionId);

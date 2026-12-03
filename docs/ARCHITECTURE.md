@@ -574,15 +574,15 @@ answers are built key by key from the contract, from a `select` of only those co
   413 for it **in G-9's order** (after the job's 404 / 409); a JSON part over 64 KB, not JSON or
   missing is a 400 on `application` — also after the job's checks.
 - **The submission's id (G-26, lead 2026-12-03):** the website sends `Idempotency-Key: <UUID>`, made
-  once per form submit and the same on every retry of it. The ERP stores it with a new application
-  (`recruitment_applications.submission_id`, nullable, unique) and answers a repeat of the same key
-  with the same 201 — no second application, no CV kept, nothing audited — whether the first is
-  long stored or still being stored (the job's row lock orders the two; the unique index is the
-  last guard). So the website may retry a submission whose answer it never got (a timeout) and an
-  applicant's double click stores one application. Optional while T18 isn't built; anything but one
-  UUID → 400 `VALIDATION_FAILED` (`params.fields`: `Idempotency-Key`). The key is kept only on a new
-  application: a repeat of an "applied again" submission (G-6: the same email for the same job)
-  counts again.
+  once per form submit and the same on every retry of it. The ERP remembers it with the application
+  it reached — the new one it stored, or the one it counted "applied again" (G-6) — in
+  `recruitment_submissions` (the id as primary key, removed with the application), and answers a
+  repeat of the same key with the same 201 and **no change at all**: no second application, no
+  second "applied again", no CV kept, nothing audited — whether the first is long done or still
+  being stored (the job's row lock orders the two; the primary key is the last guard). So the
+  website may retry a submission whose answer it never got (a timeout) and an applicant's double
+  click counts once. Optional while T18 isn't built; anything but one UUID → 400
+  `VALIDATION_FAILED` (`params.fields`: `Idempotency-Key`).
 - **Audit:** `@Audited('recruitment.application.submit', 'recruitment.application.applied_again')`
   — a handler whose one write is one of several actions names them all; one must be recorded. **Never exposed:** notes, ratings, stages, applicant
 counts, internal ids, drafts, archived jobs, CVs, any applicant's data (no route reads an

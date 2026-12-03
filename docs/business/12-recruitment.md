@@ -96,7 +96,8 @@ will be built unless the owner or the school's HR changes them.
   still counts.
 - **DECIDED** (lead, 2026-12-03, G-26) — Pressing Submit twice, or the website trying again after a
   slow answer, **stores one application**: each press of Submit carries its own reference, and a
-  repeat of it gets the same confirmation without a second application.
+  repeat of it gets the same confirmation and changes nothing — no second application, and for
+  someone who had already applied, no second "applied again".
 
 ## Working through applications
 
@@ -126,7 +127,7 @@ will be built unless the owner or the school's HR changes them.
 
 ## Hiring
 
-- **GUESS** — Marking an application **Hired** creates nothing by itself. A hired application offers
+- **GUESS** (enforced, plan T6, 2026-12-03) — Marking an application **Hired** creates nothing by itself. A hired application offers
   **Create employee record**: the usual Add employee form opens **filled in** from the application
   (name, phone, email, national ID) and the job (stage, department, work system, and the job title
   when the job has one — otherwise HR picks it, as it is required); HR completes the rest (§3) and
@@ -135,9 +136,15 @@ will be built unless the owner or the school's HR changes them.
   record. The employee form's own rule applies when saving — the hire date can't be in the future
   (§3) — so someone starting next month gets their record on or after their first day; until then
   the application reads "Hired — employee record not created yet".
-- **GUESS** — The application then shows its employee record. The employee's profile shows nothing
+- **GUESS** (enforced, plan T6, 2026-12-03) — The application then shows its employee record. The employee's profile shows nothing
   about recruitment for now; a link back (and the CV in the employee's documents) comes with the
   Planned employee documents tab.
+- **DECIDED** (lead, 2026-12-03, G-24; enforced, plan T6) — A hired applicant who is **already in
+  HR** (a former employee, or someone HR added by hand) can't get a second record — the national ID
+  is taken, and the refusal names that employee to whoever may see them. HR then **links the
+  application to the existing employee** instead (needs "manage applications" and seeing that
+  employee). An employee is linked to one application at most. The application shows the employee,
+  marked inactive if they have left.
 
 ## Who can do what (§2)
 
