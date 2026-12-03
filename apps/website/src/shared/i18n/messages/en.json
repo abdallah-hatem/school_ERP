@@ -1,0 +1,25 @@
+{
+  "site": {
+    "skipToContent": "Skip to content",
+    "homeLink": "{school}, careers home",
+    "logoAlt": "{school} logo"
+  },
+  "language": {
+    "switchTo": "العربية",
+    "switchLabel": "اقرأ هذه الصفحة بالعربية"
+  },
+  "footer": {
+    "rights": "© {year} {school}"
+  },
+  "notFound": {
+    "title": "Page not found",
+    "body": "This page isn’t here. The link may be wrong, or the page may have moved.",
+    "action": "See open jobs"
+  },
+  "error": {
+    "title": "Something went wrong",
+    "body": "This page couldn’t load. Please try again in a moment.",
+    "retry": "Try again",
+    "code": "Reference"
+  }
+}

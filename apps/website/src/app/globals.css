@@ -1,0 +1,160 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens — option A1 "Refined institutional" (design/mockups/careers-a1-institutional.html).
+ * The values live in src/shared/design/tokens.ts; tokens.test.ts checks this block against it.
+ * LIGHT THEME ONLY (CLAUDE.md): no dark tokens, no prefers-color-scheme switch.
+ */
+:root {
+  --background: #f6f3ec;
+  --foreground: #18233a;
+  --card: #ffffff;
+  --surface-2: #faf8f3;
+  --line: #e4ded1;
+  --muted-foreground: #5e6678;
+  --primary: #1b2a47;
+  --primary-deep: #121d33;
+  --primary-soft: #e9ecf2;
+  --on-primary: #ffffff;
+  --on-primary-muted: #d5dae4;
+  --footer-foreground: #aeb6c6;
+  --accent: #8e2c3a;
+  --accent-hover: #74222f;
+  --accent-foreground: #ffffff;
+  --accent-soft: #f6e9ea;
+  --gold: #c2a26b;
+  --input-border: #cdc6b6;
+  --danger: #b3261e;
+  --danger-soft: #fbeae8;
+
+  /* Type: Public Sans + Spectral for English, Noto Sans Arabic + Amiri for Arabic (next/font). */
+  --font-body: var(--font-public-sans), var(--font-noto-arabic), system-ui, sans-serif;
+  --font-heading: var(--font-spectral), Georgia, serif;
+
+  color-scheme: light;
+}
+
+:root:lang(ar) {
+  --font-body: var(--font-noto-arabic), var(--font-public-sans), system-ui, sans-serif;
+  --font-heading: var(--font-amiri), var(--font-noto-arabic), serif;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-primary: var(--primary);
+  --color-primary-deep: var(--primary-deep);
+  --color-primary-soft: var(--primary-soft);
+  --color-on-primary: var(--on-primary);
+  --color-on-primary-muted: var(--on-primary-muted);
+  --color-footer-foreground: var(--footer-foreground);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent-soft: var(--accent-soft);
+  --color-gold: var(--gold);
+  --color-input-border: var(--input-border);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+
+  --font-sans: var(--font-body);
+  --font-display: var(--font-heading);
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+
+  --shadow-card: 0 1px 0 var(--line), 0 18px 40px -28px color-mix(in srgb, var(--primary-deep) 35%, transparent);
+}
+
+@layer base {
+  body {
+    font-family: var(--font-body);
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+  bdi {
+    white-space: nowrap;
+  }
+}
+
+@layer components {
+  /* The page width of A1: 1160px of content, 32px gutters (18px on a phone). */
+  .site-wrap {
+    max-inline-size: 1160px;
+    margin-inline: auto;
+    padding-inline: 32px;
+  }
+  @media (max-width: 760px) {
+    .site-wrap {
+      padding-inline: 18px;
+    }
+  }
+
+  /*
+   * The navy band under the header: a faint arch pattern (the stroke is --gold, #c2a26b, at 16%),
+   * fading towards the crest, and the burgundy rule along its bottom.
+   */
+  .site-band {
+    position: relative;
+    overflow: hidden;
+    background-color: var(--primary);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='120'%3E%3Cpath d='M8 120V52a28 28 0 0 1 56 0v68' fill='none' stroke='%23C2A26B' stroke-opacity='.16'/%3E%3Cpath d='M0 119.5h72' stroke='%23C2A26B' stroke-opacity='.12'/%3E%3C/svg%3E");
+    background-position: center bottom;
+    box-shadow: inset 0 -3px 0 var(--accent);
+    color: var(--on-primary);
+  }
+  .site-band::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      to right,
+      var(--primary) 38%,
+      color-mix(in srgb, var(--primary) 55%, transparent) 70%,
+      color-mix(in srgb, var(--primary) 20%, transparent)
+    );
+  }
+  [dir="rtl"] .site-band::before {
+    background: linear-gradient(
+      to left,
+      var(--primary) 38%,
+      color-mix(in srgb, var(--primary) 55%, transparent) 70%,
+      color-mix(in srgb, var(--primary) 20%, transparent)
+    );
+  }
+  @media (max-width: 760px) {
+    .site-band::before {
+      background: var(--primary);
+      opacity: 0.82;
+    }
+  }
+
+  /* The small gold eyebrow over a band's heading, with its rule. */
+  .site-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--gold);
+    font-weight: 500;
+    letter-spacing: 0.02em;
+  }
+  .site-eyebrow::before {
+    content: "";
+    inline-size: 28px;
+    block-size: 1px;
+    background: var(--gold);
+  }
+
+  .site-footer {
+    background: var(--primary-deep);
+    color: var(--footer-foreground);
+    box-shadow: inset 0 3px 0 var(--accent);
+  }
+}

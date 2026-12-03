@@ -24,4 +24,5 @@ require_docker
 start_db
 
 say "Web http://localhost:${WEB_PORT}  ·  API http://localhost:${api_port}  ·  Ctrl+C stops both"
-exec pnpm exec turbo run dev --ui=stream
+# The public website (apps/website) isn't part of the ERP's loop: `pnpm --filter website dev` (port 3002).
+exec pnpm exec turbo run dev --ui=stream --filter='!website'

@@ -72,6 +72,8 @@ Error tracking only looks on: with it off or on, with GlitchTip up, slow or down
 | API | unhandled errors and every **5xx** answer, through the one `AllExceptionsFilter`, plus a query Prisma refused to build (still answered 400); failed scheduled jobs (`JobRunner`); outbox deliveries marked **dead** | any other **4xx** — a `CodedException` with a 4xx status is an expected refusal |
 | Web, browser | crashes caught by the error boundaries (`error.tsx`, `global-error.tsx` — from the `[error-ref <code>]` line `useErrorReference` logs), uncaught errors, unhandled promise rejections | a boundary error that came from the server (it has a `digest`): the server already sent it |
 | Web, server | errors in server components, server actions, route handlers and the proxy (`onRequestError`) | — |
+| Website, browser (`apps/website`) | the same as the web app's browser: crashes its error boundaries catch (the `[error-ref <code>]` line), uncaught errors, unhandled rejections | a boundary error with a `digest`; there is never a user (the site has no sign-in) |
+| Website, server | errors in server components, route handlers and the proxy (`onRequestError`), tagged with the route template and digest | — |
 
 Every event carries:
 
@@ -198,6 +200,28 @@ SENTRY_ENVIRONMENT=local                       # the debug page needs the enviro
 The browser posts its events straight to GlitchTip, so the pages' CSP `connect-src` adds the DSN's
 origin when `NEXT_PUBLIC_SENTRY_DSN` is set (`src/lib/security-headers.ts`). On a server GlitchTip
 must be reachable from the users' browsers on that origin.
+
+## The public website (`apps/website`)
+
+Started the same way as the web app (T15; docs/ARCHITECTURE.md → Public website): `@sentry/node` on
+its server (`src/instrumentation.ts`), `@sentry/browser` in the browser (`src/instrumentation-client.ts`,
+a dynamic import behind the build's DSN), both only through `initErrorTracking` in
+`src/lib/error-tracking.ts` with the shared options and scrubber (a guard test fails on any other
+`init(`). **Its own GlitchTip project** (e.g. `school-erp-website`, platform Next.js) and DSN.
+Events carry no user: the site has no sign-in.
+
+Its variables (`apps/website/.env.example`): `NEXT_PUBLIC_SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_ENVIRONMENT`,
+`NEXT_PUBLIC_SENTRY_RELEASE` (baked in at build — the Docker image takes them as build args), and at
+run time `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `SENTRY_RELEASE` (falling back to the public ones).
+Off without a DSN; a build without `NEXT_PUBLIC_SENTRY_DSN` has no browser SDK at all.
+
+**CSP until T16:** the website's policy allows no outside origin, but until T16 sends browser
+events through a tunnel on the site's own origin, a build with `NEXT_PUBLIC_SENTRY_DSN` adds
+GlitchTip's origin to `connect-src`. So **dev, testing and prod website builds get no
+`NEXT_PUBLIC_SENTRY_DSN` until T16** (server-side `SENTRY_DSN` is fine). CI's "GlitchTip down" smoke
+legs build it with the unreachable DSN, and `apps/website/e2e/02-error-tracking-no-effect.spec.ts`
+checks no `Server-Timing`, `sentry-trace` or `baggage` reaches a page response or a browser request.
+No debug page yet (T16, behind `ERROR_TEST_ROUTES=1`).
 
 ## The debug routes (break it on purpose)
 
