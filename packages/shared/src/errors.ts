@@ -327,6 +327,11 @@ export const ErrorCode = {
    * key sent to any other route (401). One answer for every cause; the cause is logged, never the key.
    */
   SERVICE_KEY_INVALID: 'SERVICE_KEY_INVALID',
+  /**
+   * The website's internal API is already taking as many submissions as it allows at once (503,
+   * with `Retry-After`): the website retries shortly. Never reaches an applicant as such.
+   */
+  SERVICE_BUSY: 'SERVICE_BUSY',
 
   // audit log
   /** An `@Audited` handler finished without recording its action (D6b); the change rolled back. */

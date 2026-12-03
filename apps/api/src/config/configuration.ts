@@ -1,5 +1,6 @@
 import { parseTrustProxy } from '../common/security/client-ip';
 import type { RateLimits } from '../common/rate-limit/rate-limit.pure';
+import type { WebsiteRateLimits } from '../common/rate-limit/website-rate-limit.pure';
 import {
   validateEnv,
   vapidFrom,
@@ -14,6 +15,8 @@ export interface AppConfig {
   port: number;
   /** The internal listener's port (service-key routes only); null: none. */
   internalPort: number | null;
+  /** The internal listener's time limits: a whole request, and its headers (ms). */
+  internalHttp: { requestTimeoutMs: number; headersTimeoutMs: number };
   databaseUrl: string;
   corsOrigin: string;
   uploadsDir: string;
@@ -33,6 +36,8 @@ export interface AppConfig {
   };
   /** Requests allowed per `ttlSeconds` window, per bucket (`common/rate-limit`). */
   rateLimit: RateLimits;
+  /** The `website` bucket's own limits (service-key requests; the per-IP ones are recruitment settings). */
+  websiteRateLimit: WebsiteRateLimits;
   jobs: {
     /** Scheduled jobs run on their clock (off under NODE_ENV=test unless JOBS_ENABLED=true). */
     enabled: boolean;
@@ -54,6 +59,11 @@ export const configuration = (): AppConfig => {
     nodeEnv: env.NODE_ENV,
     port: env.PORT,
     internalPort: env.INTERNAL_PORT ?? null,
+    internalHttp: {
+      requestTimeoutMs: env.INTERNAL_REQUEST_TIMEOUT_MS,
+      // Node needs the headers' limit within the request's.
+      headersTimeoutMs: Math.min(env.INTERNAL_HEADERS_TIMEOUT_MS, env.INTERNAL_REQUEST_TIMEOUT_MS),
+    },
     databaseUrl: env.DATABASE_URL,
     corsOrigin: env.CORS_ORIGIN,
     uploadsDir: env.UPLOADS_DIR,
@@ -76,6 +86,10 @@ export const configuration = (): AppConfig => {
       authIp: env.RATE_LIMIT_AUTH_IP,
       refresh: env.RATE_LIMIT_REFRESH,
       heavy: env.RATE_LIMIT_HEAVY,
+    },
+    websiteRateLimit: {
+      submissionsTotalPerHour: env.RATE_LIMIT_WEBSITE_SUBMISSIONS_TOTAL_PER_HOUR,
+      readsPerIpPerMinute: env.RATE_LIMIT_WEBSITE_READS_PER_IP_PER_MINUTE,
     },
     jobs: { enabled: env.JOBS_ENABLED ?? env.NODE_ENV !== 'test' },
     pdf: {

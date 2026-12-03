@@ -3,6 +3,7 @@
   "BAD_REQUEST": "The request is invalid.",
   "UNAUTHORIZED": "Please sign in to continue.",
   "SERVICE_KEY_INVALID": "The website's service key was refused.",
+  "SERVICE_BUSY": "The server is busy. Try again in a few seconds.",
   "FORBIDDEN": "You don't have permission to do this.",
   "NOT_FOUND": "Not found.",
   "CONFLICT": "This conflicts with existing data.",

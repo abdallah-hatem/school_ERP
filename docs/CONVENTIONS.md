@@ -200,7 +200,9 @@ Transactions and the audit log). For a new write endpoint:
    `locales/ar/audit.json` (Arabic in the verbal-noun form, e.g. "تعديل بيانات الموظف {entity}"), and a
    label under `fields.` for any new field. The shared tests fail on a key without a sentence in either
    language, or a sentence without a key.
-2. Put `@Audited('<action>')` on the controller handler.
+2. Put `@Audited('<action>')` on the controller handler. A handler whose one write is one of
+   several actions, decided by the data, names them all — `@Audited('<action>', '<other>')` (the
+   website's submission: a new application, or "applied again" for a duplicate); one must be recorded.
 3. In the service, inside the handler's transaction, call
    `audit.record({ action, entity: { type, id, label }, before, after })` — the repositories it
    writes with must use `TransactionHost` (`txHost.tx`) so the change and the entry commit together.

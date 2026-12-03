@@ -12,6 +12,8 @@ import { AuditedInterceptor } from './audited.interceptor';
 class Handlers {
   @Audited('core.settings.update')
   audited(): void {}
+  @Audited('recruitment.application.submit', 'recruitment.application.applied_again')
+  either(): void {}
   plain(): void {}
 }
 
@@ -115,6 +117,35 @@ describe('AuditedInterceptor (D6b)', () => {
     );
     await expect(lastValueFrom(out)).rejects.toThrow('audit insert failed');
     expect(tx.rolledBack).toBe(1);
+  });
+
+  it('@Audited(action, ...or): recording any one of them is enough (a submission, or an "applied again")', async () => {
+    for (const action of ['recruitment.application.submit', 'recruitment.application.applied_again'] as const) {
+      const { interceptor, record, ctx, tx } = setup();
+      const out = interceptor.intercept(
+        ctx('either'),
+        handle(() => {
+          record(action);
+          return { received: true };
+        }),
+      );
+      await expect(lastValueFrom(out)).resolves.toEqual({ received: true });
+      expect(tx).toEqual({ committed: 1, rolledBack: 0 });
+    }
+  });
+
+  it('@Audited(action, ...or): recording none of them → AUDIT_NOT_RECORDED and a rollback', async () => {
+    const { interceptor, record, ctx, tx } = setup();
+    const out = interceptor.intercept(
+      ctx('either'),
+      handle(() => {
+        record('core.stage.create');
+        return { received: true };
+      }),
+    );
+    const e = await errorOf(lastValueFrom(out));
+    expect((e as CodedException).code).toBe(ErrorCode.AUDIT_NOT_RECORDED);
+    expect(tx).toEqual({ committed: 0, rolledBack: 1 });
   });
 
   it('a handler without @Audited passes straight through, with no transaction', async () => {

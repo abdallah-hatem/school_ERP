@@ -71,11 +71,37 @@ describe('every write endpoint declares its audit (D6)', () => {
     expect(unauditedServiceKeyWrites(writes)).toEqual([]);
   });
 
-  it('every @Audited action is a registry key', () => {
+  it('every @Audited action — and every alternative it names — is a registry key', () => {
     const unknown = writes
-      .filter((w) => w.declaration.kind === 'audited' && !isAuditAction(w.declaration.action))
+      .filter(
+        (w) =>
+          w.declaration.kind === 'audited' &&
+          ![w.declaration.action, ...w.declaration.or].every((action) => isAuditAction(action)),
+      )
       .map((w) => w.route);
     expect(unknown).toEqual([]);
+  });
+
+  it('the website’s submission may record a new application or an "applied again" (T9)', () => {
+    const submit = writes.find((w) => /^POST \/internal\/website\/v1\/jobs\/:publicId\/applications/.test(w.route));
+    expect(submit?.declaration).toEqual({
+      kind: 'audited',
+      action: 'recruitment.application.submit',
+      or: ['recruitment.application.applied_again'],
+    });
+  });
+
+  it('auditDeclarationOf names the alternatives (none for a single action)', () => {
+    class Handlers {
+      @Audited('hr.employee.update') one(): void {}
+      @Audited('recruitment.application.submit', 'recruitment.application.applied_again') either(): void {}
+    }
+    expect(auditDeclarationOf(Handlers.prototype.one)).toEqual({ kind: 'audited', action: 'hr.employee.update', or: [] });
+    expect(auditDeclarationOf(Handlers.prototype.either)).toEqual({
+      kind: 'audited',
+      action: 'recruitment.application.submit',
+      or: ['recruitment.application.applied_again'],
+    });
   });
 
   it('settings writes are wired; no handler is left waiting for T28 / T29 (T31)', () => {
