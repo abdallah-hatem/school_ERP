@@ -222,13 +222,39 @@ describe('JobsService — stale actions', () => {
     expect(e.params).toEqual({
       status: JobStatus.CLOSED,
       by: 'Karim',
+      byKind: 'person',
       at: '2027-01-06T09:00:00.000Z',
     });
   });
 
+  it('a status changed by the system (the deadline close) names "System"', async () => {
+    const { service } = setup({
+      job: row({
+        status: JobStatus.CLOSED,
+        closedAt: new Date('2027-01-14T21:59:59.999Z'),
+        closedHow: 'DEADLINE',
+        statusChangedAt: new Date('2027-01-14T22:05:00.000Z'),
+      }),
+    });
+    expect((await refusal(service.publish('job-1'))).params).toMatchObject({
+      by: 'System',
+      byKind: 'system',
+    });
+  });
+
   it('archiving an Open job (the screen still showed it Closed): 409 JOB_STATUS_CHANGED', async () => {
-    const { service } = setup({ job: row({ status: JobStatus.OPEN }) });
+    const { service } = setup({ job: row({ status: JobStatus.OPEN, deadline: null }) });
     expect((await refusal(service.archive('job-1'))).code).toBe(ErrorCode.JOB_STATUS_CHANGED);
+  });
+
+  it('archiving an Open job past its deadline: 409 JOB_CLOSE_FIRST, not a stale-status message', async () => {
+    const { service, updates } = setup({
+      job: row({ status: JobStatus.OPEN }),
+      now: '2027-01-15T08:00:00.000Z',
+    });
+    const e = await refusal(service.archive('job-1'));
+    expect([e.code, e.getStatus()]).toEqual([ErrorCode.JOB_CLOSE_FIRST, 409]);
+    expect(updates).toEqual([]);
   });
 });
 
@@ -442,6 +468,39 @@ describe('JobsService — delete and copy', () => {
     expect(draft.recorded.map((r) => r.action)).toEqual(['recruitment.job.delete']);
   });
 
+  it('G-17 / G-20 — a copy leaves a stage, department or job title hidden since empty', async () => {
+    const { service, repository } = setup({
+      job: row({
+        jobTitleId: 'jt-1',
+        department: { id: DEPT, nameEn: 'T', nameAr: 'ت', isActive: false },
+        stage: { id: PRIMARY, nameEn: 'P', nameAr: 'ب', isActive: false, isNoStage: false },
+        jobTitle: { id: 'jt-1', nameEn: 'Teacher', nameAr: 'معلم', isActive: false },
+      }),
+    });
+    await service.copy('job-1');
+    const [, data] = (repository.create as jest.Mock).mock.calls[0] as [string, JobData];
+    expect(data).toMatchObject({
+      departmentId: null,
+      stageId: null,
+      jobTitleId: null,
+      titleEn: 'Maths teacher',
+    });
+    // The source is only read: no row lock.
+    expect(repository.lock).not.toHaveBeenCalled();
+  });
+
+  it('G-17 — a copy keeps the visible ones', async () => {
+    const { service, repository } = setup({
+      job: row({
+        jobTitleId: 'jt-1',
+        jobTitle: { id: 'jt-1', nameEn: 'Teacher', nameAr: 'معلم', isActive: true },
+      }),
+    });
+    await service.copy('job-1');
+    const [, data] = (repository.create as jest.Mock).mock.calls[0] as [string, JobData];
+    expect(data).toMatchObject({ departmentId: DEPT, stageId: PRIMARY, jobTitleId: 'jt-1' });
+  });
+
   it('E10b / G-17 — copy an Open job with a deadline, and an Archived one: drafts with every field but the deadline', async () => {
     for (const status of [JobStatus.OPEN, JobStatus.ARCHIVED]) {
       const { service, repository, recorded } = setup({ job: row({ status }) });
@@ -486,6 +545,17 @@ describe('JobsService — scope (§2)', () => {
       scope: { kind: 'stages', stageIds: [PRIMARY] },
     });
     expect((await refusal(service.get('job-1'))).code).toBe(ErrorCode.JOB_NOT_FOUND);
+  });
+
+  it('a stage-scoped manager can’t move a job’s stage out of their reach (404), nor clear it', async () => {
+    const { service, updates } = setup({ scope: { kind: 'stages', stageIds: [PRIMARY] } });
+    expect((await refusal(service.update('job-1', { stageId: KG }))).code).toBe(
+      ErrorCode.JOB_NOT_FOUND,
+    );
+    expect((await refusal(service.update('job-1', { stageId: null }))).code).toBe(
+      ErrorCode.JOB_NOT_FOUND,
+    );
+    expect(updates).toEqual([]);
   });
 
   it('a stage-scoped manager can’t create a job outside their stages', async () => {

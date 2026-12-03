@@ -13,7 +13,9 @@ rules below are now enforced by the API:
   has run. Closing it by hand after midnight keeps that time.
 - **§12** — Archiving is refused while any application is still in progress or any hired applicant
   has no employee record, with how many; an archived job can't be edited, reopened or deleted. Only a
-  draft can be deleted. Any job can be copied as a new draft without its deadline or applications.
+  draft can be deleted. Any job can be copied as a new draft without its deadline or applications;
+  a stage, department or job title hidden since is left empty on the copy for HR to choose again.
+  An Open job past its deadline must be closed before it can be archived.
 - **§12** — Once a job has an application, its questions can't be added, removed, reordered, retyped
   or made required / optional; their wording can still be corrected.
 - **§12** — A new job (or a changed stage, department or job title) can't pick a hidden one; one
