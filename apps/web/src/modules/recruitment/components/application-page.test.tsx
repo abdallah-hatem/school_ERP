@@ -67,7 +67,7 @@ describe('Application page — the actions each stage offers', () => {
       application({
         stage: ApplicationStage.INTERVIEW,
         interviewPlace: 'Room 12',
-        actions: { moves: [ApplicationStage.SHORTLISTED, ApplicationStage.OFFER], reject: true, withdraw: true, reopen: false, deleteNow: false },
+        actions: { moves: [ApplicationStage.SHORTLISTED, ApplicationStage.OFFER], reject: true, withdraw: true, reopen: false, deleteNow: false, createEmployee: false },
       }),
     );
     expect(actions().map((a) => a.name).slice(0, 2)).toEqual(['Make offer', 'Back to shortlisted']);
@@ -82,7 +82,7 @@ describe('Application page — the actions each stage offers', () => {
         decidedFromStage: ApplicationStage.INTERVIEW,
         decidedAt: '2027-02-10T08:00:00.000Z',
         rejectionReason: 'NOT_A_FIT',
-        actions: { moves: [], reject: false, withdraw: false, reopen: true, deleteNow: true },
+        actions: { moves: [], reject: false, withdraw: false, reopen: true, deleteNow: true, createEmployee: false },
       }),
     );
     expect(actions()).toEqual([
@@ -100,7 +100,7 @@ describe('Application page — the actions each stage offers', () => {
       application({
         stage: ApplicationStage.HIRED,
         employeeId: '00000000-0000-4000-8000-000000000900',
-        actions: { moves: [], reject: false, withdraw: false, reopen: false, deleteNow: false },
+        actions: { moves: [], reject: false, withdraw: false, reopen: false, deleteNow: false, createEmployee: false },
       }),
     );
     expect(actions()[0]).toEqual({ name: 'Back to offer', disabled: true });
@@ -112,7 +112,7 @@ describe('Application page — the actions each stage offers', () => {
       application({
         job: { ...application().job, status: JobStatus.ARCHIVED },
         stage: ApplicationStage.REJECTED,
-        actions: { moves: [], reject: false, withdraw: false, reopen: false, deleteNow: true },
+        actions: { moves: [], reject: false, withdraw: false, reopen: false, deleteNow: true, createEmployee: false },
       }),
     );
     expect(screen.getAllByText('The job is archived — its applications are read-only.').length).toBeGreaterThanOrEqual(3);
@@ -135,7 +135,7 @@ describe('Application page — the actions each stage offers', () => {
     renderPage(
       application({
         stage: ApplicationStage.SHORTLISTED,
-        actions: { moves: [ApplicationStage.NEW, ApplicationStage.INTERVIEW], reject: true, withdraw: true, reopen: false, deleteNow: false },
+        actions: { moves: [ApplicationStage.NEW, ApplicationStage.INTERVIEW], reject: true, withdraw: true, reopen: false, deleteNow: false, createEmployee: false },
       }),
     );
     expect(actions()).toEqual([
@@ -152,7 +152,7 @@ describe('Application page — the actions each stage offers', () => {
     renderPage(
       application({
         stage: ApplicationStage.OFFER,
-        actions: { moves: [ApplicationStage.INTERVIEW, ApplicationStage.HIRED], reject: true, withdraw: true, reopen: false, deleteNow: false },
+        actions: { moves: [ApplicationStage.INTERVIEW, ApplicationStage.HIRED], reject: true, withdraw: true, reopen: false, deleteNow: false, createEmployee: false },
       }),
     );
     expect(actions()).toEqual([

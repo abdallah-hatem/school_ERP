@@ -124,6 +124,7 @@ export function application(overrides: Partial<Application> = {}): Application {
     interviewAt: null,
     interviewPlace: null,
     employeeId: null,
+    employee: null,
     stageChange: null,
     deletionReason: null,
     deletionNote: null,
@@ -131,7 +132,7 @@ export function application(overrides: Partial<Application> = {}): Application {
     notes: [],
     ratings: { average: null, count: 0, mine: null, items: [] },
     otherApplications: [],
-    actions: { moves: [ApplicationStage.SHORTLISTED], reject: true, withdraw: true, reopen: false, deleteNow: false },
+    actions: { moves: [ApplicationStage.SHORTLISTED], reject: true, withdraw: true, reopen: false, deleteNow: false, createEmployee: false },
     ...overrides,
   };
 }

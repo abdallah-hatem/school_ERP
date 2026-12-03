@@ -289,6 +289,13 @@ export const rejectRemainingSchema = z
 export type RejectRemainingInput = z.input<typeof rejectRemainingSchema>;
 export type RejectRemainingParsed = z.output<typeof rejectRemainingSchema>;
 
+/**
+ * `POST /recruitment/applications/:id/employee-link` (G-24): link a Hired application to an
+ * employee who is already in HR (a former employee, or one HR added by hand).
+ */
+export const applicationEmployeeLinkSchema = z.object({ employeeId: z.string().uuid() }).strict();
+export type ApplicationEmployeeLinkInput = z.input<typeof applicationEmployeeLinkSchema>;
+
 /** `POST /recruitment/applications/:id/notes` (append-only). */
 export const applicationNoteSchema = z.object({ text: z.string().trim().min(1).max(L.noteMax) });
 export type ApplicationNoteInput = z.input<typeof applicationNoteSchema>;

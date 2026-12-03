@@ -1,4 +1,4 @@
-import type { WorkSystem } from '../enums';
+import type { EmployeeStatus, WorkSystem } from '../enums';
 import type { IsoDate, IsoDateTime, ListPage, Uuid } from '../types/common';
 import type {
   ApplicationDeletionReason,
@@ -218,6 +218,12 @@ export interface ApplicationActions {
   withdraw: boolean;
   reopen: boolean;
   deleteNow: boolean;
+  /**
+   * Create employee record (plan T6, G-2): a Hired application with no employee record yet — always,
+   * no waiting for a start day. The screen also needs `recruitment.applications.manage` and
+   * `hr.employees.create`.
+   */
+  createEmployee: boolean;
 }
 
 /** One application with everything its page shows (`GET /recruitment/applications/:id`). */
@@ -232,6 +238,11 @@ export interface Application extends ApplicationListItem {
   interviewAt: IsoDateTime | null;
   interviewPlace: string | null;
   employeeId: Uuid | null;
+  /**
+   * The employee record created from it (plan T6): "Employee record: EMP-0123 · Name", a link for
+   * whoever may open the employee. Null until one is created.
+   */
+  employee: ApplicationEmployee | null;
   /** Who last moved it and when; null while it has never moved. */
   stageChange: JobChange | null;
   deletionReason: ApplicationDeletionReason | null;
@@ -241,6 +252,39 @@ export interface Application extends ApplicationListItem {
   ratings: ApplicationRatingSummary & { mine: number | null; items: ApplicationPersonRating[] };
   otherApplications: ApplicationOther[];
   actions: ApplicationActions;
+}
+
+/** The employee record created from (or linked to, G-24) a hired application (plan T6). */
+export interface ApplicationEmployee {
+  id: Uuid;
+  code: string;
+  nameEn: string;
+  nameAr: string;
+  /** Inactive: the employee has left since (the screen says so). */
+  status: EmployeeStatus;
+}
+
+/**
+ * `GET /recruitment/applications/:id/employee-draft` (plan T6, spec → Hired → employee) — what the
+ * Add employee form opens with for a Hired application that has no employee record yet. The name
+ * goes in the field of its script (`applicantNameFields`: Arabic letters → `nameAr`, else `nameEn`;
+ * the other empty, for HR to type). From the job: its stage (as the main stage), department and job
+ * title — each only while visible (an item hidden since is null, for HR to pick; a job with no job
+ * title → null, HR picks it in the form, where it stays required — G-3) — and the work system (its
+ * employment type). Everything else is HR's to fill, as for any new employee (§3).
+ */
+export interface EmployeeDraft {
+  applicationId: Uuid;
+  reference: string;
+  nameEn: string;
+  nameAr: string;
+  phone: string;
+  email: string | null;
+  nationalId: string | null;
+  stageId: Uuid | null;
+  departmentId: Uuid | null;
+  jobTitleId: Uuid | null;
+  workSystem: WorkSystem | null;
 }
 
 /** `POST /recruitment/jobs/:id/applications/reject` — how many were rejected and skipped (already rejected). */
