@@ -56,10 +56,10 @@ describe('Applications tab', () => {
     expect(screen.getAllByRole('link', { name: 'Open the CV of APP-0001 (PDF)' }).length).toBeGreaterThan(0);
   });
 
-  it('only applications in progress can be ticked; an archived job has no tick boxes', () => {
+  it('only applications in progress can be ticked (others greyed); an archived job has no tick boxes', () => {
     renderTab([row(1), row(2, { stage: ApplicationStage.HIRED })]);
     expect(screen.getAllByRole('checkbox', { name: 'Select APP-0001' }).length).toBeGreaterThan(0);
-    expect(screen.queryAllByRole('checkbox', { name: 'Select APP-0002' })).toHaveLength(0);
+    for (const box of screen.getAllByRole('checkbox', { name: 'Select APP-0002' })) expect((box as HTMLButtonElement).disabled).toBe(true);
     cleanup();
     renderTab([row(1)], { archived: true });
     expect(screen.queryAllByRole('checkbox', { name: 'Select APP-0001' })).toHaveLength(0);
