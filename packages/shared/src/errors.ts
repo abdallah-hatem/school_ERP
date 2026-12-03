@@ -293,6 +293,8 @@ export const ErrorCode = {
    * system), `params.at` (ISO instant).
    */
   JOB_STATUS_CHANGED: 'JOB_STATUS_CHANGED',
+  /** Archive refused on an Open job whose deadline has passed (the nightly close hasn't run): close it first. */
+  JOB_CLOSE_FIRST: 'JOB_CLOSE_FIRST',
   /** Only a draft can be deleted (it never had an application). */
   JOB_NOT_DRAFT: 'JOB_NOT_DRAFT',
   /** After the first application only the questions' labels may change (edge case 7). */

@@ -541,8 +541,67 @@ describe('Recruitment jobs (e2e)', () => {
       expect(res.body.params).toEqual({
         status: 'CLOSED',
         by: 'Karim',
+        byKind: 'person',
         at: '2027-01-06T09:30:00.000Z',
       });
+    });
+
+    it('two closes at the same moment: one closes (one entry), the other is a 200 no-op', async () => {
+      const job = await draft({ deadline: null });
+      await act(job.id, 'publish').expect(200);
+      const [a, b] = await Promise.all([act(job.id, 'close'), act(job.id, 'close')]);
+      expect([a.status, b.status]).toEqual([200, 200]);
+      expect([a.body.data.status, b.body.data.status]).toEqual(['CLOSED', 'CLOSED']);
+      expect(await entries(job.id, 'recruitment.job.close')).toHaveLength(1);
+    });
+
+    it('archive an Open job past its deadline (the nightly close not run): 409 JOB_CLOSE_FIRST', async () => {
+      const job = await draft({ deadline: '2027-01-14' });
+      await act(job.id, 'publish').expect(200);
+      at('2027-01-15T08:00:00.000Z');
+      const res = await act(job.id, 'archive').expect(409);
+      expect(res.body.error).toBe(ErrorCode.JOB_CLOSE_FIRST);
+      expect((await getJob(job.id)).status).toBe('OPEN');
+    });
+
+    it('G-17 / G-20 — a copy leaves a stage, department or job title hidden since empty', async () => {
+      const mk = async (path: string) =>
+        (
+          await http(app)
+            .post(path)
+            .send({ nameEn: unique('x'), nameAr: unique('س') })
+            .expect(201)
+        ).body.data.id as string;
+      const [dept, title] = [await mk('/hr/departments'), await mk('/hr/job-titles')];
+      const stage = (
+        await db.stage.create({ data: { nameEn: unique('Gone'), nameAr: unique('زائل') } })
+      ).id;
+      const source = await draft({ departmentId: dept, jobTitleId: title, stageId: stage });
+      await db.department.update({ where: { id: dept }, data: { isActive: false } });
+      await db.jobTitle.update({ where: { id: title }, data: { isActive: false } });
+      await db.stage.update({ where: { id: stage }, data: { isActive: false } });
+      try {
+        const copy = (await act(source.id, 'copy').expect(201)).body.data as Job;
+        jobs.push(copy.id);
+        expect(copy).toMatchObject({
+          status: 'DRAFT',
+          department: null,
+          stage: null,
+          jobTitle: null,
+        });
+        expect(copy.titleEn).toBe(source.titleEn);
+        // The source keeps them (G-20).
+        expect(await getJob(source.id)).toMatchObject({
+          department: { id: dept, isActive: false },
+          stage: { id: stage, isActive: false },
+          jobTitle: { id: title, isActive: false },
+        });
+      } finally {
+        await db.recruitmentJob.deleteMany({ where: { id: source.id } });
+        await db.department.deleteMany({ where: { id: dept } });
+        await db.jobTitle.deleteMany({ where: { id: title } });
+        await db.stage.deleteMany({ where: { id: stage } });
+      }
     });
   });
 
@@ -860,6 +919,40 @@ describe('Recruitment jobs (e2e)', () => {
       await as(laila, () => http(app).get(`/recruitment/jobs/${moved.id}`).expect(404));
       await http(app).patch(`/recruitment/jobs/${moved.id}`).send({ stageId: primary }).expect(200);
       await as(laila, () => http(app).get(`/recruitment/jobs/${moved.id}`).expect(200));
+    });
+
+    it('a stage-scoped manager can’t move a job’s stage out of their reach', async () => {
+      const role = await db.role.create({
+        data: {
+          key: unique('primary_recruiter'),
+          nameEn: unique('Primary recruiter'),
+          nameAr: unique('موظف توظيف'),
+          permissions: {
+            create: [
+              { permissionKey: 'recruitment.jobs.view', scope: 'own_stage' },
+              { permissionKey: 'recruitment.jobs.manage', scope: 'own_stage' },
+            ],
+          },
+        },
+      });
+      try {
+        const recruiter = await newUser('Recruiter', [], await employee(primary));
+        await db.userRoleAssignment.create({ data: { userId: recruiter, roleId: role.id } });
+        const job = await draft({ stageId: primary });
+        await as(recruiter, async () => {
+          await http(app).patch(`/recruitment/jobs/${job.id}`).send({ openings: 2 }).expect(200);
+          expect(
+            (await http(app).patch(`/recruitment/jobs/${job.id}`).send({ stageId: kg }).expect(404))
+              .body.error,
+          ).toBe(ErrorCode.JOB_NOT_FOUND);
+          await http(app).patch(`/recruitment/jobs/${job.id}`).send({ stageId: null }).expect(404);
+          await http(app).get(`/recruitment/jobs/${kgJob.id}`).expect(404);
+        });
+        expect(await getJob(job.id)).toMatchObject({ stage: { id: primary }, openings: 2 });
+      } finally {
+        await db.userRoleAssignment.deleteMany({ where: { roleId: role.id } });
+        await db.role.delete({ where: { id: role.id } });
+      }
     });
 
     it('G-19 — no recruitment permission at all: the guard’s 403 on every endpoint', async () => {
