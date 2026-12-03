@@ -406,35 +406,63 @@ later as more of its modules.
  applicant's browser ──https──▶ Cloudflare ──▶ Traefik ──▶ website (Next.js)
                                                               │ server only, Authorization: Service <key>
                                                               ▼ the environment's Docker network
-                                                        API  /internal/website/v1/*
- internet ──▶ Cloudflare ──▶ Traefik ──✗ /internal/*   (never routed from outside)
+                                          API internal listener :INTERNAL_PORT  /internal/website/v1/*
+ internet ──▶ Cloudflare ──▶ Traefik ──▶ API public listener :PORT  (/internal/* → 404: not there)
 ```
 
 ### The rule: no public ERP endpoint
 
 - **The applicant's browser only ever talks to the website.** The website's **server** calls the
-  ERP API **server-to-server over the environment's internal Docker network** (`ERP_INTERNAL_URL`,
-  the API container's internal address), never through Cloudflare or the public hostname.
-- **The ERP gets no public endpoint for it.** The internal routes live under `/internal/website/v1/`
-  and are reachable only (1) from inside the server — Traefik's public router for the API excludes
-  `/internal/*`; (2) from a private socket peer (loopback, unique-local, RFC 1918) carrying no
-  Cloudflare or Traefik forwarding header; (3) with the **service key**. Any failure is one
-  **401 `SERVICE_KEY_INVALID`** (the cause is logged, never the key). §2's list of public things
-  (sign-in, the sign-in page's name and logo, app icons, `/health`) doesn't grow.
+  ERP API **server-to-server over the environment's internal Docker network** (`ERP_INTERNAL_URL`
+  = `http://<api-container>:<INTERNAL_PORT>`), never through Cloudflare or the public hostname.
+- **Two listeners** (lead's decision, 2026-12-03, after the T8 security review). The API listens on
+  `PORT` (public, behind Traefik) and on **`INTERNAL_PORT`** (the internal listener: no proxy
+  routes to it, never published on the host). The `@ServiceKey` routes exist **only on the
+  internal listener**; on it **nothing else** exists. So the separation doesn't depend on how a
+  proxy is configured: a Traefik rule spelled wrong, an nginx that adds no `X-Forwarded-*`,
+  Docker's userland proxy (which makes outside callers look like a private peer), a `StripPrefix`
+  (`/apiinternal/…` → `/internal/…`) — all still reach only the public listener, where those routes
+  aren't.
+  - On the **public** listener every `/internal/*` path — any case (`/INTERNAL/…`), extra slashes,
+    encoding — answers exactly like a route that doesn't exist: 404 `Cannot <METHOD> <url>`, the
+    envelope's `NOT_FOUND`, even with a valid key.
+  - On the **internal** listener anything but a `@ServiceKey` route (`/health`, `/hr/…`, `/files/…`)
+    is the same 404.
+  - Still checked there, as defence in depth: (1) a private socket peer (loopback, unique-local,
+    RFC 1918) carrying no Cloudflare or proxy forwarding header; (2) the **service key**. Any
+    failure is one **401 `SERVICE_KEY_INVALID`** (the cause is logged, never the key) — that code
+    is answered on the internal listener only. §2's list of public things (sign-in, the sign-in
+    page's name and logo, app icons, `/health`) doesn't grow.
+- **How** (`app.setup.ts` → `startInternalListener`, `common/security/internal-listener.ts`): one
+  Nest app, two HTTP servers over the same Express handler. The second server marks each request
+  it receives (a symbol on the request object — no header or path can set it) before Express sees
+  it, and the guards read the mark. Chosen over a second Nest app sharing the modules because that
+  would run everything twice — scheduled jobs, the outbox, event listeners, a second database
+  pool — and over a path filter in a proxy because the point is not to depend on one.
+  `INTERNAL_PORT` is required when `WEBSITE_SERVICE_KEY` is set and must differ from `PORT`; unset,
+  there is no internal listener (and so no service-key route anywhere).
 - **`@ServiceKey('website')`** (built, T8) is a third kind of handler declaration beside
   `@Permission`, `@SignedIn` and `@Public`, checked by the same controller scans: exactly one
   declaration per handler, so a route can't take both a session and the key (E48); a `@ServiceKey`
   route must live under its caller's prefix (`SERVICE_KEY_ROUTE_PREFIX`: `/internal/website/v1/`),
   and nothing else may live under `/internal/`; and every write made with the key is `@Audited`
   (`permission-declarations.spec.ts`, `audit-declarations.spec.ts`).
-- **The guards** (`core/auth/service-key/`): `ServiceKeyGuard` is the **first** global guard,
-  before `JwtAuthGuard` (which skips `@ServiceKey` routes), so a key sent anywhere is judged by it.
-  On a `@ServiceKey` route: no key configured → 404, the same as a route that doesn't exist; a
-  forwarding header or a public peer or a missing or wrong key → 401 `SERVICE_KEY_INVALID` (a
-  session cookie there is never looked at); passed → the request carries `serviceCaller`, which
-  `PermissionGuard` requires on that route and the audit log records as the actor. On any other
-  route, `Authorization: Service …` → the same 401 (the key isn't a session and holds no
-  permission key). The log line names the cause (`missing`, `wrong`, `public-peer`, `forwarded`,
+- **The guards, in order** (`core/auth/service-key/`, registered in `app.module.ts`):
+  1. `ServiceKeyGuard` — internal listener only: not a `@ServiceKey` route, or no key configured →
+     404; misplaced route, forwarding header, public peer, missing or wrong key → 401
+     `SERVICE_KEY_INVALID` (a session cookie there is never looked at); passed → the request
+     carries `serviceCaller`. It runs before the rate limits so T9's `website` bucket trusts
+     `X-Applicant-Ip` only on a request whose key already passed.
+  2. `JwtAuthGuard` (skips `@ServiceKey` routes).
+  3. `RateLimitGuard` — after the session guard on purpose: signed-in callers are counted per user
+     (a whole school may share one IP). A `Service` header with no session is refused by the
+     session guard as any bad credential is, before any service-key code runs.
+  4. `PublicServiceKeyGuard` — public listener only, after the count: a `@ServiceKey` route → 404;
+     `Authorization: Service …` on any other route → the plain **401 `UNAUTHORIZED`** of any bad
+     credential, logged at debug only (no WARN flood from junk).
+  5. `PermissionGuard` — a `@ServiceKey` route passes only with `serviceCaller` set.
+  A `@ServiceKey` handler reached outside HTTP is refused (closed by default). The WARN line on the
+  internal listener names the cause (`missing`, `wrong`, `public-peer`, `forwarded`,
   `not-a-service-route`), the method, path and peer — never the header or the key.
 - **The peer is the TCP socket's** (`req.socket.remoteAddress`), never `req.ip`: with
   `TRUST_PROXY` set, `req.ip` follows `X-Forwarded-For`, which a caller writes. An IPv4 peer on a
@@ -445,10 +473,13 @@ later as more of its modules.
 
 ### The service key
 
-- One random secret (≥ 32 bytes) per school deployment per environment. The website holds it as
-  `ERP_SERVICE_KEY`; the API accepts `WEBSITE_SERVICE_KEY` and, during a rotation,
-  `WEBSITE_SERVICE_KEY_NEXT` (compared as SHA-256 digests with `timingSafeEqual`). The API's env
-  validation refuses a short key; **unset, `/internal/*` is 404** (a deployment without a website).
+- One random secret (≥ 32 bytes, at least 16 different characters) per school deployment per
+  environment. The website holds it as `ERP_SERVICE_KEY`; the API accepts `WEBSITE_SERVICE_KEY` and,
+  during a rotation, `WEBSITE_SERVICE_KEY_NEXT` (compared as SHA-256 digests with
+  `timingSafeEqual`). The API's env validation refuses a short key, a placeholder (one repeated
+  character, under 16 different ones), a next key equal to the current one, or a key without
+  `INTERNAL_PORT` — naming the variable, never printing the value; **unset, `/internal/*` is 404**
+  (a deployment without a website).
 - Only the website's server reads it: `apps/website/src/lib/erp.ts` is `server-only`, and a guard
   test fails on any other file reading the key or calling the ERP. It never reaches a browser, a
   bundle, a log or error tracking.
@@ -461,35 +492,24 @@ later as more of its modules.
   the applicant. Reads aren't recorded (§9), like every other read.
 - **Rate limits:** a `website` bucket in `common/rate-limit`, counted by the applicant IP the website
   forwards in `X-Applicant-Ip` (trusted only on a request that passed the key) plus a total ceiling —
-  a backstop behind the website's own, stricter limits. **Not built yet:** it comes with the
-  submission route (T9), whose per-IP figure is twice a recruitment setting. Until then a
-  service-key route counts in `global` like any signed-out caller (per client IP — the website
-  container's address).
+  a backstop behind the website's own, stricter limits. **Not built yet — T9 must add it** with the
+  submission route (its per-IP figure is twice a recruitment setting); T9 can't ship without it.
+  Until then a service-key route counts in `global` like any signed-out caller (per client IP — the
+  website container's address).
 
-### Keeping `/internal/*` off the internet (Traefik)
+### The internal port and the proxy
 
-Layer (1) is the proxy's; the app's own checks (layers 2 and 3) hold even if it is misconfigured.
-When the server is set up (`deploying-to-vps`), the API's **public** Traefik router in Coolify gets
-a rule that never matches the internal paths, **case-insensitively** — Express matches routes in
-any case (`/INTERNAL/website/v1/jobs` reaches the same handler), while Traefik's `PathPrefix` is
-case-sensitive:
+The separation is the app's (two listeners), not the proxy's. What the server setup must do:
 
-```
-# the API's public router (Coolify → the API app → labels); <prefix> is the path it serves under
-traefik.http.routers.<api>.rule=Host(`erp.<school-domain>`) && PathPrefix(`<prefix>`) && !PathRegexp(`(?i)^<prefix>/+internal(/|$)`)
-```
-
-- **No other router** (the web app's, the website's, a catch-all) may forward to the API's port: the
-  website reaches the API only by its container name on the environment's Docker network
-  (`ERP_INTERNAL_URL=http://<api-container>:3001`), never through Traefik or Cloudflare.
-- **Never strip the forwarding headers** in a Traefik middleware (`customRequestHeaders` blanking
-  `X-Forwarded-For`, `X-Real-Ip`): Traefik adds them to every request it forwards, and they are what
-  makes the API refuse a request that came through it (layer 2) even if the router rule is wrong.
-- The API container publishes **no host port** (Coolify's "Ports Exposes" only, no "Ports
-  Mappings"), so nothing outside the Docker networks reaches it except through Traefik.
-- **Checked on dev when T20 deploys the website:** `curl -i https://dev.erp.<school-domain>/api/internal/website/v1/jobs`
-  and the same with `/INTERNAL/` and `//internal/` → Traefik's 404 (not the API's envelope); the
-  website's pages load (it reaches the API inside). Recorded in `docs/SERVER.md` with the router rule.
+- **Never route to `INTERNAL_PORT`**: no Traefik router, label or service in Coolify points at it;
+  the API's public router targets `PORT` only.
+- **Never publish it**: no host port mapping for the API at all (Coolify's "Ports Exposes" only).
+  The website reaches it by container name on the environment's Docker network.
+- **Checked on dev when T20 deploys the website**, from outside: `curl -i` on
+  `https://dev.erp.<school-domain>/api/internal/website/v1/jobs`, the same with `/INTERNAL/`,
+  `//internal/` and `/apiinternal/website/v1/jobs` → 404 each (no `SERVICE_KEY_INVALID` ever seen
+  from outside); `nc -z <server-ip> <INTERNAL_PORT>` from outside → refused; the website's pages
+  load (it reaches the internal listener inside). Recorded in `docs/SERVER.md`.
 
 ### The internal API (v1)
 

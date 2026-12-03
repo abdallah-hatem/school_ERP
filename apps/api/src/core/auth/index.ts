@@ -1,5 +1,5 @@
 export { AuthModule } from './auth.module';
-export { ServiceKeyGuard } from './service-key/service-key.guard';
+export { PublicServiceKeyGuard, ServiceKeyGuard } from './service-key/service-key.guard';
 export { ServiceKeyModule } from './service-key/service-key.module';
 export {
   SERVICE_KEY_PEER,

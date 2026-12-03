@@ -5,7 +5,7 @@ import {
   Inject,
   Injectable,
   Logger,
-  NotFoundException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { PATH_METADATA } from '@nestjs/common/constants';
 import { ErrorCode } from '@school-erp/shared';
@@ -17,22 +17,29 @@ import {
   type ServiceKeyRequest,
 } from '../../../common/decorators/service-key.decorator';
 import { CodedException } from '../../../common/errors/coded.exception';
+import { isInternalListener, routeNotFound } from '../../../common/security/internal-listener';
 import { serviceKeyFrom, serviceKeyRefusal, underPrefix, type ServiceKeyRefusal } from './service-key.pure';
 import { SERVICE_KEY_PEER, SERVICE_KEYS, type PeerOf, type ServiceKeysByCaller } from './service-key.tokens';
 
-/**
- * The service-key check (docs/ARCHITECTURE.md → Public website and the internal service API),
- * registered as the first `APP_GUARD`, before `JwtAuthGuard` (which skips `@ServiceKey` routes):
+/*
+ * Service keys (docs/ARCHITECTURE.md → Public website and the internal service API). Two guards,
+ * one per listener, so each runs where it should:
  *
- * - a `@ServiceKey(caller)` route on a deployment without that caller's key → 404, as if the route
- *   didn't exist (no website here);
- * - otherwise it passes only from a private socket peer, with no proxy forwarding header, carrying
- *   `Authorization: Service <key>` with the current or the next key — else 401
- *   `SERVICE_KEY_INVALID`, the same answer for every cause (a session cookie included: it isn't
- *   looked at). The cause is logged, never the key. A passed request carries `serviceCaller`, which
- *   the permission guard and the audit log read;
- * - any other route sent a `Service` key → the same 401 (the key isn't a session).
+ * - `ServiceKeyGuard` — the **first** global guard, acting only on requests that came in on the
+ *   internal listener (`INTERNAL_PORT`): there only `@ServiceKey` routes exist (anything else →
+ *   the 404 of a route that doesn't exist), and they pass only from a private socket peer, with no
+ *   proxy forwarding header, carrying the current or next key — else 401 `SERVICE_KEY_INVALID`,
+ *   one answer for every cause, the cause logged (WARN), never the key. It runs before the
+ *   rate limits so the website bucket (T9) can trust `X-Applicant-Ip` only on a request whose key
+ *   already passed.
+ * - `PublicServiceKeyGuard` — after `JwtAuthGuard` and `RateLimitGuard`, so nothing here runs
+ *   before a public caller is counted: a `@ServiceKey` route reached on the public listener → 404
+ *   (it doesn't exist there, whatever key is sent); a `Service` key on any other route → the plain
+ *   401 `UNAUTHORIZED` of any bad credential, logged at debug only (no log flooding).
+ *
+ * Outside HTTP a `@ServiceKey` handler is refused (closed by default).
  */
+
 @Injectable()
 export class ServiceKeyGuard implements CanActivate {
   private readonly logger = new Logger('ServiceKey');
@@ -43,22 +50,23 @@ export class ServiceKeyGuard implements CanActivate {
   ) {}
 
   canActivate(context: ExecutionContext): boolean {
-    if (context.getType() !== 'http') return true;
-    const req = context.switchToHttp().getRequest<Request & ServiceKeyRequest>();
     const caller = serviceKeyCallerOf(context.getHandler(), context.getClass());
-
-    if (!caller) {
-      if (serviceKeyFrom(req.headers.authorization) !== null) this.refuse(req, 'not-a-service-route');
+    if (context.getType() !== 'http') {
+      if (caller) throw new UnauthorizedException();
       return true;
     }
+    const req = context.switchToHttp().getRequest<Request & ServiceKeyRequest>();
+    if (!isInternalListener(req)) return true;
 
+    // The internal listener serves nothing but service-key routes.
+    if (!caller) throw routeNotFound(req);
     const keys = this.keys[caller];
-    if (!keys) throw new NotFoundException(`Cannot ${req.method} ${req.path}`);
+    // No key here: this deployment has no website, the route doesn't exist.
+    if (!keys) throw routeNotFound(req);
     // A @ServiceKey route outside its caller's prefix is a mistake the scan fails on; closed here too.
     if (!underPrefix(routePathOf(context), SERVICE_KEY_ROUTE_PREFIX[caller])) {
       this.refuse(req, 'not-a-service-route');
     }
-
     const refusal = serviceKeyRefusal(
       { authorization: req.headers.authorization, headers: req.headers, peer: this.peerOf(req) },
       keys,
@@ -74,6 +82,28 @@ export class ServiceKeyGuard implements CanActivate {
       `${req.method} ${req.path} refused (${cause}) from ${this.peerOf(req) ?? 'unknown peer'}`,
     );
     throw new CodedException(HttpStatus.UNAUTHORIZED, ErrorCode.SERVICE_KEY_INVALID);
+  }
+}
+
+@Injectable()
+export class PublicServiceKeyGuard implements CanActivate {
+  private readonly logger = new Logger('ServiceKey');
+
+  canActivate(context: ExecutionContext): boolean {
+    const caller = serviceKeyCallerOf(context.getHandler(), context.getClass());
+    if (context.getType() !== 'http') {
+      if (caller) throw new UnauthorizedException();
+      return true;
+    }
+    const req = context.switchToHttp().getRequest<Request>();
+    if (isInternalListener(req)) return true;
+    // Service-key routes don't exist on the public listener, with or without a key.
+    if (caller) throw routeNotFound(req);
+    if (serviceKeyFrom(req.headers.authorization) !== null) {
+      this.logger.debug(`${req.method} ${req.path}: a service key on a public route`);
+      throw new UnauthorizedException();
+    }
+    return true;
   }
 }
 

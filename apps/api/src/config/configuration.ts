@@ -12,6 +12,8 @@ import {
 export interface AppConfig {
   nodeEnv: NodeEnv;
   port: number;
+  /** The internal listener's port (service-key routes only); null: none. */
+  internalPort: number | null;
   databaseUrl: string;
   corsOrigin: string;
   uploadsDir: string;
@@ -51,6 +53,7 @@ export const configuration = (): AppConfig => {
   return {
     nodeEnv: env.NODE_ENV,
     port: env.PORT,
+    internalPort: env.INTERNAL_PORT ?? null,
     databaseUrl: env.DATABASE_URL,
     corsOrigin: env.CORS_ORIGIN,
     uploadsDir: env.UPLOADS_DIR,

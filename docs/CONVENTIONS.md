@@ -235,7 +235,8 @@ The API refuses anything undeclared (403) and CI fails on it (`docs/ARCHITECTURE
    lists them, so adding one changes a test.
 6. A route our own website's server calls (never a browser) is `@ServiceKey('website')` instead of
    any of the three, under `/internal/website/v1/` and nowhere else, and its writes are
-   `@Audited` (the actor is then the website). The scans fail on a misplaced one, on one combined
+   `@Audited` (the actor is then the website). Such routes exist only on the internal listener
+   (`INTERNAL_PORT`); on the public port they are 404. The scans fail on a misplaced one, on one combined
    with another declaration, and on an unaudited write (`docs/ARCHITECTURE.md` → Public website and
    the internal service API).
 

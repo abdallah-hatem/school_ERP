@@ -4,11 +4,12 @@ import { Test } from '@nestjs/testing';
 import { AUTH_COOKIES, ErrorCode, SEED_ADMIN_ROLES } from '@school-erp/shared';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Request } from 'express';
+import request from 'supertest';
 import { AppModule } from '../src/app.module';
-import { configureApp } from '../src/app.setup';
+import { configureApp, internalServerOf, startInternalListener } from '../src/app.setup';
 import { ServiceKey } from '../src/common/decorators/service-key.decorator';
 import { hashPassword } from '../src/common/utils/password.util';
-import { AuditService } from '../src/core/audit';
+import { AuditModule, AuditService } from '../src/core/audit';
 import { Audited } from '../src/core/audit/decorators/audited.decorator';
 import { SERVICE_KEY_PEER } from '../src/core/auth';
 import { DatabaseService } from '../src/database/database.service';
@@ -21,10 +22,12 @@ import { withWebsiteServiceKeys } from './helpers/setup-service-key';
  * `/internal/website/v1/` endpoints come with T9, so this file brings its own test-only routes
  * under that prefix: a read, and a write that records an audit entry the way T9's submission will.
  *
- * Every app here boots with real guards — no signed-in test user — and with its keys from env, the
- * way a deployment gets them: "redeploying with a new key" is booting a new app. Supertest calls
- * over loopback (a private address); a public peer is stood in through `SERVICE_KEY_PEER`, which
- * reads the `x-e2e-peer` header here (the real one reads only the TCP socket).
+ * Every app here boots with real guards — no signed-in test user — and with its keys and
+ * INTERNAL_PORT from env, the way a deployment gets them: "redeploying with a new key" is booting a
+ * new app. Each app has two listeners: the public one (`http(app)`) and the internal one
+ * (`internal(app)`), where alone the service-key routes exist. Supertest calls over loopback (a
+ * private address); a public peer is stood in through `SERVICE_KEY_PEER`, which reads the
+ * `x-e2e-peer` header here (the real one reads only the TCP socket).
  */
 
 const K1 = randomBytes(48).toString('base64');
@@ -67,11 +70,11 @@ class MisplacedTestController {
   }
 }
 
-@Module({ controllers: [WebsiteTestController, MisplacedTestController] })
+@Module({ imports: [AuditModule], controllers: [WebsiteTestController, MisplacedTestController] })
 class ServiceKeyTestModule {}
 
 /** Boots the app with these service keys (unset = undefined), as a deployment with that env would. */
-function boot(keys: { current?: string; next?: string }): Promise<INestApplication> {
+function boot(keys: { current?: string; next?: string; internalPort?: string | null }): Promise<INestApplication> {
   return withWebsiteServiceKeys(keys, async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule, ServiceKeyTestModule] })
       .overrideProvider(SERVICE_KEY_PEER)
@@ -83,8 +86,16 @@ function boot(keys: { current?: string; next?: string }): Promise<INestApplicati
     const app = moduleRef.createNestApplication();
     configureApp(app);
     await app.listen(app.get(ConfigService).getOrThrow<number>('port'));
+    await startInternalListener(app);
     return app;
   });
+}
+
+/** Requests to the app's internal listener (the only place service-key routes exist). */
+function internal(app: INestApplication) {
+  const server = internalServerOf(app);
+  if (!server) throw new Error('this app has no internal listener');
+  return request(server);
 }
 
 const withKey = (key: string) => ({ Authorization: `Service ${key}` });
@@ -133,39 +144,87 @@ describe('service-key authentication (e2e)', () => {
     await app.close();
   });
 
+  describe('two listeners: service-key routes exist only on the internal one', () => {
+    it('the public listener answers 404 to /internal/website/v1/…, even with a valid key, like a route that doesn’t exist', async () => {
+      const unknown = await http(app).get('/no-such-route-anywhere').expect(404);
+      for (const path of [
+        `${INTERNAL}/ping`,
+        `/INTERNAL/website/v1/e2e/ping`,
+        `/Internal/Website/V1/e2e/ping`,
+        `//internal/website/v1/e2e/ping`,
+        `/%69nternal/website/v1/e2e/ping`,
+      ]) {
+        const res = await http(app).get(path).set(withKey(K1));
+        expect([path, res.status]).toEqual([path, 404]);
+        expect(why(res.body)).toEqual(why(unknown.body));
+      }
+      const write = await http(app).post(`${INTERNAL}/records/${randomUUID()}`).set(withKey(K1)).expect(404);
+      expect(why(write.body)).toEqual(why(unknown.body));
+    });
+
+    it('the internal listener serves it with the key, and refuses without it', async () => {
+      const ok = await internal(app).get(`${INTERNAL}/ping`).set(withKey(K1)).expect(200);
+      expect(ok.body).toMatchObject({ success: true, data: { pong: true } });
+      const refused = await internal(app).get(`${INTERNAL}/ping`).expect(401);
+      expect(refused.body).toMatchObject({ error: ErrorCode.SERVICE_KEY_INVALID });
+    });
+
+    it('only service-key routes exist on the internal listener: /health, /hr/employees, /files → 404', async () => {
+      const cookie = await signedInCookie();
+      const unknown = await internal(app).get('/no-such-route-anywhere').expect(404);
+      for (const path of ['/health', '/hr/employees', '/auth/me', '/files/logo/x.png', '/files/contracts/x.pdf']) {
+        const res = await internal(app).get(path).set('Cookie', cookie).set(withKey(K1));
+        expect([path, res.status]).toEqual([path, 404]);
+        expect(why(res.body)).toEqual(why(unknown.body));
+      }
+      // The public listener still serves them.
+      await http(app).get('/health').expect(200);
+    });
+
+    it('INTERNAL_PORT unset: no internal listener at all, and the routes stay 404 on the public one', async () => {
+      const none = await boot({ internalPort: null });
+      try {
+        expect(internalServerOf(none)).toBeUndefined();
+        await http(none).get(`${INTERNAL}/ping`).set(withKey(K1)).expect(404);
+      } finally {
+        await none.close();
+      }
+    });
+  });
+
   describe('service_key_missing_wrong_or_misplaced_is_refused (scenario 32)', () => {
     it('(g) from inside, a private address, with K1 → 200', async () => {
-      const res = await http(app).get(`${INTERNAL}/ping`).set(withKey(K1)).expect(200);
+      const res = await internal(app).get(`${INTERNAL}/ping`).set(withKey(K1)).expect(200);
       expect(res.body).toMatchObject({ success: true, data: { pong: true } });
     });
 
     it('(a) no Authorization → 401 SERVICE_KEY_INVALID', async () => {
-      const res = await http(app).get(`${INTERNAL}/ping`).expect(401);
+      const res = await internal(app).get(`${INTERNAL}/ping`).expect(401);
       expect(res.body).toMatchObject({ success: false, error: ErrorCode.SERVICE_KEY_INVALID });
     });
 
     it('(b) a wrong key → 401 SERVICE_KEY_INVALID', async () => {
-      const res = await http(app).get(`${INTERNAL}/ping`).set(withKey('wrong-key')).expect(401);
+      const res = await internal(app).get(`${INTERNAL}/ping`).set(withKey('wrong-key')).expect(401);
       expect(res.body).toMatchObject({ error: ErrorCode.SERVICE_KEY_INVALID });
     });
 
     it('(c) a signed-in ERP user’s cookie alone → 401 SERVICE_KEY_INVALID (E47)', async () => {
       const cookie = await signedInCookie();
-      // The cookie is a working session elsewhere…
+      // The cookie is a working session on the public listener…
       await http(app).get('/auth/me').set('Cookie', cookie).expect(200);
       // …and means nothing on an internal route, read or write.
-      const read = await http(app).get(`${INTERNAL}/ping`).set('Cookie', cookie).expect(401);
+      const read = await internal(app).get(`${INTERNAL}/ping`).set('Cookie', cookie).expect(401);
       expect(read.body).toMatchObject({ error: ErrorCode.SERVICE_KEY_INVALID });
-      const write = await http(app)
+      const write = await internal(app)
         .post(`${INTERNAL}/records/${randomUUID()}`)
         .set('Cookie', cookie)
         .expect(401);
       expect(write.body).toMatchObject({ error: ErrorCode.SERVICE_KEY_INVALID });
     });
 
-    it('(d) the key on /hr/employees → 401 SERVICE_KEY_INVALID, even beside a valid session (E47)', async () => {
+    it('(d) the key on /hr/employees → the plain 401 UNAUTHORIZED of any bad credential, even beside a valid session (E47)', async () => {
       const res = await http(app).get('/hr/employees').set(withKey(K1)).expect(401);
-      expect(res.body).toMatchObject({ error: ErrorCode.SERVICE_KEY_INVALID });
+      expect(res.body).toMatchObject({ error: ErrorCode.UNAUTHORIZED });
       const cookie = await signedInCookie();
       await http(app).get('/hr/employees').set('Cookie', cookie).expect(200);
       const both = await http(app)
@@ -173,22 +232,23 @@ describe('service-key authentication (e2e)', () => {
         .set('Cookie', cookie)
         .set(withKey(K1))
         .expect(401);
-      expect(both.body).toMatchObject({ error: ErrorCode.SERVICE_KEY_INVALID });
+      expect(both.body).toMatchObject({ error: ErrorCode.UNAUTHORIZED });
     });
 
-    it('the key used outside /internal/website/v1/ — a misplaced @ServiceKey route — → 401', async () => {
-      const res = await http(app).get('/e2e-misplaced').set(withKey(K1)).expect(401);
+    it('the key used outside /internal/website/v1/ — a misplaced @ServiceKey route — → 404 public, 401 internal', async () => {
+      await http(app).get('/e2e-misplaced').set(withKey(K1)).expect(404);
+      const res = await internal(app).get('/e2e-misplaced').set(withKey(K1)).expect(401);
       expect(res.body).toMatchObject({ error: ErrorCode.SERVICE_KEY_INVALID });
     });
 
-    it('(f) K1 from inside but carrying CF-Connecting-IP → 401; X-Forwarded-For from Traefik → 401 (E45)', async () => {
+    it('(f) K1 from inside but carrying CF-Connecting-IP → 401; X-Forwarded-For from a proxy → 401 (E45)', async () => {
       for (const [header, value] of [
         ['CF-Connecting-IP', '41.234.12.9'],
         ['X-Forwarded-For', '41.234.12.9'],
         ['X-Real-Ip', '41.234.12.9'],
         ['Forwarded', 'for=41.234.12.9'],
       ]) {
-        const res = await http(app).get(`${INTERNAL}/ping`).set(withKey(K1)).set(header, value);
+        const res = await internal(app).get(`${INTERNAL}/ping`).set(withKey(K1)).set(header, value);
         expect([header, res.status, res.body.error]).toEqual([
           header,
           401,
@@ -199,19 +259,19 @@ describe('service-key authentication (e2e)', () => {
 
     it('a request from a non-private address with K1 → 401 (E45)', async () => {
       for (const peer of ['41.234.12.9', '::ffff:41.234.12.9', '2001:db8::7']) {
-        const res = await http(app).get(`${INTERNAL}/ping`).set(withKey(K1)).set(PEER_HEADER, peer);
+        const res = await internal(app).get(`${INTERNAL}/ping`).set(withKey(K1)).set(PEER_HEADER, peer);
         expect([peer, res.status, res.body.error]).toEqual([peer, 401, ErrorCode.SERVICE_KEY_INVALID]);
       }
       // The same call from a Docker address passes: only the peer differed.
-      await http(app).get(`${INTERNAL}/ping`).set(withKey(K1)).set(PEER_HEADER, '172.18.0.9').expect(200);
+      await internal(app).get(`${INTERNAL}/ping`).set(withKey(K1)).set(PEER_HEADER, '172.18.0.9').expect(200);
     });
 
     it('one body for every cause — nothing tells a caller which check failed', async () => {
       const causes = await Promise.all([
-        http(app).get(`${INTERNAL}/ping`),
-        http(app).get(`${INTERNAL}/ping`).set(withKey('wrong-key')),
-        http(app).get(`${INTERNAL}/ping`).set(withKey(K1)).set('X-Forwarded-For', '41.234.12.9'),
-        http(app).get(`${INTERNAL}/ping`).set(withKey(K1)).set(PEER_HEADER, '41.234.12.9'),
+        internal(app).get(`${INTERNAL}/ping`),
+        internal(app).get(`${INTERNAL}/ping`).set(withKey('wrong-key')),
+        internal(app).get(`${INTERNAL}/ping`).set(withKey(K1)).set('X-Forwarded-For', '41.234.12.9'),
+        internal(app).get(`${INTERNAL}/ping`).set(withKey(K1)).set(PEER_HEADER, '41.234.12.9'),
       ]);
       const bodies = causes.map((r) => why(r.body as Record<string, unknown>));
       expect(new Set(bodies.map((b) => JSON.stringify(b))).size).toBe(1);
@@ -221,11 +281,14 @@ describe('service-key authentication (e2e)', () => {
     it('(h) WEBSITE_SERVICE_KEY unset → every /internal/* route answers 404, like a route that doesn’t exist (E44)', async () => {
       const none = await boot({});
       try {
-        const ping = await http(none).get(`${INTERNAL}/ping`).set(withKey(K1)).expect(404);
-        const write = await http(none).post(`${INTERNAL}/records/${randomUUID()}`).set(withKey(K1)).expect(404);
-        const unknown = await http(none).get(`${INTERNAL}/nothing-here`).set(withKey(K1)).expect(404);
+        const unknown = await internal(none).get(`${INTERNAL}/nothing-here`).set(withKey(K1)).expect(404);
+        const ping = await internal(none).get(`${INTERNAL}/ping`).set(withKey(K1)).expect(404);
+        const write = await internal(none).post(`${INTERNAL}/records/${randomUUID()}`).set(withKey(K1)).expect(404);
         expect(why(ping.body)).toEqual(why(unknown.body));
-        expect(why(write.body)).toMatchObject({ error: unknown.body.error });
+        expect(why(write.body)).toEqual(why(unknown.body));
+        // Nest's own words, with the path as sent.
+        expect(ping.body.path).toBe(`${INTERNAL}/ping`);
+        await http(none).get(`${INTERNAL}/ping`).set(withKey(K1)).expect(404);
         // The rest of the API is unaffected.
         await http(none).get('/health').expect(200);
       } finally {
@@ -234,7 +297,7 @@ describe('service-key authentication (e2e)', () => {
     });
 
     it('(h) a 16-byte key → the API refuses to start', async () => {
-      await expect(boot({ current: randomBytes(8).toString('hex') })).rejects.toThrow(
+      await expect(boot({ current: randomBytes(12).toString('base64').slice(0, 16) })).rejects.toThrow(
         /WEBSITE_SERVICE_KEY must be at least 32 bytes/,
       );
     });
@@ -247,10 +310,10 @@ describe('service-key authentication (e2e)', () => {
       // Step 1 — the API gets WEBSITE_SERVICE_KEY_NEXT = K2 and redeploys.
       const step1 = await boot({ current: K1, next: K2 });
       try {
-        await http(step1).get(`${INTERNAL}/ping`).set(withKey(K1)).expect(200);
+        await internal(step1).get(`${INTERNAL}/ping`).set(withKey(K1)).expect(200);
         // Step 2 — the website switches to K2: still accepted.
-        await http(step1).get(`${INTERNAL}/ping`).set(withKey(K2)).expect(200);
-        await http(step1).get(`${INTERNAL}/ping`).set(withKey('wrong-key')).expect(401);
+        await internal(step1).get(`${INTERNAL}/ping`).set(withKey(K2)).expect(200);
+        await internal(step1).get(`${INTERNAL}/ping`).set(withKey('wrong-key')).expect(401);
       } finally {
         await step1.close();
       }
@@ -258,8 +321,8 @@ describe('service-key authentication (e2e)', () => {
       // Step 3 — K2 moves into WEBSITE_SERVICE_KEY, …_NEXT is cleared, the API redeploys.
       const step3 = await boot({ current: K2 });
       try {
-        await http(step3).get(`${INTERNAL}/ping`).set(withKey(K2)).expect(200);
-        const old = await http(step3).get(`${INTERNAL}/ping`).set(withKey(K1)).expect(401);
+        await internal(step3).get(`${INTERNAL}/ping`).set(withKey(K2)).expect(200);
+        const old = await internal(step3).get(`${INTERNAL}/ping`).set(withKey(K1)).expect(401);
         expect(old.body).toMatchObject({ error: ErrorCode.SERVICE_KEY_INVALID });
         // No ERP user is signed out by any of it.
         await http(step3).get('/auth/me').set('Cookie', cookie).expect(200);
@@ -275,10 +338,10 @@ describe('service-key authentication (e2e)', () => {
       const entriesAbout = () => db.auditEntry.findMany({ where: { entityId: id } });
 
       // Reads first: none of them is an entry.
-      await http(app).get(`${INTERNAL}/ping`).set(withKey(K1)).expect(200);
-      await http(app).get(`${INTERNAL}/ping`).set(withKey(K1)).set('X-Applicant-Ip', '41.234.12.9').expect(200);
+      await internal(app).get(`${INTERNAL}/ping`).set(withKey(K1)).expect(200);
+      await internal(app).get(`${INTERNAL}/ping`).set(withKey(K1)).set('X-Applicant-Ip', '41.234.12.9').expect(200);
 
-      await http(app)
+      await internal(app)
         .post(`${INTERNAL}/records/${id}`)
         .set(withKey(K1))
         .set('X-Applicant-Ip', '41.234.12.9')
@@ -298,10 +361,7 @@ describe('service-key authentication (e2e)', () => {
 
       // Activity shows it as the website (the screen words it "Careers website" / "موقع الوظائف").
       const cookie = await signedInCookie();
-      const res = await http(app)
-        .get(`/audit/records/stage/${id}`)
-        .set('Cookie', cookie)
-        .expect(200);
+      const res = await http(app).get(`/audit/records/stage/${id}`).set('Cookie', cookie).expect(200);
       const entries = (res.body.data?.data ?? res.body.data) as Record<string, unknown>[];
       expect(entries).toHaveLength(1);
       expect(entries[0]).toMatchObject({
@@ -313,7 +373,8 @@ describe('service-key authentication (e2e)', () => {
 
     it('a refused write leaves no entry', async () => {
       const id = randomUUID();
-      await http(app).post(`${INTERNAL}/records/${id}`).set(withKey('wrong-key')).expect(401);
+      await internal(app).post(`${INTERNAL}/records/${id}`).set(withKey('wrong-key')).expect(401);
+      await http(app).post(`${INTERNAL}/records/${id}`).set(withKey(K1)).expect(404);
       expect(await db.auditEntry.count({ where: { entityId: id } })).toBe(0);
     });
   });
