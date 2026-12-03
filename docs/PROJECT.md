@@ -58,7 +58,8 @@ Design the foundation in full; design each module just before it is built.
       partnership), not to whoever wrote each part.
 - [ ] **Money split:** one-time fee and monthly fees; what happens if someone leaves.
 - [ ] **Decision-making:** who has the final call (overall, or one per area: tech vs. client/business).
-- [ ] **Hosting per school:** on our server (we control updates) or the school's.
+- [x] **Hosting per school:** each school has its own VPS, paid for and owned by the school; we
+      set it up and maintain it (owner, 2026-12-03).
 
 ## Questions for the stakeholder meeting
 

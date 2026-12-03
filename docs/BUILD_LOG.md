@@ -978,6 +978,18 @@ phase live in `docs/build-log/`.
   months (lead decision: it deletes old applications at that night's run). T17 careers pages started (the
   picked A1 design).
 
+- 2026-12-04 — Merged into `dev`: **#389 recruitment T13, Settings → Recruitment** — the privacy notice EN/AR
+  (with the version it makes), the careers intro, the months applications are kept, the spam limits and the
+  CAPTCHA switch ("a hidden anti-robot check"; stored only, the check itself is T21, built if asked).
+  Read-only without the edit permission. Lowering the months asks first: older applications and their
+  CVs are deleted for good at that night's 3:15 AM run. Cold review: nothing blocking; its fixes are in.
+- 2026-12-03 — **Hosting model confirmed for every school** (owner): each school has its own VPS,
+  paid for and owned by the school; we set it up and maintain it. ARCHITECTURE and PROJECT updated;
+  the "school's own server without Cloudflare" setup note is dropped — Cloudflare is always in front.
+- 2026-12-03 — CONVENTIONS → Code review now spells out the cold review as run (Opus, plan + business
+  section + diff, life over time, ranked findings with failure scenarios, screenshots checked before
+  merge) and drops the stale "author merges, no approval" line (owner: "Yes, update it").
+
 ## Next up
 
 - **Contracts round 3** (owner, 2026-11-24): fix the rest of the time-walk review's findings (B1 done in
