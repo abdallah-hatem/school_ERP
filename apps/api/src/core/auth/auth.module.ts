@@ -12,11 +12,15 @@ import { AuthCookiesInterceptor } from './interceptors/auth-cookies.interceptor'
 import { FilesAccessMiddleware } from './middleware/files-access.middleware';
 import { SessionsEndedListener } from './listeners/sessions-ended.listener';
 import { RefreshTokensRepository } from './repositories/refresh-tokens.repository';
+import { ServiceKeyModule } from './service-key/service-key.module';
 import { AuthService } from './services/auth.service';
 import { TokensService } from './services/tokens.service';
 import { JwtStrategy } from './strategies/jwt.strategy';
 
-/** core/auth — login, refresh, logout, me; the `jwt` strategy behind the global guard. */
+/**
+ * core/auth — login, refresh, logout, me; the `jwt` strategy behind the global guard; and the
+ * service keys our own servers call `/internal/*` with (`ServiceKeyModule`).
+ */
 @Module({
   imports: [
     PassportModule,
@@ -24,6 +28,7 @@ import { JwtStrategy } from './strategies/jwt.strategy';
     UsersModule,
     PermissionsModule,
     SignInLimitModule,
+    ServiceKeyModule,
     JwtModule.registerAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => {
@@ -46,6 +51,7 @@ import { JwtStrategy } from './strategies/jwt.strategy';
     FilesAccessMiddleware,
     SessionsEndedListener,
   ],
+  exports: [ServiceKeyModule],
 })
 export class AuthModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {

@@ -24,6 +24,11 @@ export interface NewAuditEntry {
   entityLabel: string;
   /** The Arabic name, when the record has one (else the label reads the same in both languages). */
   entityLabelAr: string | null;
+  /**
+   * `service` when one of our servers wrote it with its key (`actorName` then names it, e.g.
+   * `website`, and `actorId` is null). Left out: `user` — a person, or the system when no one.
+   */
+  actorKind?: 'service';
   actorId: string | null;
   actorName: string | null;
   changes: AuditChange[];
@@ -64,6 +69,7 @@ const entrySelect = {
   entityId: true,
   entityLabel: true,
   entityLabelAr: true,
+  actorKind: true,
   actorId: true,
   actorName: true,
   changes: true,

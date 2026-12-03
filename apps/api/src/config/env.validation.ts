@@ -33,6 +33,22 @@ export class EnvironmentVariables {
   @Max(65535)
   PORT: number = 3001;
 
+  /**
+   * The internal listener (docs/ARCHITECTURE.md → Public website and the internal service API): a
+   * second port, never routed by any proxy and never published on the host, reached only by
+   * container name on the Docker network. The only place the `@ServiceKey` routes exist. Unset = no
+   * internal listener. Required with `WEBSITE_SERVICE_KEY`; must differ from PORT (0 = any free
+   * port, e2e).
+   */
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === undefined || value === '' ? undefined : Number(value),
+  )
+  @IsInt()
+  @Min(0)
+  @Max(65535)
+  INTERNAL_PORT?: number;
+
   @IsString()
   @Matches(/^postgres(ql)?:\/\//, { message: 'DATABASE_URL must be a postgresql:// URL' })
   DATABASE_URL: string;
@@ -168,6 +184,25 @@ export class EnvironmentVariables {
   RATE_LIMIT_HEAVY: number = 20;
 
   /**
+   * The service key the school's website calls the internal API with (`Authorization: Service
+   * <key>`, docs/ARCHITECTURE.md → Public website): at least 32 bytes — `openssl rand -base64 48`.
+   * Unset = this deployment has no website, and every `/internal/*` route answers 404. Never committed.
+   */
+  @IsOptional()
+  @Transform(emptyToUndefined)
+  @IsString()
+  WEBSITE_SERVICE_KEY?: string;
+
+  /**
+   * During a key rotation only: the new key, accepted beside `WEBSITE_SERVICE_KEY` until the website
+   * sends it and it moves into `WEBSITE_SERVICE_KEY` (then clear this). Same rules.
+   */
+  @IsOptional()
+  @Transform(emptyToUndefined)
+  @IsString()
+  WEBSITE_SERVICE_KEY_NEXT?: string;
+
+  /**
    * Contract PDFs (headless Chromium, contract templates spec): the browser to launch — the image's
    * Chromium headless shell; unset = playwright-core's own download (dev, CI).
    */
@@ -288,6 +323,68 @@ export function vapidFrom(
   return { publicKey, privateKey, subject };
 }
 
+/** The keys a deployment accepts for one service: the current one and, mid-rotation, the next. */
+export interface ServiceKeys {
+  current: string;
+  next: string | null;
+}
+
+/** The shortest service key the API accepts, in bytes (`openssl rand -base64 48` gives 64). */
+export const SERVICE_KEY_MIN_BYTES = 32;
+
+/**
+ * The fewest different characters a key may have: a random base64 key of 32+ characters has far
+ * more; `aaaa…` or a short pattern repeated is someone's placeholder, not a secret.
+ */
+export const SERVICE_KEY_MIN_DISTINCT = 16;
+
+/**
+ * The website's service keys, or null when `WEBSITE_SERVICE_KEY` is unset (no website on this
+ * deployment: the internal routes answer 404). A key under 32 bytes or containing spaces, or a
+ * next key without a current one, is an error at boot — the API refuses to start.
+ */
+export function websiteServiceKeysFrom(
+  env: Pick<
+    EnvironmentVariables,
+    'WEBSITE_SERVICE_KEY' | 'WEBSITE_SERVICE_KEY_NEXT' | 'INTERNAL_PORT' | 'PORT'
+  >,
+): ServiceKeys | null {
+  const current = env.WEBSITE_SERVICE_KEY?.trim() || null;
+  const next = env.WEBSITE_SERVICE_KEY_NEXT?.trim() || null;
+  const problems: string[] = [];
+  for (const [name, value] of [
+    ['WEBSITE_SERVICE_KEY', current],
+    ['WEBSITE_SERVICE_KEY_NEXT', next],
+  ] as const) {
+    if (value === null) continue;
+    if (/\s/.test(value)) problems.push(`${name} must not contain spaces`);
+    if (Buffer.byteLength(value, 'utf8') < SERVICE_KEY_MIN_BYTES) {
+      problems.push(`${name} must be at least ${SERVICE_KEY_MIN_BYTES} bytes`);
+    }
+    if (new Set(value).size < SERVICE_KEY_MIN_DISTINCT) {
+      problems.push(
+        `${name} looks like a placeholder (fewer than ${SERVICE_KEY_MIN_DISTINCT} different characters): generate one with openssl rand -base64 48`,
+      );
+    }
+  }
+  if (current === null && next !== null) {
+    problems.push('WEBSITE_SERVICE_KEY_NEXT is set without WEBSITE_SERVICE_KEY');
+  }
+  if (current !== null && next !== null && current === next) {
+    problems.push('WEBSITE_SERVICE_KEY_NEXT is the same as WEBSITE_SERVICE_KEY: set the new key, or clear it');
+  }
+  if (current !== null && env.INTERNAL_PORT === undefined) {
+    problems.push('WEBSITE_SERVICE_KEY needs INTERNAL_PORT: the service-key routes exist only on the internal listener');
+  }
+  if (env.INTERNAL_PORT !== undefined && env.INTERNAL_PORT !== 0 && env.INTERNAL_PORT === env.PORT) {
+    problems.push('INTERNAL_PORT must differ from PORT');
+  }
+  if (problems.length > 0) {
+    throw new Error(`Invalid environment configuration — ${problems.join('; ')}`);
+  }
+  return current === null ? null : { current, next };
+}
+
 /** Used by `ConfigModule.forRoot({ validate })`. Throws with every problem listed. */
 export function validateEnv(config: Record<string, unknown>): EnvironmentVariables {
   const env = plainToInstance(EnvironmentVariables, config, { enableImplicitConversion: false });
@@ -300,5 +397,6 @@ export function validateEnv(config: Record<string, unknown>): EnvironmentVariabl
       .join('; ');
     throw new Error(`Invalid environment configuration — ${details}`);
   }
+  websiteServiceKeysFrom(env);
   return env;
 }

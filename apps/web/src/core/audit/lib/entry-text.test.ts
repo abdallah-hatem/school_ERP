@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createTranslator, getBaseMessages, hasMessage, mergeMessages, type Locale } from '@/shared/lib/i18n';
 import { auditMessages } from '../messages';
-import { changeRows, fileChangeText, formatAuditValue, isMoneyField } from './entry-text';
+import { actorName, changeRows, fileChangeText, formatAuditValue, isMoneyField } from './entry-text';
 
 const NBSP = ' ';
 
@@ -208,5 +208,20 @@ describe('penalty actions in the timeline (spec 2026-11-25)', () => {
     expect(penalty('percentBase', 'BASIC_SALARY', 'en')).toBe('Basic salary');
     expect(penalty('percent', 2.5, 'en')).toBe('2.5%');
     expect(penalty('fixedAmount', 30000, 'en')).toBe(`EGP${NBSP}300.00`);
+  });
+});
+
+describe('actorName: who did it (recruitment T8, scenario 34)', () => {
+  const mona = { id: 'u1', name: 'Mona', employeeId: null };
+
+  it('an entry made with the website’s key reads "Careers website" / "موقع الوظائف"', () => {
+    expect(actorName({ actor: null, service: 'website' }, deps('en').t)).toBe('Careers website');
+    expect(actorName({ actor: null, service: 'website' }, deps('ar').t)).toBe('موقع الوظائف');
+  });
+
+  it('a person by their name; nobody → "System"', () => {
+    expect(actorName({ actor: mona }, deps('en').t)).toBe('Mona');
+    expect(actorName({ actor: null, service: null }, deps('en').t)).toBe('System');
+    expect(actorName({ actor: null }, deps('ar').t)).toBe('النظام');
   });
 });
