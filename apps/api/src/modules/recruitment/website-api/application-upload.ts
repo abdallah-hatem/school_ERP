@@ -151,7 +151,8 @@ export function readApplicationUpload(
       parser = busboy({
         headers: req.headers,
         limits: {
-          fieldSize: limits.applicationMaxBytes,
+          // One byte past the limit: busboy flags a value of exactly its limit as truncated.
+          fieldSize: limits.applicationMaxBytes + 1,
           fields: 4,
           files: 4,
           parts: 8,
@@ -186,7 +187,7 @@ export function readApplicationUpload(
     };
 
     parser.on('field', (name, value, info) => {
-      if (name === WEBSITE_APPLICATION_UPLOAD.applicationPart) takeApplication(value, info.valueTruncated);
+      if (name === WEBSITE_APPLICATION_UPLOAD.applicationPart) takeApplication(value, info.valueTruncated || Buffer.byteLength(value) > limits.applicationMaxBytes);
     });
 
     parser.on('file', (name, stream) => {
