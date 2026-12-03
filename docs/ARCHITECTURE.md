@@ -1178,6 +1178,17 @@ Work on a clock — backups, reminders, reports (`core/jobs`, `@nestjs/schedule`
   `hr.reminders.daily` (`modules/hr/reminders`, 07:00): HR's reminders — contracts and probation
   ending soon, lateness not entered, payroll not prepared / still a draft, and the renewal season
   (decisions due, the non-renewal window opening and closing) (Notifications → HR's reminders).
+  `recruitment.jobs.close_due` (`modules/recruitment/jobs`, 00:05): closes every Open job whose
+  deadline was yesterday or earlier (a missed night catches up), closed at the end of its deadline
+  day (23:59:59.999 Cairo), one `recruitment.job.close` entry by the System and
+  `recruitment.job.closed_at_deadline` to the job's managers — one transaction per job, so one
+  failure leaves the others closed and the run `failed`; re-checked under the job's row lock, so a
+  second run closes nothing twice.
+- **Summer time skips or repeats a clock time.** In Egypt the clocks jump from 00:00 to 01:00 on the
+  last Friday of April, so a job set between 00:00 and 00:59 (`recruitment.jobs.close_due` at 00:05)
+  may not run that night; and 23:00–23:59 happens twice on the last Thursday of October. A job on
+  such a clock must catch up on its next run (due = yesterday **or earlier**, never "exactly
+  yesterday") and be idempotent, so a skipped or doubled run changes nothing.
 
 ### Notifications
 

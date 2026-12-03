@@ -47,6 +47,10 @@ export class Api {
     return this.ctx.patch(path, { data }).then((res) => unwrap<T>(res, `PATCH ${path}`));
   }
 
+  delete<T>(path: string): Promise<T> {
+    return this.ctx.delete(path).then((res) => unwrap<T>(res, `DELETE ${path}`));
+  }
+
   put<T>(path: string, data: unknown): Promise<T> {
     return this.ctx.put(path, { data }).then((res) => unwrap<T>(res, `PUT ${path}`));
   }

@@ -8,6 +8,7 @@ const SIGNED_IN_SECTIONS = [
   'lateness',
   'payroll',
   'penalties',
+  'recruitment',
   'roles',
   'set-password',
   'settings',

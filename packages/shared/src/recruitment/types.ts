@@ -9,6 +9,7 @@ import type {
   MoveTargetStage,
   RejectionReason,
 } from './constants';
+import type { JobPublishField } from './schemas';
 
 /*
  * What the ERP's jobs endpoints answer (plan T2, spec → Job post). The careers website has its own
@@ -76,6 +77,16 @@ export interface JobListItem {
   applications: ApplicationStageCounts;
   /** Hired applications have reached the openings: the job page suggests closing it (nothing closes by itself). */
   openingsFilled: boolean;
+  /** Hired applications with no employee record yet: archiving is refused while any (G-1). */
+  hiredWithoutEmployee: number;
+  /**
+   * A draft that Publish would accept now: nothing in `publishMissing` and a deadline that is empty
+   * or today or later (school clock). False for every other status. The screens never offer a
+   * Publish that refuses on click.
+   */
+  publishable: boolean;
+  /** A draft's fields publishing still needs (`JOB_PUBLISH_FIELDS` order); empty for other statuses. */
+  publishMissing: JobPublishField[];
 }
 
 /** One job with everything its page and form show (`GET /recruitment/jobs/:id`). */
@@ -88,8 +99,6 @@ export interface Job extends JobListItem {
   questions: JobQuestion[];
   /** The job has an application: questions can't be added, removed, retyped or reordered (labels can). */
   questionsLocked: boolean;
-  /** Hired applications with no employee record yet: archiving is refused while any (G-1). */
-  hiredWithoutEmployee: number;
   /** The last status change (publish, close, reopen, archive); null for a draft never published. */
   statusChange: JobChange | null;
   createdBy: string | null;

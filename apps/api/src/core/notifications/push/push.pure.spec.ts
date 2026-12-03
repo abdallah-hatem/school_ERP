@@ -195,4 +195,22 @@ describe('pushMessageFor', () => {
     expect(m.title).toBe("Omar Khalil's contract ends 28 November 2026");
     expect(m.body).toBe('in 7 days');
   });
+
+  it('a job closed at its deadline: the job and how many are still in progress, never an applicant; none → the title alone (G-16)', () => {
+    const maths = { en: 'Maths teacher', ar: 'مدرس رياضيات' };
+    const opts = { logoUrl: LOGO, now: NOW };
+    const four = view('recruitment.job.closed_at_deadline', [item({ job: maths, count: 4 })], {
+      module: 'recruitment',
+      category: 'reminder',
+    });
+    const en = pushMessageFor(four, 'en', opts);
+    expect(en.title).toBe('Maths teacher closed at its deadline');
+    expect(en.body).toBe('4 applications still in progress');
+    expect(pushMessageFor(four, 'ar', opts).title).toContain('مدرس رياضيات');
+    const none = view('recruitment.job.closed_at_deadline', [item({ job: maths, count: 0 })], {
+      module: 'recruitment',
+      category: 'reminder',
+    });
+    expect(pushMessageFor(none, 'en', opts).body).toBeNull();
+  });
 });

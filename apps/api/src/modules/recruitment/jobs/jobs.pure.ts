@@ -1,12 +1,15 @@
 import { createHash } from 'node:crypto';
 import {
+  AuditEntityType,
   ErrorCode,
   JobStatus,
   jobPublishSchema,
   PermissionScope,
+  notificationDedupeKey,
   schoolDayOf,
   type IsoDate,
   type JobQuestionType,
+  type NotificationTypeKey,
 } from '@school-erp/shared';
 import type { UserScope } from '../../../core/permissions';
 
@@ -331,5 +334,30 @@ export function jobAuditLabel(job: { titleEn: string; titleAr: string; publicId:
   return {
     en: job.titleEn || job.titleAr || job.publicId,
     ar: job.titleAr || job.titleEn || job.publicId,
+  };
+}
+
+// ── The deadline close's notification (T3) ──────────────────────────────────
+
+/** Sent when a job closes at its deadline (§11, G-16); resolved on reopen and archive. */
+export const JOB_CLOSED_AT_DEADLINE =
+  'recruitment.job.closed_at_deadline' as const satisfies NotificationTypeKey;
+
+/**
+ * The "closed at its deadline" notification of a job — the same whoever closed it (the nightly run,
+ * or HR by hand after the deadline: lead, 2026-12-03): the job's title and how many applications
+ * are still in progress, New through Offer (G-16; zero → the title alone), never an applicant. The
+ * dedupe key names the job and its closed at, so one close tells each person once.
+ */
+export function closedAtDeadlineNotice(
+  job: { id: string; label: { en: string; ar: string } },
+  closedAt: Date,
+  inProgress: number,
+) {
+  return {
+    type: JOB_CLOSED_AT_DEADLINE,
+    subject: { entityType: AuditEntityType.RECRUITMENT_JOB, entityId: job.id },
+    params: { job: job.label, count: inProgress },
+    dedupeKey: notificationDedupeKey(JOB_CLOSED_AT_DEADLINE, job.id, closedAt.toISOString()),
   };
 }

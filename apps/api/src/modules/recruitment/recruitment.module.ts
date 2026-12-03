@@ -17,6 +17,7 @@ import { ApplicationsService } from './applications/services/applications.servic
 import { PipelineService } from './applications/services/pipeline.service';
 import { ApplicationIntakeService } from './applications/services/application-intake.service';
 import { JobsController } from './jobs/controllers/jobs.controller';
+import { JobsCloseDueJob } from './jobs/jobs-close-due.job';
 import { JobsRepository } from './jobs/repositories/jobs.repository';
 import { JobsService } from './jobs/services/jobs.service';
 
@@ -62,6 +63,8 @@ import { JobsService } from './jobs/services/jobs.service';
     ApplicationsRepository,
     ApplicationsService,
     PipelineService,
+    // the nightly deadline close, 00:05 (T3)
+    JobsCloseDueJob,
   ],
 })
 export class RecruitmentModule {}

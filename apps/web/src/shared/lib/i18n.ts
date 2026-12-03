@@ -92,21 +92,29 @@ function countOf(value: string | number | undefined): number | null {
 }
 
 /**
+ * The plural form for `count`: a message's own `zero` whenever the count is 0, in every language
+ * (English's rules file 0 under "other" — "0 applications" — while the message says "No
+ * applications"); otherwise the locale's plural rules, falling back to `other`.
+ */
+export function pluralForm(forms: MessageTree & { other: string }, count: number | null, locale: Locale): string {
+  if (count === 0 && typeof forms.zero === 'string') return forms.zero;
+  const chosen = count === null ? undefined : forms[PLURAL_RULES[locale].select(count)];
+  return typeof chosen === 'string' ? chosen : forms.other;
+}
+
+/**
  * `t('ui.table.showing', { from: 1, to: 10, total: 14 })`. A message with plural forms
- * (`{ "one": "{count} entry", "other": "{count} entries" }`, plus `zero` / `two` / `few` / `many`
- * for Arabic) picks the form for `values.count` by the locale's plural rules. A missing key renders
- * the key itself, so a gap is visible on screen instead of silently blank.
+ * (`{ "one": "{count} entry", "other": "{count} entries" }`, plus `zero` / `two` / `few` / `many`)
+ * picks the form for `values.count` (`pluralForm`: `zero` for 0 in every language, else the locale's
+ * plural rules). A missing key renders the key itself, so a gap is visible on screen instead of
+ * silently blank.
  */
 export function createTranslator(messages: MessageTree, locale: Locale = 'en'): Translate {
   return (key, values) => {
     const found = node(messages, key);
     let template = key;
     if (typeof found === 'string') template = found;
-    else if (isPlural(found)) {
-      const count = countOf(values?.count);
-      const chosen = count === null ? undefined : found[PLURAL_RULES[locale].select(count)];
-      template = typeof chosen === 'string' ? chosen : found.other;
-    }
+    else if (isPlural(found)) template = pluralForm(found, countOf(values?.count), locale);
     if (!values) return template;
     return template.replace(/\{(\w+)\}/g, (match, name: string) =>
       name in values ? String(values[name]) : match,
