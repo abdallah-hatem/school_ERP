@@ -2,6 +2,7 @@
   "VALIDATION_FAILED": "Some fields are invalid.",
   "BAD_REQUEST": "The request is invalid.",
   "UNAUTHORIZED": "Please sign in to continue.",
+  "SERVICE_KEY_INVALID": "The website's service key was refused.",
   "FORBIDDEN": "You don't have permission to do this.",
   "NOT_FOUND": "Not found.",
   "CONFLICT": "This conflicts with existing data.",

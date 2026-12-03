@@ -1,11 +1,16 @@
 import { SetMetadata } from '@nestjs/common';
 import type { PermissionKey } from '@school-erp/shared';
 import { IS_PUBLIC_KEY, Public } from '../../../common/decorators/public.decorator';
+import {
+  SERVICE_KEY_CALLER,
+  ServiceKey,
+  type ServiceCaller,
+} from '../../../common/decorators/service-key.decorator';
 
 export const PERMISSIONS_KEY = 'permissions:required';
 export const SIGNED_IN_KEY = 'permissions:signedIn';
 
-export { Public };
+export { Public, ServiceKey };
 
 /**
  * The permission keys a route needs — **all** of them (R3). Checked by the global
@@ -42,8 +47,13 @@ export type PermissionDeclaration =
   | { kind: 'public' }
   | { kind: 'signed-in' }
   | { kind: 'permission'; keys: readonly PermissionKey[] }
+  /** Called by one of our servers with its key, never with a session (`@ServiceKey`). */
+  | { kind: 'service-key'; caller: ServiceCaller }
   | { kind: 'none' }
-  /** More than one of `@Public`, `@SignedIn`, `@Permission` on the same handler or class. */
+  /**
+   * More than one of `@Public`, `@SignedIn`, `@Permission`, `@ServiceKey` on the same handler or
+   * class (E48: a route can't take both a session and the key).
+   */
   | { kind: 'conflict' };
 
 // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type -- a route handler or class
@@ -53,6 +63,8 @@ function declarationAt(target: Function): PermissionDeclaration {
   if (Reflect.getMetadata(SIGNED_IN_KEY, target) === true) found.push({ kind: 'signed-in' });
   const keys = Reflect.getMetadata(PERMISSIONS_KEY, target) as PermissionKey[] | undefined;
   if (Array.isArray(keys) && keys.length > 0) found.push({ kind: 'permission', keys });
+  const caller = Reflect.getMetadata(SERVICE_KEY_CALLER, target) as ServiceCaller | undefined;
+  if (caller) found.push({ kind: 'service-key', caller });
   if (found.length > 1) return { kind: 'conflict' };
   return found[0] ?? { kind: 'none' };
 }

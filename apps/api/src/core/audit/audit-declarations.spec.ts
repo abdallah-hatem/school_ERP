@@ -1,6 +1,7 @@
 import { join, relative } from 'node:path';
 import { Controller, Delete, Get, Patch, Post, Put, RequestMethod } from '@nestjs/common';
 import { isAuditAction } from '@school-erp/shared';
+import { ServiceKey, serviceKeyCallerOf } from '../../common/decorators/service-key.decorator';
 import {
   appControllers,
   controllerFiles,
@@ -30,13 +31,24 @@ const WRITE_METHODS = new Set([
 interface WriteHandler {
   route: string;
   declaration: AuditDeclaration;
+  /** Made with a service key (`@ServiceKey`), e.g. by the careers website. */
+  serviceKey: boolean;
 }
 
 /** Every POST / PATCH / PUT / DELETE handler of the given controllers, with its declaration. */
 function writeHandlers(controllers: ControllerClass[]): WriteHandler[] {
   return routeHandlers(controllers)
     .filter((h) => WRITE_METHODS.has(h.method))
-    .map((h) => ({ route: h.route, declaration: auditDeclarationOf(h.handler) }));
+    .map((h) => ({
+      route: h.route,
+      declaration: auditDeclarationOf(h.handler),
+      serviceKey: serviceKeyCallerOf(h.handler, h.controller) !== undefined,
+    }));
+}
+
+/** Service-key writes not recorded: every write the website makes is an entry (scenario 34). */
+function unauditedServiceKeyWrites(writes: WriteHandler[]): string[] {
+  return writes.filter((w) => w.serviceKey && w.declaration.kind !== 'audited').map((w) => w.route);
 }
 
 const SRC = join(__dirname, '..', '..');
@@ -53,6 +65,10 @@ describe('every write endpoint declares its audit (D6)', () => {
   it('edge case 9 — no POST / PATCH / PUT / DELETE handler is missing @Audited or @NotAudited', () => {
     const missing = writes.filter((w) => w.declaration.kind === 'none').map((w) => w.route);
     expect(missing).toEqual([]);
+  });
+
+  it('every write made with a service key is @Audited — never @NotAudited (recruitment T8)', () => {
+    expect(unauditedServiceKeyWrites(writes)).toEqual([]);
   });
 
   it('every @Audited action is a registry key', () => {
@@ -173,6 +189,20 @@ describe('every write endpoint declares its audit (D6)', () => {
       ['DELETE /things/:id (ThingsController.remove)', 'none'],
       // A blank reason does not count as a declaration.
       ['POST /things/blank (ThingsController.blank)', 'none'],
+    ]);
+  });
+
+  it('the scanner itself catches a service-key write that records nothing', () => {
+    @Controller('internal/website/v1/things')
+    class WebsiteThingsController {
+      @Get() @ServiceKey('website') list(): void {}
+      @Post() @ServiceKey('website') @Audited('core.stage.update') create(): void {}
+      @Patch(':id') @ServiceKey('website') @NotAudited('test only') update(): void {}
+      @Delete(':id') @ServiceKey('website') remove(): void {}
+    }
+    expect(unauditedServiceKeyWrites(writeHandlers([WebsiteThingsController]))).toEqual([
+      'PATCH /internal/website/v1/things/:id (WebsiteThingsController.update)',
+      'DELETE /internal/website/v1/things/:id (WebsiteThingsController.remove)',
     ]);
   });
 

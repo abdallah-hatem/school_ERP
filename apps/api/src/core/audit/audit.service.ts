@@ -9,6 +9,7 @@ import {
   type AuditEntry,
   type AuditLabel,
   type AuditModule,
+  type AuditServiceActor,
   type AuditSummary,
   type AuthUser,
   type Paginated,
@@ -16,6 +17,7 @@ import {
 } from '@school-erp/shared';
 import type { Request } from 'express';
 import { CLS_REQ, ClsService } from 'nestjs-cls';
+import type { ServiceKeyRequest } from '../../common/decorators/service-key.decorator';
 import type { DbAdapter } from '../../database/transactions';
 import { PermissionsService } from '../permissions';
 import { cleanChanges, diffChanges, hideSalaryValues, labelColumns, readLabel } from './audit.pure';
@@ -44,7 +46,8 @@ export interface AuditRecordInput {
   changes?: AuditChange[];
   /**
    * Leave out: the signed-in user of the request (D4). Pass only where the request has no user
-   * yet (a successful sign-in) or none applies (`null`, e.g. a failed sign-in).
+   * yet (a successful sign-in) or none applies (`null`, e.g. a failed sign-in). On a request made
+   * with a service key the actor is always that service (below), whatever is passed here.
    */
   actor?: { id: string; name?: string } | null;
 }
@@ -57,11 +60,14 @@ export class AuditOutsideTransactionError extends Error {
   }
 }
 
-type RequestWithUser = Request & { user?: AuthUser };
+type RequestWithUser = Request & { user?: AuthUser } & ServiceKeyRequest;
 
 /**
  * The audit log (core/audit, §9). Every module records its actions here, inside the same
  * transaction as the change (D2) — who, IP, device and request id come from the request (D4).
+ * A request made with a service key (`@ServiceKey`, e.g. the careers website) is recorded with
+ * that service as the actor — actor kind `service`, name `website` — and no IP or device: those
+ * would be the website's, and the applicant's are kept out of the append-only log on purpose.
  */
 @Injectable()
 export class AuditService {
@@ -96,21 +102,26 @@ export class AuditService {
 
     if (!hasValues || changes.length > 0) {
       const request = this.request();
-      const actor = await this.actorFor(input.actor, request?.user);
+      const requestId = this.cls.isActive() ? (this.cls.getId() ?? null) : null;
+      const service = request?.serviceCaller;
+      const actor = service ? null : await this.actorFor(input.actor, request?.user);
       await this.entries.create({
         action: input.action,
         module: definition.module,
         entityType: input.entity.type,
         entityId: input.entity.id,
         ...labelColumns(input.entity.label),
-        actorId: actor?.id ?? null,
-        actorName: actor?.name ?? null,
+        ...(service
+          ? { actorKind: 'service' as const, actorId: null, actorName: service }
+          : { actorId: actor?.id ?? null, actorName: actor?.name ?? null }),
         changes,
-        meta: {
-          ip: request?.ip ?? null,
-          userAgent: request?.headers['user-agent'] ?? null,
-          requestId: this.cls.isActive() ? (this.cls.getId() ?? null) : null,
-        },
+        meta: service
+          ? { ip: null, userAgent: null, requestId }
+          : {
+              ip: request?.ip ?? null,
+              userAgent: request?.headers['user-agent'] ?? null,
+              requestId,
+            },
         at: new Date(),
       });
     }
@@ -265,6 +276,7 @@ function toAuditEntry(row: AuditEntryRow, linked: ReadonlyMap<string, string>): 
     entityId: row.entityId,
     // Older entries have no Arabic label stored: read from their own snapshot, else the one name.
     entityLabel: readLabel(row),
+    ...(row.actorKind === 'service' ? { service: row.actorName as AuditServiceActor } : {}),
     actor: row.actorId
       ? { id: row.actorId, name: row.actorName ?? '', employeeId: linked.get(row.actorId) ?? null }
       : null,

@@ -129,7 +129,7 @@ function Sentence({
 }
 
 /** Who did it: their name, which opens their profile when their account is linked to an employee. */
-export function ActorName({ entry, className = 'font-extrabold' }: { entry: Pick<AuditEntry, 'actor'>; className?: string }) {
+export function ActorName({ entry, className = 'font-extrabold' }: { entry: Pick<AuditEntry, 'actor' | 'service'>; className?: string }) {
   const { t } = useTranslation();
   const name = <bdi className={className}>{actorName(entry, t)}</bdi>;
   const employeeId = entry.actor?.employeeId;
