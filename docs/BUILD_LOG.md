@@ -856,6 +856,12 @@ phase live in `docs/build-log/`.
   the 23 gaps the scenarios found decided by the lead and written in. Building starts with wave 1:
   T1 recruitment foundation, T8 service-key auth, T15 `apps/website` scaffold.
 
+- 2026-12-03 — Merged into `dev`: **#360 recruitment T15, `apps/website` scaffold** — the public site
+  shell in the A1 look (navy, burgundy, gold; Spectral + Amiri), EN/AR with RTL, nonce CSP and strict
+  headers, no cookies or third-party requests, error tracking (opt-in, no effect), its Dockerfile, and
+  its smoke specs folded into the existing CI jobs. Review fixes in: redirect-safety tests, contrast,
+  favicon, the no-effect guard, and the empty state no longer repeats itself.
+
 ## Next up
 
 - **Contracts round 3** (owner, 2026-11-24): fix the rest of the time-walk review's findings (B1 done in
