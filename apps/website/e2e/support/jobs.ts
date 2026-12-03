@@ -4,7 +4,7 @@ import { jobSlug, SEED_ADMIN_EMAIL } from '@school-erp/shared';
 /*
  * The careers website's smoke jobs (plan T17), made through the ERP's own API as the seeded HR
  * admin — the way HR posts them — before any spec runs (`global-setup.ts`), so the website's 60 s
- * cache never holds a list from before they existed. Found again by title, so a second run (or the
+ * cache never holds a list from before they existed. Found again by title while still fitting, so a second run (or the
  * other Playwright project) reuses them. `pnpm smoke` sets API_URL and SEED_ADMIN_PASSWORD.
  */
 
@@ -30,7 +30,9 @@ export const jobUrl = (locale: 'en' | 'ar', job: SmokeJob) => `/${locale}/career
 
 /** `YYYY-MM-DD` on the school's clock, `days` from today. */
 function schoolDay(days: number): string {
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(
+    new Date(),
+  );
   const [y = 0, m = 1, d = 1] = today.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
@@ -49,7 +51,8 @@ const SPECS: Array<{ key: SmokeJob['key']; status: 'OPEN' | 'CLOSED'; body: Reco
         'You will teach mathematics to Grades 9 and 10 in our IGCSE section: two classes of 24 students each.\n\nYou will work with a team of four mathematics teachers and a head of department who observes and coaches every term.\n\n- Plan and teach 22 lessons a week.\n- Assess every half-term and share progress with parents.\n- Support students who need extra help.',
       descriptionAr:
         'ستدرّس الرياضيات للصفين التاسع والعاشر في قسم IGCSE: فصلان في كل منهما 24 طالبًا.\n\n- تخطيط وتدريس 22 حصة أسبوعيًا.\n- تقييم الطلاب كل نصف فصل ومشاركة التقدّم مع أولياء الأمور.',
-      requirementsEn: '- A degree in mathematics or education.\n- At least 2 years of teaching IGCSE.\n- Writes <b>clear</b> reports <script>alert(1)</script>.',
+      requirementsEn:
+        '- A degree in mathematics or education.\n- At least 2 years of teaching IGCSE.\n- Writes <b>clear</b> reports <script>alert(1)</script>.',
       requirementsAr: '- شهادة جامعية في الرياضيات أو التربية.\n- خبرة سنتين على الأقل في تدريس IGCSE.',
     },
   },
@@ -87,7 +90,18 @@ async function data<T>(res: APIResponse, what: string): Promise<T> {
   return body.data as T;
 }
 
-type Listed = { id: string; publicId: string; titleEn: string; titleAr: string; status: string };
+type Listed = {
+  id: string;
+  publicId: string;
+  titleEn: string;
+  titleAr: string;
+  status: string;
+  deadline: string | null;
+  closedAt: string | null;
+};
+
+/** A closed smoke job is reused for 20 days; the website shows a closed job for 30, then 404s. */
+const CLOSED_REUSE_MS = 20 * 24 * 60 * 60_000;
 
 /** Makes (or finds) the three smoke jobs: two open, one closed. */
 export async function ensureSmokeJobs(apiUrl: string, password: string): Promise<Record<SmokeJob['key'], SmokeJob>> {
@@ -101,11 +115,21 @@ export async function ensureSmokeJobs(apiUrl: string, password: string): Promise
       const { deadlineDays, ...fields } = spec.body as { deadlineDays: number | null } & Record<string, unknown>;
       const titleEn = fields.titleEn as string;
       const listed = await data<{ items: Listed[] }>(
-        await api.get('/recruitment/jobs', { params: { search: titleEn.slice(0, 40), status: spec.status, limit: 10 } }),
+        await api.get('/recruitment/jobs', { params: { search: titleEn.slice(0, 40), status: spec.status, limit: 50 } }),
         'GET /recruitment/jobs',
       );
-      let job = listed.items.find((j) => j.titleEn === titleEn);
+      // Reused only while its public state still fits the specs (dev keeps its data): an open job
+      // with this run's deadline, a closed job well inside the website's 30 days.
+      const deadline = deadlineDays === null ? null : schoolDay(deadlineDays);
+      const fits = (j: Listed) =>
+        j.titleEn === titleEn &&
+        (spec.status === 'OPEN' ? j.deadline === deadline : j.closedAt !== null && Date.now() - Date.parse(j.closedAt) < CLOSED_REUSE_MS);
+      let job = listed.items.find(fits);
       if (!job) {
+        // A stale open copy would be listed beside the fresh one: close it (best effort).
+        if (spec.status === 'OPEN') {
+          for (const stale of listed.items.filter((j) => j.titleEn === titleEn)) await api.post(`/recruitment/jobs/${stale.id}/close`);
+        }
         const made = await data<Listed>(
           await api.post('/recruitment/jobs', {
             data: {

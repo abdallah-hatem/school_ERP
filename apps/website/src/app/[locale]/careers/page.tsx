@@ -3,7 +3,15 @@ import { notFound, redirect } from 'next/navigation';
 import { requestVisitorIp } from '@/lib/request-visitor';
 import { getSchoolProfile } from '@/lib/school-profile';
 import { pageAlternates, robotsMeta } from '@/lib/seo';
-import { CareersListPage, careersTranslator, listPath, openJobsPage, pageCount, parsePageParam, schoolToday } from '@/modules/careers';
+import {
+  CareersListPage,
+  careersTranslator,
+  listPageRedirect,
+  listPath,
+  openJobsPage,
+  parsePageParam,
+  schoolToday,
+} from '@/modules/careers';
 import { isLocale } from '@/shared/i18n';
 
 type Props = {
@@ -36,6 +44,7 @@ export default async function CareersRoute({ params, searchParams }: Props) {
   if (page === null) redirect(listPath(locale));
   const [school, jobs] = await Promise.all([getSchoolProfile(await requestVisitorIp()), openJobsPage(page)]);
   // Past the last page (the list got shorter since the link was made): the last page.
-  if (page > 1 && jobs.items.length === 0) redirect(listPath(locale, pageCount(jobs.total, jobs.limit)));
+  const last = listPageRedirect(locale, page, jobs);
+  if (last) redirect(last);
   return <CareersListPage locale={locale} school={school} jobs={jobs} today={schoolToday(new Date())} />;
 }

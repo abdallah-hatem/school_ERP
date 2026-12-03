@@ -32,7 +32,9 @@ describe('addresses', () => {
     expect(parseJobSegment('ab12cd34-maths-teacher')).toEqual({ publicId: 'ab12cd34', slug: 'maths-teacher' });
     expect(parseJobSegment('ab12cd34')).toEqual({ publicId: 'ab12cd34', slug: null });
     expect(parseJobSegment('ab12cd34-')).toEqual({ publicId: 'ab12cd34', slug: '' });
-    for (const bad of ['privacy', 'AB12CD34-x', 'ab12cd3-x', 'ab12cd345', 'ab12cd34_x', '../etc', 'ab12cd34-<x>']) {
+    // Any case is read (the route then redirects to the lowercase address).
+    expect(parseJobSegment('AB12CD34-Maths')).toEqual({ publicId: 'AB12CD34', slug: 'Maths' });
+    for (const bad of ['privacy', 'ab12cd3-x', 'ab12cd345', 'ab12cd34_x', '../etc', 'ab12cd34-<x>']) {
       expect(parseJobSegment(bad), bad).toBeNull();
     }
   });

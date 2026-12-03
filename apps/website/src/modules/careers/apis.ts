@@ -3,6 +3,7 @@ import { cache } from 'react';
 import { WEBSITE_JOBS_PAGE, type WebsiteJobDetail, type WebsiteJobsPage, type WebsiteJobSummary } from '@school-erp/shared';
 import { erp } from '@/lib/erp';
 import { requestVisitorIp } from '@/lib/request-visitor';
+import { walkOpenJobs } from './lib/all-jobs';
 
 /*
  * The careers pages' reads from the ERP, through the one client (`lib/erp.ts`: 60 s data cache,
@@ -27,11 +28,5 @@ export const jobByPublicId = cache(async (publicId: string): Promise<WebsiteJobD
 /** Every open job, for the sitemap: the ERP's pages of 50 until its total. */
 export async function allOpenJobs(): Promise<WebsiteJobSummary[]> {
   const ip = await requestVisitorIp();
-  const all: WebsiteJobSummary[] = [];
-  for (let page = 1; page <= WEBSITE_JOBS_PAGE.maxPage; page++) {
-    const answer = await erp().jobs({ page, limit: WEBSITE_JOBS_PAGE.maxLimit }, ip);
-    all.push(...answer.items);
-    if (answer.items.length === 0 || page * answer.limit >= answer.total) break;
-  }
-  return all;
+  return walkOpenJobs((page, limit) => erp().jobs({ page, limit }, ip));
 }

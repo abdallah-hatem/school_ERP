@@ -25,9 +25,14 @@ export interface JobPostingInput {
   base: string | null;
 }
 
-/** The text applicants read: the description, then the requirements, in the page's language (else the other). */
-function descriptionText(job: WebsiteJobDetail, locale: Locale): string {
-  return [textIn(job.description, locale)?.text, textIn(job.requirements, locale)?.text].filter(Boolean).join('\n\n');
+/**
+ * The text applicants read: the description, then the requirements, in the page's language (else
+ * the other), and that other language when every part of it fell back (`inLanguage`).
+ */
+function descriptionText(job: WebsiteJobDetail, locale: Locale): { text: string; fallbackLang: Locale | null } {
+  const parts = [textIn(job.description, locale), textIn(job.requirements, locale)].filter((p) => p !== null);
+  const fallback = parts.length > 0 && parts.every((p) => p.fallback);
+  return { text: parts.map((p) => p.text).join('\n\n'), fallbackLang: fallback ? parts[0]!.lang : null };
 }
 
 export function jobPostingJsonLd({ job, locale, school, base }: JobPostingInput): Record<string, unknown> | null {
@@ -36,14 +41,15 @@ export function jobPostingJsonLd({ job, locale, school, base }: JobPostingInput)
   const organization: Record<string, unknown> = {
     '@type': 'Organization',
     name: school.name[locale],
-    ...(base ? { sameAs: absoluteUrl(base, `/${locale}/careers`) } : {}),
     ...(base && school.logoUrl ? { logo: absoluteUrl(base, school.logoUrl) } : {}),
   };
+  const description = descriptionText(job, locale);
   return {
     '@context': 'https://schema.org',
     '@type': 'JobPosting',
     title: job.title[locale],
-    description: descriptionText(job, locale) || job.title[locale],
+    description: description.text || job.title[locale],
+    ...(description.fallbackLang ? { inLanguage: description.fallbackLang } : {}),
     identifier: {
       '@type': 'PropertyValue',
       name: school.name[locale],

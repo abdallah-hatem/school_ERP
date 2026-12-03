@@ -28,7 +28,8 @@ export function applyPath(locale: Locale, job: JobRef): string {
   return `${jobPath(locale, job)}/apply`;
 }
 
-const SEGMENT = /^([a-z0-9]{8})(?:-([a-z0-9-]*))?$/;
+// Any case: an uppercase id or slug (a hand-typed link) redirects to the lowercase address.
+const SEGMENT = /^([A-Za-z0-9]{8})(?:-([A-Za-z0-9-]*))?$/;
 
 /** The `<publicId>-<slug>` segment of a job's address, or null when it can't be one (→ 404 without asking the ERP). */
 export function parseJobSegment(segment: string): { publicId: string; slug: string | null } | null {

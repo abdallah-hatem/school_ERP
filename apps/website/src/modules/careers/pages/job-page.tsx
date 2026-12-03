@@ -89,12 +89,12 @@ export function JobPage({ job, locale, today, jsonLd }: { job: WebsiteJobDetail;
 
       <main id="main" tabIndex={-1} className="site-wrap pb-16 outline-none">
         <div className="-mt-6 grid grid-cols-[minmax(0,1fr)_340px] items-start gap-7 max-md:mt-[-24px] max-md:grid-cols-1 max-md:gap-4">
-          <article data-testid="job-article" className="bg-card shadow-card rounded-md px-9 py-8 max-md:px-5 max-md:py-[22px]">
+          <article data-testid="job-article" className="bg-card shadow-card relative rounded-md px-9 py-8 max-md:px-5 max-md:py-[22px]">
             {description ? section(t('careers.job.about'), description, 'job-description') : null}
             {requirements ? section(t('careers.job.requirements'), requirements, 'job-requirements') : null}
           </article>
 
-          <aside className="sticky top-4 grid gap-4 max-md:static max-md:order-first">
+          <aside className="sticky top-4 grid gap-4 max-md:relative max-md:top-auto max-md:order-first">
             <div data-testid="job-side" className="bg-card shadow-card rounded-md p-[22px]">
               {closed ? (
                 <div

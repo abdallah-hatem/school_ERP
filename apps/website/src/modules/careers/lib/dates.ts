@@ -86,17 +86,39 @@ export function formatMonthShort(day: string, locale: Locale): string {
  * The last moment of a day on the school's clock as an ISO instant with its offset —
  * `2026-12-20T23:59:59+02:00` (Cairo keeps summer time, so the offset is read for that day). For
  * the JSON-LD `validThrough` (spec → The website → SEO: "the deadline's end of day in Cairo").
+ *
+ * Egypt moves its clocks at the day's edge. On the last Thursday of October 24:00 becomes 23:00, so
+ * that evening's last hour comes twice and the day really ends at 23:59:59+02:00; on the last
+ * Thursday of April the day ends at 23:59:59+02:00 just before the jump. So the offsets of the day
+ * and of the next one are both tried, and the latest instant that reads 23:59:59 that day wins.
  */
 export function endOfSchoolDay(day: string, timeZone: string = SCHOOL_TIME_ZONE): string {
-  // Egypt changes the clock at midnight; noon of the day carries the offset its evening has.
-  const noon = new Date(`${day}T12:00:00Z`);
-  const name = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    timeZoneName: 'longOffset',
-  })
-    .formatToParts(noon)
+  const [y = 0, m = 1, d = 1] = day.split('-').map(Number);
+  const offsets = new Set([
+    offsetMinutesAt(new Date(Date.UTC(y, m - 1, d, 12)), timeZone),
+    offsetMinutesAt(new Date(Date.UTC(y, m - 1, d + 1, 12)), timeZone),
+  ]);
+  let best: { at: number; offset: number } | null = null;
+  for (const offset of offsets) {
+    const at = Date.UTC(y, m - 1, d, 23, 59, 59) - offset * 60_000;
+    // Real only if the clock has this offset at that instant (so it reads that day's 23:59:59).
+    if (offsetMinutesAt(new Date(at), timeZone) !== offset) continue;
+    if (!best || at > best.at) best = { at, offset };
+  }
+  const offset = best?.offset ?? 0;
+  const abs = Math.abs(offset);
+  const hh = String(Math.floor(abs / 60)).padStart(2, '0');
+  const mm = String(abs % 60).padStart(2, '0');
+  return `${day}T23:59:59${offset < 0 ? '-' : '+'}${hh}:${mm}`;
+}
+
+/** The zone's offset from UTC at an instant, in minutes (Cairo: 120 or 180). */
+function offsetMinutesAt(at: Date, timeZone: string): number {
+  const name = new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'longOffset' })
+    .formatToParts(at)
     .find((p) => p.type === 'timeZoneName')?.value;
-  const match = /GMT([+-]\d{2}):?(\d{2})?/.exec(name ?? '');
-  const offset = match ? `${match[1]}:${match[2] ?? '00'}` : '+00:00';
-  return `${day}T23:59:59${offset}`;
+  const match = /GMT([+-])(\d{2}):?(\d{2})?/.exec(name ?? '');
+  if (!match) return 0;
+  const minutes = Number(match[2]) * 60 + Number(match[3] ?? 0);
+  return match[1] === '-' ? -minutes : minutes;
 }

@@ -29,7 +29,6 @@ describe('jobPostingJsonLd', () => {
       hiringOrganization: {
         '@type': 'Organization',
         name: 'Example School',
-        sameAs: 'https://careers.example.com/en/careers',
         logo: 'https://careers.example.com/school-logo-v3.png',
       },
       jobLocation: {
@@ -48,6 +47,30 @@ describe('jobPostingJsonLd', () => {
     expect(data.description).toBe('ندرّس الرياضيات.\n\n- A degree');
     expect(data.url).toBe('https://careers.example.com/ar/careers/ab12cd34-maths-teacher');
     expect((data.hiringOrganization as Record<string, unknown>).name).toBe('مدرسة المثال');
+    // Part of it is in Arabic: the page's language stands, no inLanguage.
+    expect(data).not.toHaveProperty('inLanguage');
+  });
+
+  it('a text only in the other language says so with inLanguage', () => {
+    const job = aJob({ description: { en: null, ar: 'ندرّس الرياضيات.' }, requirements: { en: null, ar: '- شهادة جامعية' } });
+    const data = jobPostingJsonLd({ job, locale: 'en', school, base })!;
+    expect(data.description).toBe('ندرّس الرياضيات.\n\n- شهادة جامعية');
+    expect(data.inLanguage).toBe('ar');
+    expect(jobPostingJsonLd({ job: aJob(), locale: 'en', school, base })).not.toHaveProperty('inLanguage');
+  });
+
+  it('validThrough on the night the clocks go back (last Thursday of October) ends at 23:59:59+02:00', () => {
+    // 24:00 becomes 23:00: the last hour comes twice and the day ends on winter time.
+    expect(jobPostingJsonLd({ job: aJob({ deadline: '2026-10-29' }), locale: 'en', school, base })!.validThrough).toBe(
+      '2026-10-29T23:59:59+02:00',
+    );
+    // The eve of the spring change (the clock jumps at Friday's midnight) still ends on winter time.
+    expect(jobPostingJsonLd({ job: aJob({ deadline: '2026-04-23' }), locale: 'en', school, base })!.validThrough).toBe(
+      '2026-04-23T23:59:59+02:00',
+    );
+    expect(jobPostingJsonLd({ job: aJob({ deadline: '2026-04-24' }), locale: 'en', school, base })!.validThrough).toBe(
+      '2026-04-24T23:59:59+03:00',
+    );
   });
 
   it('validThrough follows Cairo’s summer time; no deadline → no validThrough', () => {

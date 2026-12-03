@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { notFound, permanentRedirect } from 'next/navigation';
-import { isErpError } from '@/lib/erp';
 import { requestVisitorIp } from '@/lib/request-visitor';
 import { getSchoolProfile } from '@/lib/school-profile';
 import { NONCE_HEADER } from '@/lib/security-headers';
@@ -13,38 +12,27 @@ import {
   jobByPublicId,
   jobPath,
   jobPostingJsonLd,
-  parseJobSegment,
   plainTextSummary,
+  resolveJobRoute,
   schoolToday,
   serializeJsonLd,
+  textIn,
 } from '@/modules/careers';
 import { isLocale } from '@/shared/i18n';
 
 type Props = { params: Promise<{ locale: string; job: string }> };
 
-/** The job the address names, or null for the ERP's 404 (any other ERP failure is thrown: the error page). */
-async function load(segment: string) {
-  const ref = parseJobSegment(segment);
-  if (!ref) return null;
-  try {
-    return { ref, job: await jobByPublicId(ref.publicId) };
-  } catch (e) {
-    if (isErpError(e) && e.code === 'JOB_NOT_FOUND') return null;
-    throw e;
-  }
-}
-
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale, job: segment } = await params;
   if (!isLocale(locale)) return {};
-  const found = await load(segment);
-  if (!found) return { robots: { index: false } };
+  const found = await resolveJobRoute(locale, segment, jobByPublicId);
+  if (found.kind === 'not-found') return { robots: { index: false } };
   const { job } = found;
   const school = await getSchoolProfile(await requestVisitorIp());
   const t = careersTranslator(locale);
   const alternates = pageAlternates(process.env, locale, school.defaultLanguage, (l) => jobPath(l, job));
   const robots = robotsMeta(process.env, { closed: isClosed(job) });
-  const description = plainTextSummary(job.description[locale] ?? job.description.en ?? job.description.ar);
+  const description = plainTextSummary(textIn(job.description, locale)?.text ?? null);
   return {
     title: t('careers.job.metaTitle', {
       job: job.title[locale],
@@ -64,10 +52,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function JobRoute({ params }: Props) {
   const { locale, job: segment } = await params;
   if (!isLocale(locale)) notFound();
-  const found = await load(segment);
-  if (!found) notFound();
-  const { ref, job } = found;
-  if (ref.slug !== job.slug) permanentRedirect(jobPath(locale, job));
+  const found = await resolveJobRoute(locale, segment, jobByPublicId);
+  if (found.kind === 'not-found') notFound();
+  if (found.kind === 'redirect') permanentRedirect(found.to);
+  const { job } = found;
 
   const school = await getSchoolProfile(await requestVisitorIp());
   const data = jobPostingJsonLd({
