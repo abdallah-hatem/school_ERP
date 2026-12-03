@@ -21,6 +21,12 @@ Corrections recorded so they don't have to be repeated. Loaded at session start.
   address. #340 first turned a 400 into a 500 and shifted two skeletons ("we need to completely make
   sure that this monitoring changes wont affect the app in any way"). — 2026-12-01
 
+- Every agent brief says: wait for CI on the final commit with a foreground `until … gh pr checks …`
+  loop (background waits get killed after minutes) and fix failures before handing back; PRs kept
+  bouncing because agents handed back with CI pending and new tests had never run ("why prs keep
+  failing ?"). A fast "Changed tests" CI job gives the early signal; every full check is still required.
+  — 2026-12-03
+
 ## Docs
 - Only the merger writes `docs/BUILD_LOG.md` (CONVENTIONS → The PR): never tell an agent to edit it;
   its PR body carries a "Log entry". At session start, compare the log with PRs merged into `dev`
