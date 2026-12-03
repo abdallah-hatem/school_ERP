@@ -877,6 +877,11 @@ phase live in `docs/build-log/`.
   enforces duplicates, deadline-closing fields, hire links and decision dates. G-20 holds by
   `ON DELETE RESTRICT`. Review fixes in. **Wave 1 complete** (#359, #360, #361); wave 2 next.
 
+- 2026-12-04 — Merged into `dev`: **#364 fast "Changed tests" CI job** — runs only the test files a PR
+  adds or changes (plus related tests in the same package), in parallel with the full CI and never
+  gating it; reports in under a minute (probes #365–#367: a broken new test failed in 46–51 s, docs-only
+  passed in 20 s). Every full check is still required to merge.
+
 ## Next up
 
 - **Contracts round 3** (owner, 2026-11-24): fix the rest of the time-walk review's findings (B1 done in
