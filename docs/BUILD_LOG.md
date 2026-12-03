@@ -890,6 +890,14 @@ phase live in `docs/build-log/`.
   writes; stage heads see their stages. Review fixes in. Busboy (T9's upload parser): review recommends
   approval, awaiting the owner.
 
+- 2026-12-04 — Merged into `dev`: **#373 recruitment T4, application intake** — the checks in G-9's order
+  (job open, fields and CV, duplicates), duplicates by email or phone giving the identical answer, gapless
+  `APP-nnnn`, CVs stored privately and removed on any failure, grouped HR notifications naming the job only.
+  Security review: the .docx check now also refuses external links (remote templates, Follina-style
+  objects, UNC images), embedded objects, ActiveX and renamed macro parts, with one fixture per attack;
+  phone matching ignores invisible direction marks and `+20 (0)`; CVs download as `APP-nnnn.docx`. QA for
+  the dry run: real Word, Google Docs and Pages CVs; PDF viewer in Chrome/Edge/Safari.
+
 ## Next up
 
 - **Contracts round 3** (owner, 2026-11-24): fix the rest of the time-walk review's findings (B1 done in
