@@ -208,6 +208,7 @@ staff never reaches and a script trying many accounts (password spraying) does.
 | `authIp` | those three and `POST /auth/refresh` together | client IP | 200 | `RATE_LIMIT_AUTH_IP` |
 | `refresh` | `POST /auth/refresh` | the session (a hash of its refresh token); IP without one | 60 | `RATE_LIMIT_REFRESH` |
 | `heavy` | the payroll exports (`/accounting/payroll/:month/export`, `/hr/payroll-runs/:id/bank-sheet`, `/hr/payroll-runs/:id/cash-list/export`), logo and photo uploads | the user (IP signed out) | 20 | `RATE_LIMIT_HEAVY` |
+| `website` | every `@ServiceKey` route, on the internal listener, **instead of** the buckets above | the applicant IP the website sends in `X-Applicant-Ip` (an IPv6 one by its /64), trusted only behind the key | submissions: **twice** `recruitment.limits.perIpPerHour` per IP and twice `…perIpEmailPerHour` per IP + email (settings, G-22), 600 per **sliding hour** in total; reads: 600 per sliding minute per applicant IP (the website's own reads, without the header, as one) | `RATE_LIMIT_WEBSITE_SUBMISSIONS`, `RATE_LIMIT_WEBSITE_READS` |
 
 The window is `RATE_LIMIT_TTL_SECONDS` (60); once over, the caller waits out the window. A
 bucket's count spans all its routes (key = bucket + caller). A route names whose attempt it is
@@ -490,12 +491,20 @@ later as more of its modules.
 - **Audit:** every write made with the key is an audit entry whose actor is the website — actor
   kind `service`, name `website` ("Careers website" / "موقع الوظائف") — with no IP or device of
   the applicant. Reads aren't recorded (§9), like every other read.
-- **Rate limits:** a `website` bucket in `common/rate-limit`, counted by the applicant IP the website
-  forwards in `X-Applicant-Ip` (trusted only on a request that passed the key) plus a total ceiling —
-  a backstop behind the website's own, stricter limits. **Not built yet — T9 must add it** with the
-  submission route (its per-IP figure is twice a recruitment setting); T9 can't ship without it.
-  Until then a service-key route counts in `global` like any signed-out caller (per client IP — the
-  website container's address).
+- **Rate limits (built in T9):** the `website` bucket in `common/rate-limit`
+  (`website-rate-limit.pure.ts`), a backstop behind the website's own, stricter limits. A
+  service-key request on the internal listener is counted there **instead of** in `global` (which
+  would count every applicant as the website container's one address): `RateLimitGuard` sees
+  `serviceCaller` — set only by `ServiceKeyGuard`, which runs first — and reads `X-Applicant-Ip`,
+  which means nothing anywhere else. Not one IP address (empty, a list, a port, a zone id) → 400
+  `VALIDATION_FAILED` (`params.fields`: `X-Applicant-Ip`); required on a submission. In memory,
+  **sliding** windows (the last 60 minutes, G-12); a refused request isn't counted and a request
+  counts in all its windows or none, so one applicant over their limit never uses up the total —
+  and never causes a 429 for anyone else. An IPv6 applicant counts by their /64. Per IP and in
+  total before the body is read; per IP + email (the email hashed, never kept) once the body's JSON
+  part is read. Over → 429 `TOO_MANY_REQUESTS`, `params.count` seconds and `Retry-After`. Figures
+  in the Rate limits table; the per-IP ones are twice Settings → Recruitment's (read per request,
+  through `WEBSITE_LIMIT_SETTINGS`, which recruitment provides — common knows no module).
 
 ### The internal port and the proxy
 
@@ -514,10 +523,25 @@ The separation is the app's (two listeners), not the proxy's. What the server se
 ### The internal API (v1)
 
 `GET /school` (name, default language, logo version, address, careers intro, privacy notice and its
-version, CAPTCHA switch) · `GET /school/logo` (PNG) · `GET /jobs` (open and accepting, paged) ·
+version, CAPTCHA switch, the G-22 limits) · `GET /school/logo` (PNG — an older JPEG or SVG upload
+converted once; `ETag` and `X-Logo-Version` name the version, `Cache-Control: private, no-cache`) ·
+`GET /jobs?page&limit` (open and accepting, newest published first, `limit` ≤ 50 — 51 is a 400) ·
 `GET /jobs/:publicId` · `POST /jobs/:publicId/applications` (multipart: the JSON part, then the CV,
-up to 5 MB). Contract: zod schemas in `packages/shared/src/recruitment/website-api.ts`, imported by
-both apps; the website validates every answer. **Never exposed:** notes, ratings, stages, applicant
+up to 5 MB). Built in T9: `modules/recruitment/website-api/`. Contract: zod schemas in
+`packages/shared/src/recruitment/website-api.ts`, imported by both apps; the website validates every
+answer. Its objects are **strict** — an answer with a key the contract doesn't name fails — and the
+answers are built key by key from the contract, from a `select` of only those columns, never a row.
+
+- **The submission's body** is read by `ApplicationUploadGuard` — a guard, so it runs after the key
+  and the rate limits (G-9: abuse first) and before the interceptors, so the upload streams
+  **outside** the `@Audited` request transaction (a slow applicant never holds a database
+  connection or meets the transaction's time limit). Streamed (busboy), never to disk: a
+  `Content-Length` over 5 MB + 64 KB is a 413 before a byte is read, a body that grows past it stops
+  being read there (413, connection closed); the CV is kept to one byte past 5 MB, so intake answers
+  413 for it **in G-9's order** (after the job's 404 / 409); a JSON part over 64 KB, not JSON or
+  missing is a 400 on `application` — also after the job's checks.
+- **Audit:** `@Audited('recruitment.application.submit', 'recruitment.application.applied_again')`
+  — a handler whose one write is one of several actions names them all; one must be recorded. **Never exposed:** notes, ratings, stages, applicant
 counts, internal ids, drafts, archived jobs, CVs, any applicant's data (no route reads an
 application back). A breaking change to the contract is a new version path (`/v2`), so an older
 website image keeps working during a rollout. Details: the spec → The internal API contract.

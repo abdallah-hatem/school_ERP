@@ -129,6 +129,23 @@ export function readApplicationUpload(
     );
     req.on('error', (error) => finish({ ok: false, error }));
 
+    const notMultipart = () => {
+      // Not multipart (or no boundary): read it to its end within the cap, then refuse it later. A
+      // JSON or form body was already read by the app's body parser: nothing is left to read.
+      if (req.readableEnded) {
+        finish({ ok: true, value: { application: undefined, applicationProblem: 'missing', cv: null } });
+        return;
+      }
+      cap.on('end', () => finish({ ok: true, value: { application: undefined, applicationProblem: 'missing', cv: null } }));
+      req.pipe(cap);
+      cap.resume();
+    };
+    const type = req.headers['content-type'];
+    if (typeof type !== 'string' || !/^multipart\/form-data\s*;/i.test(type)) {
+      notMultipart();
+      return;
+    }
+
     let parser: busboy.Busboy;
     try {
       parser = busboy({
@@ -143,16 +160,14 @@ export function readApplicationUpload(
         },
       });
     } catch {
-      // Not multipart (or no boundary): read it to its end within the cap, then refuse it later.
-      cap.on('end', () => finish({ ok: true, value: { application: undefined, applicationProblem: 'missing', cv: null } }));
-      req.pipe(cap);
-      cap.resume();
+      notMultipart();
       return;
     }
 
     let application: unknown;
     let applicationProblem: ApplicationProblem | null = 'missing';
     let cv: Collector | null = null;
+    let malformed = false;
     const pending: Promise<void>[] = [];
 
     const takeApplication = (raw: Buffer | string, truncated: boolean) => {
@@ -175,6 +190,8 @@ export function readApplicationUpload(
     });
 
     parser.on('file', (name, stream) => {
+      // A malformed body fails the part's stream too: the parser's own error answers it.
+      stream.on('error', () => undefined);
       if (name === WEBSITE_APPLICATION_UPLOAD.cvPart && !cv) {
         const collector = new Collector(limits.cvKeepBytes);
         cv = collector;
@@ -201,6 +218,7 @@ export function readApplicationUpload(
     parser.on('error', () => {
       // A malformed body: nothing read from it is trusted. The rest is read and dropped (within the
       // cap), then it is refused — after the job's checks, like any other bad field.
+      malformed = true;
       cap.unpipe(parser);
       const invalid = () =>
         finish({ ok: true, value: { application: undefined, applicationProblem: 'invalid', cv: null } });
@@ -212,6 +230,7 @@ export function readApplicationUpload(
     });
 
     parser.on('close', () => {
+      if (malformed) return; // answered by the error's drain above
       void Promise.all(pending).then(() => {
         const kept = cv ? cv.buffer() : null;
         finish({
