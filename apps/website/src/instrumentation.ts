@@ -1,5 +1,11 @@
 import type { Instrumentation } from 'next';
-import { captureServerError, initErrorTracking, nodeInitExtras, serverErrorTrackingEnv } from '@/lib/error-tracking';
+import {
+  captureServerError,
+  initErrorTracking,
+  nodeInitExtras,
+  serverErrorTrackingEnv,
+  setServerMessageCapture,
+} from '@/lib/error-tracking';
 
 /**
  * One line per server error, carrying the `digest` the error screen shows as its reference code, so
@@ -38,7 +44,16 @@ export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME === 'nodejs' && env.dsn) {
     try {
       const Sentry = await import('@sentry/node');
-      if (initErrorTracking(Sentry, env, nodeInitExtras(Sentry as unknown as Record<string, unknown>))) sentry = Sentry;
+      if (initErrorTracking(Sentry, env, nodeInitExtras(Sentry as unknown as Record<string, unknown>))) {
+        sentry = Sentry;
+        // Messages the server reports on its own (the ERP unavailable, `lib/erp.ts`), codes only.
+        setServerMessageCapture((message, tags) =>
+          Sentry.withScope((scope) => {
+            scope.setTags(tags);
+            Sentry.captureMessage(message, 'error');
+          }),
+        );
+      }
     } catch (e) {
       // A broken SDK or DSN leaves error tracking off; the server starts as it would without it.
       console.warn(`Error tracking not started: ${e instanceof Error ? e.message : String(e)}`);

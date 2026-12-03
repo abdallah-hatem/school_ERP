@@ -115,3 +115,26 @@ export function serverErrorTrackingEnv(env: Record<string, string | undefined>):
     release: env.SENTRY_RELEASE ?? env.NEXT_PUBLIC_SENTRY_RELEASE,
   };
 }
+
+/** A message the server reports (the ERP unavailable): the tags carry codes only. */
+type MessageCapture = (message: string, tags: Record<string, string>) => void;
+
+// On `globalThis`: `src/instrumentation.ts` and the route bundles are built apart, and both must see it.
+const CAPTURE = Symbol.for('school-erp.website.capture-message');
+
+/** Set by `src/instrumentation.ts` once the server's SDK is initialised (through `initErrorTracking`). */
+export function setServerMessageCapture(capture: MessageCapture | null): void {
+  (globalThis as Record<symbol, unknown>)[CAPTURE] = capture;
+}
+
+/** Reports a message when server error tracking is on; false when off or failing. Never throws. */
+export function captureServerMessage(message: string, tags: Record<string, string>): boolean {
+  const capture = (globalThis as Record<symbol, unknown>)[CAPTURE] as MessageCapture | null | undefined;
+  if (!capture) return false;
+  try {
+    capture(message, tags);
+    return true;
+  } catch {
+    return false;
+  }
+}

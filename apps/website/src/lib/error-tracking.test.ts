@@ -6,10 +6,12 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   browserInitExtras,
   captureServerError,
+  captureServerMessage,
   ERROR_TUNNEL_PATH,
   errorTrackingSettings,
   initErrorTracking,
   serverErrorTrackingEnv,
+  setServerMessageCapture,
 } from './error-tracking';
 
 /*
@@ -52,7 +54,9 @@ describe('error tracking settings', () => {
   });
 
   it('the browser sends its reports through the website’s own origin (the tunnel), never to GlitchTip', () => {
-    const extras = browserInitExtras({});
+    // Any integration the shared list asks for exists on this stand-in SDK.
+    const sdk = new Proxy({}, { get: () => () => ({}) }) as Record<string, unknown>;
+    const extras = browserInitExtras(sdk);
     expect(extras.tunnel).toBe(ERROR_TUNNEL_PATH);
     expect(ERROR_TUNNEL_PATH).toMatch(/^\/[a-z-]+$/);
   });
@@ -64,6 +68,20 @@ describe('error tracking settings', () => {
     expect(captureServerError(api, err, { method: 'GET' }, { routePath: '/[locale]/careers', routeType: 'render' })).toBe(true);
     expect(tags).toEqual([{ route: '/[locale]/careers', route_type: 'render', method: 'GET', reference: '123' }]);
     expect(api.captureException).toHaveBeenCalledWith(err);
+  });
+
+  it('a server message (the ERP unavailable) is reported only when tracking set its capture; never throws', () => {
+    setServerMessageCapture(null);
+    expect(captureServerMessage('ERP unavailable: timeout', { erp_reason: 'timeout' })).toBe(false);
+    const seen: [string, Record<string, string>][] = [];
+    setServerMessageCapture((m, t) => seen.push([m, t]));
+    expect(captureServerMessage('ERP unavailable: timeout', { erp_reason: 'timeout' })).toBe(true);
+    expect(seen).toEqual([['ERP unavailable: timeout', { erp_reason: 'timeout' }]]);
+    setServerMessageCapture(() => {
+      throw new Error('sdk broken');
+    });
+    expect(captureServerMessage('x', {})).toBe(false);
+    setServerMessageCapture(null);
   });
 
   it('guard: no Sentry SDK is initialised outside initErrorTracking (with the scrubber)', () => {

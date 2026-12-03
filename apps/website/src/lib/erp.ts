@@ -17,6 +17,7 @@ import {
   type WebsiteJobsPage,
   type WebsiteSchoolProfile,
 } from '@school-erp/shared';
+import { captureServerMessage } from './error-tracking';
 
 /*
  * The website's one client of the ERP (docs/ARCHITECTURE.md → Public website and the internal
@@ -408,21 +409,11 @@ export const nextDataCache: CacheRunner = (key, tags, load) =>
 /** One log line per problem (codes only), then error tracking when it is on. */
 export function reportErpProblem(problem: ErpProblem): void {
   console.error(JSON.stringify({ level: 'error', msg: 'erp unavailable', ...problem }));
-  const dsn = process.env.SENTRY_DSN ?? process.env.NEXT_PUBLIC_SENTRY_DSN;
-  if (!dsn || process.env.NEXT_RUNTIME !== 'nodejs') return;
-  import('@sentry/node')
-    .then((Sentry) => {
-      if (!Sentry.isInitialized()) return;
-      Sentry.withScope((scope) => {
-        scope.setTags({
-          erp_reason: problem.reason,
-          erp_route: problem.route,
-          ...(problem.upstreamStatus ? { erp_status: String(problem.upstreamStatus) } : {}),
-        });
-        Sentry.captureMessage(`ERP unavailable: ${problem.reason}`, 'error');
-      });
-    })
-    .catch(() => undefined); // reporting never affects the page
+  captureServerMessage(`ERP unavailable: ${problem.reason}`, {
+    erp_reason: problem.reason,
+    erp_route: problem.route,
+    ...(problem.upstreamStatus ? { erp_status: String(problem.upstreamStatus) } : {}),
+  });
 }
 
 let client: ErpClient | null = null;
