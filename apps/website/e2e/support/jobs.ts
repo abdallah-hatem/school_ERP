@@ -4,8 +4,9 @@ import { jobSlug, SEED_ADMIN_EMAIL } from '@school-erp/shared';
 /*
  * The careers website's smoke jobs (plan T17), made through the ERP's own API as the seeded HR
  * admin — the way HR posts them — before any spec runs (`global-setup.ts`), so the website's 60 s
- * cache never holds a list from before they existed. Found again by title while still fitting, so a second run (or the
- * other Playwright project) reuses them. `pnpm smoke` sets API_URL and SEED_ADMIN_PASSWORD.
+ * cache never holds a list from before they existed. Every run makes its own, titled with a tag
+ * unique to the run, and never reuses an earlier run's: the date of the run can't matter. Both
+ * Playwright projects of a run share them. `pnpm smoke` sets API_URL and SEED_ADMIN_PASSWORD.
  */
 
 export interface SmokeJob {
@@ -90,61 +91,43 @@ async function data<T>(res: APIResponse, what: string): Promise<T> {
   return body.data as T;
 }
 
-type Listed = {
-  id: string;
-  publicId: string;
-  titleEn: string;
-  titleAr: string;
-  status: string;
-  deadline: string | null;
-  closedAt: string | null;
-};
+type Listed = { id: string; publicId: string; titleEn: string; titleAr: string; status: string };
 
-/** A closed smoke job is reused for 20 days; the website shows a closed job for 30, then 404s. */
-const CLOSED_REUSE_MS = 20 * 24 * 60 * 60_000;
+/** A tag unique to this run, for the smoke jobs' titles: `smoke <time><random>` in base 36. */
+function runTag(): string {
+  return `smoke ${Date.now().toString(36)}${Math.floor(Math.random() * 36 ** 3).toString(36)}`;
+}
 
-/** Makes (or finds) the three smoke jobs: two open, one closed. */
-export async function ensureSmokeJobs(apiUrl: string, password: string): Promise<Record<SmokeJob['key'], SmokeJob>> {
+/** Makes this run's three smoke jobs: two open, one closed. */
+export async function createSmokeJobs(apiUrl: string, password: string): Promise<Record<SmokeJob['key'], SmokeJob>> {
   const api: APIRequestContext = await request.newContext({ baseURL: apiUrl, extraHTTPHeaders: { 'Accept-Language': 'en' } });
   try {
     await data(await api.post('/auth/login', { data: { email: SEED_ADMIN_EMAIL, password } }), 'POST /auth/login');
     const [department] = await data<Array<{ id: string }>>(await api.get('/hr/departments'), 'GET /hr/departments');
     const [stage] = await data<Array<{ id: string }>>(await api.get('/stages'), 'GET /stages');
     const out = {} as Record<SmokeJob['key'], SmokeJob>;
+    // This run's own jobs, never an earlier run's (dev keeps its data): the tag makes each title
+    // unique, so the run's date — a deadline that passed, a job closed over 30 days ago — never matters.
+    const tag = runTag();
     for (const spec of SPECS) {
       const { deadlineDays, ...fields } = spec.body as { deadlineDays: number | null } & Record<string, unknown>;
-      const titleEn = fields.titleEn as string;
-      const listed = await data<{ items: Listed[] }>(
-        await api.get('/recruitment/jobs', { params: { search: titleEn.slice(0, 40), status: spec.status, limit: 50 } }),
-        'GET /recruitment/jobs',
+      const titleEn = `${fields.titleEn as string} (${tag})`;
+      const titleAr = `${fields.titleAr as string} (${tag})`;
+      const job = await data<Listed>(
+        await api.post('/recruitment/jobs', {
+          data: {
+            ...fields,
+            titleEn,
+            titleAr,
+            departmentId: department?.id ?? null,
+            stageId: spec.key === 'open' ? (stage?.id ?? null) : null,
+            deadline: deadlineDays === null ? null : schoolDay(deadlineDays),
+          },
+        }),
+        'POST /recruitment/jobs',
       );
-      // Reused only while its public state still fits the specs (dev keeps its data): an open job
-      // with this run's deadline, a closed job well inside the website's 30 days.
-      const deadline = deadlineDays === null ? null : schoolDay(deadlineDays);
-      const fits = (j: Listed) =>
-        j.titleEn === titleEn &&
-        (spec.status === 'OPEN' ? j.deadline === deadline : j.closedAt !== null && Date.now() - Date.parse(j.closedAt) < CLOSED_REUSE_MS);
-      let job = listed.items.find(fits);
-      if (!job) {
-        // A stale open copy would be listed beside the fresh one: close it (best effort).
-        if (spec.status === 'OPEN') {
-          for (const stale of listed.items.filter((j) => j.titleEn === titleEn)) await api.post(`/recruitment/jobs/${stale.id}/close`);
-        }
-        const made = await data<Listed>(
-          await api.post('/recruitment/jobs', {
-            data: {
-              ...fields,
-              departmentId: department?.id ?? null,
-              stageId: spec.key === 'open' ? (stage?.id ?? null) : null,
-              deadline: deadlineDays === null ? null : schoolDay(deadlineDays),
-            },
-          }),
-          'POST /recruitment/jobs',
-        );
-        await data(await api.post(`/recruitment/jobs/${made.id}/publish`), 'publish');
-        if (spec.status === 'CLOSED') await data(await api.post(`/recruitment/jobs/${made.id}/close`), 'close');
-        job = made;
-      }
+      await data(await api.post(`/recruitment/jobs/${job.id}/publish`), 'publish');
+      if (spec.status === 'CLOSED') await data(await api.post(`/recruitment/jobs/${job.id}/close`), 'close');
       out[spec.key] = { key: spec.key, publicId: job.publicId, slug: jobSlug(titleEn), titleEn, titleAr: job.titleAr };
     }
     return out;

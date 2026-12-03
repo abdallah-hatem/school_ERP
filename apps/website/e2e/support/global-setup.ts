@@ -1,4 +1,4 @@
-import { ensureSmokeJobs, SMOKE_JOBS_ENV } from './jobs';
+import { createSmokeJobs, SMOKE_JOBS_ENV } from './jobs';
 
 /**
  * Before any website spec: the smoke jobs in the ERP (two open, one closed), handed to the workers
@@ -9,5 +9,5 @@ export default async function globalSetup(): Promise<void> {
   const apiUrl = process.env.API_URL;
   const password = process.env.SEED_ADMIN_PASSWORD;
   if (!apiUrl || !password) return;
-  process.env[SMOKE_JOBS_ENV] = JSON.stringify(await ensureSmokeJobs(apiUrl, password));
+  process.env[SMOKE_JOBS_ENV] = JSON.stringify(await createSmokeJobs(apiUrl, password));
 }
