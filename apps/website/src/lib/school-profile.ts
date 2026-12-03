@@ -5,11 +5,11 @@ import { erp, erpConfigured, type ErpClient } from './erp';
 
 /*
  * The school this website belongs to. The website is a generic product: every school-specific word
- * and picture comes from the ERP's `GET /internal/website/v1/school` (docs/ARCHITECTURE.md → Public
- * website), through `lib/erp.ts`.
+ * and picture comes from the ERP's school profile (`GET /school` of the internal API; docs/ARCHITECTURE.md
+ * → Public website), through `lib/erp.ts`.
  *
- * - **The source is picked from env, here:** with an ERP configured (`ERP_INTERNAL_URL` and its
- *   key) the ERP; without, placeholder values — never a real school's name or logo (CLAUDE.md:
+ * - **The source is picked from env, here:** with an ERP configured (its address and key, `erpConfigured`)
+ *   the ERP; without, placeholder values — never a real school's name or logo (CLAUDE.md:
  *   client material is seed data only) — for a website run alone in development.
  * - **Cached in this process** for 60 s on top of the ERP client's data cache, single-flight, so the
  *   proxy — which runs for every request, scanners' 404s included, and may have no data cache —

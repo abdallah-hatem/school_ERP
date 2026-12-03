@@ -30,6 +30,8 @@ COPY packages/shared packages/shared
 COPY apps/website apps/website
 RUN pnpm --filter @school-erp/shared build \
   && cd apps/website && pnpm exec next build \
+  # Fails the image when the ERP's key or address names reach a browser file.
+  && node scripts/check-client-bundle.mjs \
   # The standalone server lives at .next/standalone/apps/website/server.js (traced from the repo
   # root); its static files and public folder are copied in beside it, as Next documents.
   && mkdir -p /final \

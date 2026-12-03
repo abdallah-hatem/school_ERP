@@ -1,0 +1,119 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createErpHealth } from './erp-health';
+import { ErpError } from './erp';
+import { SubmissionLimiter } from './rate-limit';
+import { APPLICATION_BODY_MAX_BYTES, checkDeclaredLength, readApplicationBody, sendApplication } from './submission';
+
+/*
+ * The submission plumbing T18's route builds on: `Content-Length` before reading, the body within
+ * the cap, the windows counted all or none, `X-Applicant-Ip` on the forward, and the total settled
+ * by the ERP's answer (only a 201 keeps its place). Also `/health/erp`'s held check.
+ */
+
+const LIMITS = { perIpPerHour: 60, perIpEmailPerHour: 3 };
+const MULTIPART = 'multipart/form-data; boundary=x';
+
+describe('submission: before reading', () => {
+  it('multipart only (415); no length (411); over 5 MB + 64 KB (413); exactly the cap is fine (E57)', () => {
+    const h = (headers: Record<string, string>) => checkDeclaredLength(new Headers(headers));
+    expect(h({ 'content-type': 'application/json', 'content-length': '10' })).toEqual({ ok: false, status: 415 });
+    expect(h({ 'content-type': MULTIPART })).toEqual({ ok: false, status: 411 });
+    expect(h({ 'content-type': MULTIPART, 'content-length': 'abc' })).toEqual({ ok: false, status: 411 });
+    expect(h({ 'content-type': MULTIPART, 'content-length': String(7 * 1024 * 1024) })).toEqual({ ok: false, status: 413 });
+    expect(h({ 'content-type': MULTIPART, 'content-length': String(APPLICATION_BODY_MAX_BYTES + 1) })).toEqual({ ok: false, status: 413 });
+    expect(h({ 'content-type': MULTIPART, 'content-length': String(APPLICATION_BODY_MAX_BYTES) })).toEqual({ ok: true });
+    expect(APPLICATION_BODY_MAX_BYTES).toBe(5 * 1024 * 1024 + 64 * 1024);
+  });
+
+  it('a body that grows past the cap stops being read (null); within it, every byte', async () => {
+    let pulled = 0;
+    const big = new ReadableStream<Uint8Array>({
+      pull(c) {
+        pulled++;
+        if (pulled > 200) c.close();
+        else c.enqueue(new Uint8Array(1024 * 1024));
+      },
+    });
+    expect(await readApplicationBody(big)).toBeNull();
+    expect(pulled).toBeLessThan(10);
+    const small = new Blob(['hello']).stream();
+    expect(new TextDecoder().decode((await readApplicationBody(small)) ?? undefined)).toBe('hello');
+  });
+});
+
+describe('submission: sending through the limits', () => {
+  const input = {
+    publicId: 'ab12cd34',
+    body: new Uint8Array([1, 2, 3]),
+    contentType: MULTIPART,
+    applicantIp: '41.33.2.1',
+    email: 'sara@x.com',
+    limits: LIMITS,
+  };
+
+  function setup(answer: () => Promise<{ received: true }>, total = 300) {
+    const limiter = new SubmissionLimiter(total, () => 1_000_000);
+    const submitApplication = vi.fn(answer);
+    const send = (over: Partial<typeof input> = {}) =>
+      sendApplication({ ...input, ...over }, { client: () => ({ submitApplication }), limiter: () => limiter });
+    return { limiter, submitApplication, send };
+  }
+
+  it('forwards the bytes with the visitor’s IP; a 201 keeps its place in the total', async () => {
+    const { limiter, submitApplication, send } = setup(async () => ({ received: true }));
+    expect(await send()).toEqual({ ok: true });
+    expect(submitApplication).toHaveBeenCalledWith({ publicId: 'ab12cd34', body: input.body, contentType: MULTIPART, applicantIp: '41.33.2.1' });
+    expect(limiter.totalCount()).toBe(1);
+  });
+
+  it.each([
+    ['JOB_NOT_FOUND', 404],
+    ['JOB_CLOSED', 409],
+    ['VALIDATION_FAILED', 400],
+    ['FILE_TOO_LARGE', 413],
+    ['ERP_UNAVAILABLE', 503],
+  ] as const)('the ERP answers %s: its code comes back, its place in the total is given back', async (code, status) => {
+    const { limiter, send } = setup(async () => {
+      throw new ErpError(code, status, { params: { fields: 'email' } });
+    });
+    expect(await send()).toEqual({ ok: false, code, params: { fields: 'email' } });
+    expect(limiter.totalCount()).toBe(0);
+  });
+
+  it('over the website’s own limit: TOO_MANY_REQUESTS with seconds, the ERP never asked', async () => {
+    const { send, submitApplication } = setup(async () => ({ received: true }));
+    for (let i = 0; i < 3; i++) await send();
+    const refused = await send();
+    expect(refused).toMatchObject({ ok: false, code: 'TOO_MANY_REQUESTS', retryAfterSeconds: expect.any(Number) });
+    expect(submitApplication).toHaveBeenCalledTimes(3);
+  });
+
+  it('the ERP’s own 429 and SERVICE_BUSY carry their seconds', async () => {
+    const busy = setup(async () => {
+      throw new ErpError('SERVICE_BUSY', 503, { retryAfterSeconds: 5 });
+    });
+    expect(await busy.send()).toEqual({ ok: false, code: 'SERVICE_BUSY', retryAfterSeconds: 5 });
+  });
+
+  it('a programming error is not swallowed, and still gives its place back', async () => {
+    const { send, limiter } = setup(async () => {
+      throw new TypeError('bug');
+    });
+    await expect(send()).rejects.toThrow('bug');
+    expect(limiter.totalCount()).toBe(0);
+  });
+});
+
+describe('/health/erp', () => {
+  it('ok / unavailable, held 10 s (a monitor or a scanner reaches the ERP at most every 10 s)', async () => {
+    let t = 0;
+    const ping = vi.fn<() => Promise<void>>().mockResolvedValueOnce(undefined).mockRejectedValue(new ErpError('ERP_UNAVAILABLE', 503));
+    const check = createErpHealth(() => ({ ping }), () => t);
+    expect(await check()).toBe(true);
+    expect(await check()).toBe(true);
+    expect(ping).toHaveBeenCalledTimes(1);
+    t += 10_000;
+    expect(await check()).toBe(false);
+    expect(ping).toHaveBeenCalledTimes(2);
+  });
+});

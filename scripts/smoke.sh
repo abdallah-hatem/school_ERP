@@ -29,6 +29,8 @@ n="${SMOKE_DB:-18}"
 api_port="${SMOKE_API_PORT:-4180}"
 web_port="${SMOKE_WEB_PORT:-4181}"
 website_port="${SMOKE_WEBSITE_PORT:-4182}"
+# The API's internal listener (the website's service API, docs/ARCHITECTURE.md → Public website).
+api_internal_port="${SMOKE_API_INTERNAL_PORT:-4183}"
 db="school_erp_e2e_${n}"
 pg_server="${E2E_PG_URL:-postgresql://postgres:postgres@localhost:5442}"
 db_url="${pg_server}/${db}?schema=public"
@@ -65,9 +67,9 @@ for arg in "$@"; do
   if [[ "$arg" == --project=* ]]; then website_args+=("$arg"); else run_website=false; fi
 done
 
-for port in "$api_port" "$web_port" "$website_port"; do
+for port in "$api_port" "$web_port" "$website_port" "$api_internal_port"; do
   if lsof -ti "tcp:${port}" -sTCP:LISTEN >/dev/null 2>&1; then
-    echo "smoke: port ${port} is already in use — stop that server or set SMOKE_API_PORT / SMOKE_WEB_PORT / SMOKE_WEBSITE_PORT" >&2
+    echo "smoke: port ${port} is already in use — stop that server or set SMOKE_API_PORT / SMOKE_WEB_PORT / SMOKE_WEBSITE_PORT / SMOKE_API_INTERNAL_PORT" >&2
     exit 1
   fi
 done
@@ -75,6 +77,9 @@ done
 SEED_ADMIN_PASSWORD="$(openssl rand -hex 16)"
 export SEED_ADMIN_PASSWORD
 jwt_secret="$(openssl rand -hex 32)"
+# The website's service key for this run (≥ 32 bytes, ≥ 16 different characters): the API accepts
+# it on its internal listener, the website sends it (apps/website/src/lib/erp.ts).
+website_key="$(openssl rand -base64 48 | tr -d '\n/+=')"
 
 step "database ${db}"
 drop_sql="DROP DATABASE IF EXISTS ${db} WITH (FORCE)"
@@ -96,7 +101,8 @@ pnpm --filter api exec nest build >>"$logs/build.log" 2>&1 || fail "building the
 if $run_website; then
   # The standalone server, as in its Docker image (deploy/docker/Dockerfile.website), with its static files.
   site="$root/apps/website"
-  (cd "$site" && pnpm exec next build && rm -rf .next/standalone/apps/website/.next/static \
+  (cd "$site" && pnpm exec next build && ERP_SERVICE_KEY="$website_key" node scripts/check-client-bundle.mjs \
+    && rm -rf .next/standalone/apps/website/.next/static \
     && cp -R .next/static .next/standalone/apps/website/.next/static) >"$logs/website-build.log" 2>&1 \
     || fail "building the website" "$logs/website-build.log"
 fi
@@ -118,6 +124,10 @@ api_env=(
   RATE_LIMIT_AUTH_IP=1000000
   RATE_LIMIT_REFRESH=1000000
   RATE_LIMIT_HEAVY=1000000
+  RATE_LIMIT_WEBSITE_READS_PER_IP_PER_MINUTE=1000000
+  # The website's service API on its own listener, for the website's specs.
+  INTERNAL_PORT="$api_internal_port"
+  WEBSITE_SERVICE_KEY="$website_key"
 )
 
 step "seeding"
@@ -166,10 +176,12 @@ report "$status" "$logs/playwright.log"
 
 website_status=0
 if $run_website; then
-  # No ERP call yet (T16): the website runs on its placeholder school profile. 127.0.0.1, not
-  # localhost, so the server and the browser agree on the address family.
+  # Against the API's internal listener with this run's key (T16): the school's profile, the logo
+  # and /health/erp come from the seeded ERP. 127.0.0.1, not localhost, so the server and the
+  # browser agree on the address family.
   step "starting the website on ${website_port} and running its specs"
   (cd "$site/.next/standalone/apps/website" && exec env NODE_ENV=production HOSTNAME=127.0.0.1 PORT="$website_port" \
+    ERP_INTERNAL_URL="http://127.0.0.1:${api_internal_port}" ERP_SERVICE_KEY="$website_key" \
     node server.js) >"$logs/website.log" 2>&1 &
   website_pid=$!
   wait_for "http://127.0.0.1:${website_port}/en/careers" "$website_pid" "$logs/website.log"

@@ -520,10 +520,11 @@ later as more of its modules.
   408 and the connection closed. At most **10 submissions in flight** at once (each may hold
   5 MB + 64 KB in memory); one more → 503 `SERVICE_BUSY` with `Retry-After: 5`, which the website
   retries.
-- **For the website (T16, T17), the same rules on its side:** its own submissions total counts
+- **For the website (built in T16, used by T18), the same rules on its side**
+  (`apps/website/src/lib/rate-limit.ts`, `lib/submission.ts`): its own submissions total counts
   stored applications only (an answer of 201 from the ERP), it keys an IPv6 visitor by their /64,
-  and it streams or buffers a body only within the same caps (5 MB + 64 KB, `Content-Length` checked
-  before reading).
+  and it buffers a body only within the same caps (5 MB + 64 KB, `Content-Length` checked before
+  reading).
 
 ### The internal port and the proxy
 
@@ -587,14 +588,14 @@ website image keeps working during a rollout. Details: the spec → The internal
   nothing that sees an applicant but us.
 - **Security headers:** a nonce CSP per response like `apps/web`'s, but narrower — `connect-src
   'self'`, `form-action 'self'`, `img-src 'self' data:`, `frame-ancestors 'none'`, no external
-  origin (the GlitchTip tunnel goes through its own origin) — so even an injected script couldn't
-  send a form's contents elsewhere; `nosniff`, `Referrer-Policy`, `Permissions-Policy`, HSTS
-  (only when `PUBLIC_BASE_URL` is https). Built in T15: `apps/website/src/lib/security-headers.ts`,
-  set per page by `src/proxy.ts`. **Until T16's tunnel**, a build with a browser DSN
-  (`NEXT_PUBLIC_SENTRY_DSN`) adds GlitchTip's origin to `connect-src`, as `apps/web` does — so the
-  website's builds for dev, testing and prod get **no `NEXT_PUBLIC_SENTRY_DSN` until T16** (the
-  server's `SENTRY_DSN` is fine: it adds no browser origin). Only CI's "GlitchTip down" legs build it
-  with one (an unreachable address).
+  origin — so even an injected script couldn't send a form's contents elsewhere; `nosniff`,
+  `Referrer-Policy`, `Permissions-Policy`, HSTS (only when `PUBLIC_BASE_URL` is https). Built in
+  T15: `apps/website/src/lib/security-headers.ts`, set per page by `src/proxy.ts`. **The GlitchTip
+  tunnel (T16):** the browser posts its error reports to the website's own `/error-reports`, whose
+  server forwards them to GlitchTip (`lib/error-tunnel.ts`) — so `connect-src` stays `'self'` even
+  in a build with a browser DSN, unlike `apps/web`. The tunnel forwards only envelopes naming the
+  build's own DSN (host, key and project), only to the GlitchTip the server's env names
+  (`SENTRY_DSN`, else the browser's), at most 256 KB and 60 a minute per visitor.
 - **Uploads:** the application form posts to a **Route Handler** (not a Server Action, whose body
   limit would apply to every action): same-origin only, `Content-Length` checked before the body is
   read (5 MB + 64 KB), then forwarded to the ERP. The website stores nothing on disk. The ERP checks
@@ -606,8 +607,15 @@ website image keeps working during a rollout. Details: the spec → The internal
   switched by an ERP setting. One website process per school, like the API (a second replica would
   need a shared store).
 - **Caching:** the website's server keeps the ERP's GET answers for **60 s** in Next's data cache
-  (tagged; the same for every visitor because none is per-person — the opposite of `apps/web`, where
-  any request with a session is `no-store`); submissions are never cached. Pages stay dynamic (the
+  (tagged `erp`, `erp:school`, `erp:jobs`, `erp:job:<publicId>`; the same for every visitor because
+  none is per-person — the opposite of `apps/web`, where any request with a session is
+  `no-store`); submissions are never cached. Through `unstable_cache`, not `fetch`'s own cache, which
+  keys on the request's headers — `X-Applicant-Ip` would give every visitor their own entry; here the
+  visitor whose request misses is the one the ERP counts. A job's 404 is cached too. The school
+  profile also has its own 60 s memo in the process (`lib/school-profile.ts`), because the proxy
+  needs the default language on requests without one — scanners' included — and must not reach the
+  ERP for each; it serves the last profile through an outage (up to an hour) and waits 5 s between
+  failed attempts. Pages stay dynamic (the
   CSP nonce) and **Cloudflare caches only static files**, as for the ERP — the logo included, at a
   versioned address. A job edited in the ERP shows within a minute. A Cloudflare page cache would
   need a hash-based CSP; not before traffic asks for it.
@@ -615,18 +623,36 @@ website image keeps working during a rollout. Details: the spec → The internal
   addresses from `PUBLIC_BASE_URL` (so the move from `careers.` to `/careers` is a host change), a
   sitemap of open jobs, closed jobs `noindex`; dev and testing `noindex` everywhere
   (`WEBSITE_NOINDEX`) and behind basic auth.
+- **The ERP client (built in T16):** `apps/website/src/lib/erp.ts`, `server-only`, the one file
+  that reads `ERP_INTERNAL_URL` and `ERP_SERVICE_KEY` or calls the ERP (a guard test fails on any
+  other; `scripts/check-client-bundle.mjs` fails a build whose browser files name either, or contain
+  the key). It sends `X-Applicant-Ip` on every call a visitor causes — the visitor's IP is
+  `CF-Connecting-IP` when `TRUST_CLOUDFLARE=1` (set where Cloudflare proxies the site), else the last
+  `X-Forwarded-For` hop (`lib/visitor-ip.ts`) — and none on its own reads (`/health/erp`). Every
+  answer is validated with the shared strict zod; reads time out after 8 s, a submission after
+  60 s. Errors come back as `ErpError` with the contract's code (404 `JOB_NOT_FOUND` / `NOT_FOUND`,
+  409, 400, 413, 429 and 503 `SERVICE_BUSY` with their seconds), or `ERP_UNAVAILABLE` for not
+  configured, a timeout, a network failure, a bad answer (E53), the key refused or any other answer
+  — logged and reported with codes only. A submission is retried once on `SERVICE_BUSY` (the body
+  is held in memory within the cap for that). Without `ERP_INTERNAL_URL` the website runs on
+  placeholder school details (development only); `/health/erp` then answers 503.
+- **The logo** is served at `/school-logo-<version>.png` (`lib/school-logo.ts`): the bytes from
+  `GET /school/logo`, only under the version the ERP says they are, `immutable`; a version the
+  profile doesn't name is a 404 without asking the ERP.
 - **Errors:** error tracking per `docs/ERROR_TRACKING.md` as for `apps/web` (server `@sentry/node`,
   browser `@sentry/browser`, the shared scrubber, no default integrations, its own DSN, the tunnel,
-  off without a DSN); the ERP unreachable → a calm "careers unavailable" page (503), reported with
-  codes only. `/health` (itself) and `/health/erp` (reaches the ERP) for Coolify and the uptime
-  monitor.
+  off without a DSN); the ERP unreachable → a calm "careers unavailable" page (503, T19), reported
+  with codes only. `/health` (itself) and `/health/erp` (reaches the ERP, the answer held 10 s) for
+  Coolify and the uptime monitor; neither goes through the language routing.
 - **CI:** lint, typecheck and unit tests in the `checks` job (turbo runs the website's like every
   package's; `deps:check` cruises `apps/website/src`). The website's smoke specs (`apps/website/e2e`)
   run inside the existing smoke jobs — `scripts/smoke.sh` builds the standalone server and runs them
   after the ERP's specs, in the same project (`Smoke (desktop-en)`, `Smoke (phone-ar)` and their
   GlitchTip-down legs) — so the required check names don't change. Today (T15): the careers page in
   EN desktop and AR phone, no sideways scroll, no CSP violation, no console error, no cookie, no
-  request to another origin. From T16–T18: against the API with a test key and a seeded open job
+  request to another origin. From T16: against the API's internal listener with a key generated
+  per run (`03-erp.spec.ts`: `/health/erp`, the school's name from the ERP, the logo, the tunnel
+  refusing other DSNs); from T17–T18 also a seeded open job
   (JSON-LD valid). Any change outside docs (so `apps/website/**` too) runs the full suite.
 
 ## Per-school differences
