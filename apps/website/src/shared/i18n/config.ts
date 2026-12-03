@@ -38,16 +38,24 @@ export type LocaleRoute = { kind: 'page'; locale: Locale } | { kind: 'redirect';
  * - an address without a language (`/careers/x`) → the same address under the default language;
  * - `/<lang>/…` → that page. An unknown page under a language renders that language's 404.
  * Trailing slashes are dropped. The query string is the caller's to keep.
+ *
+ * **Never an open redirect:** the path is rebuilt from its segments — empty, `.` and `..` segments
+ * dropped, `\` read as `/` — so every redirect target is `/<lang>/…` with single slashes: never
+ * `//host`, `/\host` or a path that climbs out of the language (`i18n.test.ts` pins this).
  */
 export function routeLocale(pathname: string, defaultLocale: Locale): LocaleRoute {
-  const trimmed = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
-  const [, first = '', ...rest] = trimmed.split('/');
+  const segments = pathname
+    .replace(/\\/g, '/')
+    .split('/')
+    .filter((s) => s !== '' && s !== '.' && s !== '..');
+  const canonical = `/${segments.join('/')}`;
+  const [first = '', ...rest] = segments;
   if (!isLocale(first)) {
-    const tail = trimmed === '/' || trimmed === '' ? `/${HOME_SECTION}` : trimmed;
+    const tail = segments.length === 0 ? `/${HOME_SECTION}` : canonical;
     return { kind: 'redirect', to: `/${defaultLocale}${tail}` };
   }
   if (rest.length === 0) return { kind: 'redirect', to: `/${first}/${HOME_SECTION}` };
-  if (trimmed !== pathname) return { kind: 'redirect', to: trimmed };
+  if (canonical !== pathname) return { kind: 'redirect', to: canonical };
   return { kind: 'page', locale: first };
 }
 

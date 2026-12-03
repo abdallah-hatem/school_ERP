@@ -24,6 +24,11 @@ const nextConfig: NextConfig = {
   async headers() {
     return [{ source: '/:path*', headers: [...STATIC_SECURITY_HEADERS] }];
   },
+  // Browsers and crawlers that ask for /favicon.ico without reading the page get the site's icon
+  // (app/icon.svg, A1's shield) instead of Next's default not-found page.
+  async rewrites() {
+    return [{ source: '/favicon.ico', destination: '/icon.svg' }];
+  },
 };
 
 export default nextConfig;

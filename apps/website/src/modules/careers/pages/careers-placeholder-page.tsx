@@ -1,15 +1,15 @@
-import type { SchoolProfile } from '@/lib/school-profile';
 import { BandCrest } from '@/shared/components/school-mark';
 import type { Locale } from '@/shared/i18n';
 import { careersTranslator } from '../i18n';
 
 /**
  * The careers page before jobs exist (T15): design A1's navy band with the eyebrow, heading, intro
- * and crest, then the list heading and the empty state. T17 replaces the empty state with the open
- * jobs from the ERP and the intro with the school's own.
+ * and crest, then the open jobs — none yet, so the empty card. T17 fills `openJobs` from the ERP and
+ * the intro with the school's own.
  */
-export function CareersPlaceholderPage({ locale }: { locale: Locale; school: SchoolProfile }) {
+export function CareersPlaceholderPage({ locale }: { locale: Locale }) {
   const t = careersTranslator(locale);
+  const openJobs: number = 0;
   return (
     <>
       <section className="site-band" aria-labelledby="careers-title">
@@ -29,15 +29,19 @@ export function CareersPlaceholderPage({ locale }: { locale: Locale; school: Sch
       </section>
 
       <main id="main" tabIndex={-1} className="site-wrap pb-16 outline-none">
-        <div className="mt-9 mb-3.5 flex items-baseline justify-between max-md:mt-[22px] max-md:mb-2.5">
-          <h2 className="m-0 font-display text-[26px] font-medium rtl:font-bold max-md:text-[22px]">
-            {t('careers.openPositions', { count: 0 })}
-          </h2>
-        </div>
-        <div data-testid="careers-empty" className="rounded-md bg-card px-6 py-14 text-center shadow-card">
-          <h3 className="m-0 mb-2 font-display text-[28px] font-medium rtl:font-bold">{t('careers.emptyTitle')}</h3>
-          <p className="mx-auto mb-0 max-w-[44ch] text-muted-foreground">{t('careers.emptyBody')}</p>
-        </div>
+        {openJobs > 0 ? (
+          // The count heads the list only when there is one: with none, the empty card says it alone.
+          <div className="mt-9 mb-3.5 flex items-baseline justify-between max-md:mt-[22px] max-md:mb-2.5">
+            <h2 data-testid="careers-count" className="m-0 font-display text-[26px] font-medium rtl:font-bold max-md:text-[22px]">
+              {t('careers.openPositions', { count: openJobs })}
+            </h2>
+          </div>
+        ) : (
+          <div data-testid="careers-empty" className="mt-9 rounded-md bg-card px-6 py-14 text-center shadow-card max-md:mt-[22px]">
+            <h2 className="m-0 mb-2 font-display text-[28px] font-medium rtl:font-bold max-md:text-[24px]">{t('careers.emptyTitle')}</h2>
+            <p className="mx-auto mb-0 max-w-[44ch] text-muted-foreground">{t('careers.emptyBody')}</p>
+          </div>
+        )}
       </main>
     </>
   );

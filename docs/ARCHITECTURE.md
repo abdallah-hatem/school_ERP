@@ -478,7 +478,13 @@ website image keeps working during a rollout. Details: the spec → The internal
 - **Security headers:** a nonce CSP per response like `apps/web`'s, but narrower — `connect-src
   'self'`, `form-action 'self'`, `img-src 'self' data:`, `frame-ancestors 'none'`, no external
   origin (the GlitchTip tunnel goes through its own origin) — so even an injected script couldn't
-  send a form's contents elsewhere; `nosniff`, `Referrer-Policy`, `Permissions-Policy`, HSTS.
+  send a form's contents elsewhere; `nosniff`, `Referrer-Policy`, `Permissions-Policy`, HSTS
+  (only when `PUBLIC_BASE_URL` is https). Built in T15: `apps/website/src/lib/security-headers.ts`,
+  set per page by `src/proxy.ts`. **Until T16's tunnel**, a build with a browser DSN
+  (`NEXT_PUBLIC_SENTRY_DSN`) adds GlitchTip's origin to `connect-src`, as `apps/web` does — so the
+  website's builds for dev, testing and prod get **no `NEXT_PUBLIC_SENTRY_DSN` until T16** (the
+  server's `SENTRY_DSN` is fine: it adds no browser origin). Only CI's "GlitchTip down" legs build it
+  with one (an unreachable address).
 - **Uploads:** the application form posts to a **Route Handler** (not a Server Action, whose body
   limit would apply to every action): same-origin only, `Content-Length` checked before the body is
   read (5 MB + 64 KB), then forwarded to the ERP. The website stores nothing on disk. The ERP checks

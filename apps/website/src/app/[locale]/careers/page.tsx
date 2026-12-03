@@ -15,5 +15,5 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
 export default async function CareersRoute({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
-  return <CareersPlaceholderPage locale={locale} school={await getSchoolProfile()} />;
+  return <CareersPlaceholderPage locale={locale} />;
 }

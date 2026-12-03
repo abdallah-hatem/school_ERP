@@ -1,5 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { expectClean, expectNoHorizontalScroll, expectSecureResponse, watch } from './support/checks';
+import { settleStreams } from './support/stream';
+
+// Every goto waits for the streamed page to settle (see support/stream.ts).
+settleStreams();
 
 /**
  * Runs in `desktop-en`. The careers page (a placeholder until T17) in English at desktop width:
@@ -23,7 +27,9 @@ test('careers page, English, desktop: language routing, headers, no scroll, no C
   await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Join our team');
   await expect(page.getByTestId('school-name')).not.toBeEmpty();
+  // No jobs: the empty card alone says so (no "0 open positions" heading above it).
   await expect(page.getByTestId('careers-empty')).toBeVisible();
+  await expect(page.getByTestId('careers-count')).toHaveCount(0);
   // A1's faces load from this origin (next/font, font-src 'self').
   const loadedFaces = await page.evaluate(async () => {
     await document.fonts.ready;
@@ -52,4 +58,10 @@ test('an unknown address answers 404 with the not-found page under the same poli
   // The browser logs the 404 document itself as a console error; the rest must be clean.
   expect(problems.violations, 'CSP violations').toEqual([]);
   expect(problems.thirdParty, 'requests to another origin').toEqual([]);
+});
+
+test('the favicon is the site’s own icon, not a page', async ({ request }) => {
+  const res = await request.get('/favicon.ico');
+  expect(res.status()).toBe(200);
+  expect(res.headers()['content-type']).toMatch(/^image\//);
 });

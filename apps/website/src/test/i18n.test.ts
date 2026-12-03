@@ -44,6 +44,22 @@ describe('routeLocale (the proxy’s language routing)', () => {
     expect(routeLocale('/en/no-such-page', 'en')).toEqual({ kind: 'page', locale: 'en' });
   });
 
+  it('never redirects off the site: every target is /en/… or /ar/… on the same host', () => {
+    const base = 'https://careers.example.com';
+    for (const path of ['//evil.com', '/%2F%2Fevil.com', '/\\evil.com', '/en/..//evil.com/', '/en//evil.com', '/./..//evil.com', '/\\/evil.com']) {
+      for (const locale of LOCALES) {
+        const route = routeLocale(path, locale);
+        if (route.kind === 'page') continue; // rendered in place, no redirect
+        expect(route.to, path).toMatch(/^\/(en|ar)\//);
+        expect(route.to, path).not.toMatch(/\/\/|\\/);
+        expect(new URL(route.to, base).host, path).toBe('careers.example.com');
+        expect(new URL(`${route.to}?q=1`, base).pathname.startsWith(`/${route.to.split('/')[1]}/`), path).toBe(true);
+      }
+    }
+    expect(routeLocale('//evil.com', 'en')).toEqual({ kind: 'redirect', to: '/en/evil.com' });
+    expect(routeLocale('/en/..//evil.com/', 'ar')).toEqual({ kind: 'redirect', to: '/en/evil.com' });
+  });
+
   it('a trailing slash is dropped', () => {
     expect(routeLocale('/en/careers/', 'en')).toEqual({ kind: 'redirect', to: '/en/careers' });
     expect(routeLocale('/careers/', 'ar')).toEqual({ kind: 'redirect', to: '/ar/careers' });

@@ -32,7 +32,7 @@ export const COLOR_TOKENS = {
   'accent-hover': '#74222f',
   'accent-foreground': '#ffffff',
   'accent-soft': '#f6e9ea',
-  /** Fine gold lines: the eyebrow rule, bullets, the crest. Decorative, never body text on paper. */
+  /** Fine gold lines: the eyebrow (text and rule) on navy, bullets, the crest. Never text on paper. */
   gold: '#c2a26b',
   'input-border': '#cdc6b6',
   danger: '#b3261e',
@@ -43,7 +43,7 @@ export type ColorToken = keyof typeof COLOR_TOKENS;
 
 /**
  * Text / background pairs the pages use, each with the WCAG contrast it must reach: 4.5 for body
- * text, 3 for large text (the display headings) and the gold eyebrow on navy.
+ * text — the gold eyebrow on navy included (15px) — and 3 only for large display text.
  */
 export const CONTRAST_PAIRS: ReadonlyArray<{ text: ColorToken; on: ColorToken; min: number }> = [
   { text: 'foreground', on: 'background', min: 4.5 },
@@ -53,8 +53,9 @@ export const CONTRAST_PAIRS: ReadonlyArray<{ text: ColorToken; on: ColorToken; m
   { text: 'muted-foreground', on: 'surface-2', min: 4.5 },
   { text: 'on-primary', on: 'primary', min: 4.5 },
   { text: 'on-primary-muted', on: 'primary', min: 4.5 },
-  { text: 'gold', on: 'primary', min: 3 },
+  { text: 'gold', on: 'primary', min: 4.5 },
   { text: 'footer-foreground', on: 'primary-deep', min: 4.5 },
+  { text: 'on-primary', on: 'primary-deep', min: 4.5 },
   { text: 'accent-foreground', on: 'accent', min: 4.5 },
   { text: 'accent-foreground', on: 'accent-hover', min: 4.5 },
   { text: 'accent', on: 'card', min: 4.5 },

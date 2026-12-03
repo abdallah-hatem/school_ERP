@@ -1,5 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { expectClean, expectNoHorizontalScroll, expectSecureResponse, watch } from './support/checks';
+import { settleStreams } from './support/stream';
+
+// Every goto waits for the streamed page to settle (see support/stream.ts).
+settleStreams();
 
 /**
  * Runs in `phone-ar`. The careers page in Arabic at phone width (390px): right-to-left, A1's Arabic
@@ -18,7 +22,9 @@ test('careers page, Arabic, phone: RTL, no scroll, no CSP violation', async ({ p
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('انضم إلى فريقنا');
   await expect(page.getByTestId('school-name')).not.toBeEmpty();
+  // No jobs: the empty card alone says so (no count heading repeating it).
   await expect(page.getByTestId('careers-empty')).toBeVisible();
+  await expect(page.getByTestId('careers-count')).toHaveCount(0);
   // A1's faces load from this origin (next/font, font-src 'self').
   const loadedFaces = await page.evaluate(async () => {
     await document.fonts.ready;

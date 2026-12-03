@@ -39,7 +39,8 @@ export async function proxy(req: NextRequest): Promise<NextResponse> {
 }
 
 export const config = {
-  // Pages only: not Next's own files or the favicon. Any other address comes through, so its 404 is
-  // the language's not-found page under the nonce CSP.
-  matcher: ['/((?!_next/|favicon\\.ico$).*)'],
+  // Pages only: not Next's own files or the site's icon (`app/icon.svg`, also answered at
+  // `/favicon.ico` — next.config.ts). Any other address comes through, so its 404 is the language's
+  // not-found page under the nonce CSP.
+  matcher: ['/((?!_next/|favicon\\.ico$|icon\\.svg$).*)'],
 };

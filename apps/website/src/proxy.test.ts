@@ -74,5 +74,7 @@ describe('proxy: language routing', () => {
     expect(matcher.test('/x.php')).toBe(true);
     expect(matcher.test('/_next/static/chunks/a.js')).toBe(false);
     expect(matcher.test('/favicon.ico')).toBe(false);
+    expect(matcher.test('/icon.svg')).toBe(false);
+    expect(matcher.test('/en/icon.svg')).toBe(true);
   });
 });

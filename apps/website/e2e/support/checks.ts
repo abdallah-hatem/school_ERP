@@ -48,11 +48,15 @@ export async function expectSecureResponse(page: Page, res: Response | null): Pr
   expect(headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
   expect(headers['permissions-policy']).toContain('camera=()');
   expect(headers['set-cookie'], 'no cookie').toBeUndefined();
-  // Every inline script (Next's own, the streamed reveal) carries this response's nonce.
+  // Every script in the server's HTML (Next's own, the streamed reveal) carries this response's
+  // nonce. Only the initial HTML: chunks loaded later (Turbopack's async chunks) come in through a
+  // nonce-less <script> that 'strict-dynamic' rightly trusts — the securitypolicyviolation watch is
+  // the guard for those.
   const nonce = /'nonce-([^']+)'/.exec(csp ?? '')?.[1];
-  const nonces = await page.locator('script').evaluateAll((els) => els.map((s) => (s as HTMLScriptElement).nonce));
-  expect(nonces.length).toBeGreaterThan(0);
-  expect(nonces.every((n) => n === nonce), 'every script carries the nonce').toBe(true);
+  const tags = (await res!.text()).match(/<script\b[^>]*>/gi) ?? [];
+  expect(tags.length, 'scripts in the HTML').toBeGreaterThan(0);
+  const without = tags.filter((tag) => /\bnonce="([^"]*)"/.exec(tag)?.[1] !== nonce);
+  expect(without, 'scripts in the HTML without the response nonce').toEqual([]);
 }
 
 /** Nothing on the page is wider than the window (no sideways scroll), in either direction. */
