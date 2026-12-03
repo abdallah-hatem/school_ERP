@@ -956,6 +956,15 @@ phase live in `docs/build-log/`.
   instead of silently leaving the file. Cold review: nothing blocking; its fixes are in.
 - 2026-12-04 — **Wave 4 started:** T13 Settings → Recruitment (after T7).
 
+- 2026-12-04 — Merged into `dev`: **#386 recruitment T11, applications screens** — the job page (Applications ·
+  Details · History; stage tabs with counts, server search and paging, ticks kept across pages, Select all
+  N matching, bulk reject up to 200 that drops refused rows, Reject the remaining as one server call) and
+  the application page (allowed moves, interview, reject/withdraw/reopen/Delete now greyed with reasons,
+  append-only notes, ratings, other applications, History, stale notice). The skeleton check now also
+  compares heights (tight), so a placeholder that jumps the page fails CI. Cold review: one CI blocker and
+  six should-fixes, all in.
+- 2026-12-04 — T12 Create employee record started (after T6 and T11).
+
 ## Next up
 
 - **Contracts round 3** (owner, 2026-11-24): fix the rest of the time-walk review's findings (B1 done in
