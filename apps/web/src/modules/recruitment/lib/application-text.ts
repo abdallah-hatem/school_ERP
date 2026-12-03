@@ -232,11 +232,11 @@ export function employeeLabel(employee: Pick<ApplicationEmployee, 'code' | 'name
 export const EMPLOYEE_FORM_CLOSED_PARAM = 'employeeForm';
 
 /** The toast's key under `recruitment.application.employee.closed` for a draft refusal's code. */
-export function employeeFormClosedKey(code: string): 'linked' | 'notHired' | 'archived' | 'other' {
+export function employeeFormClosedKey(code: string): 'linked' | 'notHired' | 'archived' | 'generic' {
   if (code === ErrorCode.APPLICATION_ALREADY_LINKED) return 'linked';
   if (code === ErrorCode.APPLICATION_NOT_HIRED) return 'notHired';
   if (code === ErrorCode.JOB_ARCHIVED) return 'archived';
-  return 'other';
+  return 'generic';
 }
 
 /** The employee a 409's `data` names (`{ employee: {id, code, nameEn, nameAr, status} }`), or null. */

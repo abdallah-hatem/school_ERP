@@ -613,7 +613,7 @@
         "linked": "An employee record was already created or linked for this application.",
         "notHired": "This application is no longer hired, so it can’t get an employee record.",
         "archived": "This job is archived, so its applications can’t get an employee record.",
-        "other": "This application can’t get an employee record now."
+        "generic": "This application can’t get an employee record now."
       }
     },
     "actions": {
