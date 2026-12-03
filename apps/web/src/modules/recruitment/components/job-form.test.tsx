@@ -47,7 +47,7 @@ describe('Job form — what publishing checks (scenario 1, job_publish_validates
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     renderForm();
     await user.click(screen.getByRole('button', { name: 'Publish' }));
-    expect(await screen.findByText('Fix the fields marked below first.')).toBeTruthy();
+    expect(await screen.findByText('Fix the fields marked in red first.')).toBeTruthy();
     // Both titles, the department and the employment type…
     expect(screen.getAllByText(REQUIRED)).toHaveLength(4);
     // …and a description in either language (said under both).

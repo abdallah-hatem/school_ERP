@@ -266,7 +266,7 @@
         "deadlinePassed": "The deadline has passed. Pick today or a later day, or clear it.",
         "saveFailed": "The job couldn’t be saved. Try again.",
         "publishFailed": "The job was saved as a draft, but it couldn’t be published: {reason}",
-        "fixBelow": "Fix the fields marked below first."
+        "fixBelow": "Fix the fields marked in red first."
       }
     }
   }
