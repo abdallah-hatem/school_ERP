@@ -4,6 +4,7 @@
   "modules": {
     "core": "School",
     "hr": "HR",
+    "recruitment": "Recruitment",
     "accounting": "Accounting"
   },
   "kinds": {
@@ -36,7 +37,10 @@
     "push_device": "Alerts device",
     "employee_contract": "Contract",
     "contract_template": "Contract template",
-    "school_calendar": "School calendar"
+    "school_calendar": "School calendar",
+    "recruitment_job": "Job post",
+    "recruitment_application": "Application",
+    "recruitment_settings": "Recruitment settings"
   },
   "actions": {
     "core": {
@@ -163,6 +167,34 @@
       },
       "school_calendar": {
         "update": "Changed the school calendar for {entity}"
+      }
+    },
+    "recruitment": {
+      "job": {
+        "create": "Created the job post {entity}",
+        "update": "Edited the job post {entity}",
+        "delete": "Deleted the draft job post {entity}",
+        "copy": "Copied a job post as the new draft {entity}",
+        "publish": "Published the job post {entity}",
+        "close": "Closed the job post {entity}",
+        "reopen": "Reopened the job post {entity}",
+        "archive": "Archived the job post {entity}"
+      },
+      "application": {
+        "submit": "Received the application {entity}",
+        "applied_again": "Recorded a repeat application on {entity}",
+        "move": "Moved the application {entity}",
+        "reject": "Rejected the application {entity}",
+        "withdraw": "Marked the application {entity} withdrawn",
+        "reopen": "Reopened the application {entity}",
+        "note_add": "Added a note to the application {entity}",
+        "rate": "Rated the application {entity}",
+        "employee_link": "Created the employee record from the application {entity}",
+        "cv_open": "Opened the CV of the application {entity}",
+        "purge": "Deleted the application {entity}"
+      },
+      "settings": {
+        "update": "Changed the recruitment settings"
       }
     },
     "accounting": {
@@ -350,7 +382,28 @@
     "fixedAmount": "Fixed amount",
     "effect": "Effect",
     "percentBase": "Of which salary",
-    "actionName": "Penalty"
+    "actionName": "Penalty",
+    "recruitment": {
+      "privacyNotice": {
+        "en": "Privacy notice (English)",
+        "ar": "Privacy notice (Arabic)",
+        "version": "Privacy notice version"
+      },
+      "careersIntro": {
+        "en": "Careers intro (English)",
+        "ar": "Careers intro (Arabic)"
+      },
+      "retention": {
+        "months": "Keep rejected and withdrawn applications (months)"
+      },
+      "captcha": {
+        "enabled": "Human check on the application form"
+      },
+      "limits": {
+        "perIpPerHour": "Applications an hour from one internet address",
+        "perIpEmailPerHour": "Applications an hour from one address with the same email"
+      }
+    }
   },
   "totals": {
     "net": "Net",

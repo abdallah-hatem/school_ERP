@@ -121,8 +121,8 @@ will be built unless the owner or the school's HR changes them.
 
 ## Who can do what (§2)
 
-- **GUESS** — New permissions, with the usual scopes (a job's stage decides who in a stage sees it; a
-  job with no stage needs "everyone"). **DECIDED** (lead, 2026-12-03): "their stage" covers the
+- **GUESS** (the keys and these starting roles in place, plan T1, 2026-12-03) — New permissions, with
+  the usual scopes (a job's stage decides who in a stage sees it; a job with no stage needs "everyone"). **DECIDED** (lead, 2026-12-03): "their stage" covers the
   stage head's main stage **and their other stages** ("also teaches in"), as everywhere in §2.
   - **View job posts** — HR manager, HR officer, principal (whole school); stage head (own stages).
   - **Manage job posts** (create, edit, publish, close, reopen, archive, copy, delete a draft) — HR

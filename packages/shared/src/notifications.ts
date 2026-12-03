@@ -54,7 +54,7 @@ export function preferenceChannelOf(channel: NotificationChannel): NotificationP
 export const NOTIFICATION_CATEGORIES = ['approval', 'reminder', 'update'] as const;
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
 
-export const NOTIFICATION_MODULES = ['core', 'hr'] as const;
+export const NOTIFICATION_MODULES = ['core', 'hr', 'recruitment'] as const;
 export type NotificationModule = (typeof NOTIFICATION_MODULES)[number];
 
 /** How a done item reads: approved / rejected / cancelled by someone, or no longer needed (`done`). */
@@ -229,6 +229,31 @@ export const NOTIFICATION_TYPES = {
     permission: 'hr.payroll.approve',
     dedupePrefix: 'payroll_unapproved',
     link: (s) => ({ screen: 'payrollRun', recordId: s.entityId }),
+  },
+  // Recruitment (§12, spec 2026-12-03 → Notifications). Subject `recruitment_job` (the job's stage is
+  // the scope). Params: the job's title `{ en, ar }` and counts — never an applicant's name or contact.
+  // No link until the recruitment screens exist (plan T14 adds their `SCREENS` ids).
+  // A new application, to holders of …applications.manage covering the job — never to the applicant
+  // themselves (G-6). Grouped per job per school day; resolved "done" when it leaves New.
+  'recruitment.application.received': {
+    module: 'recruitment',
+    category: 'reminder',
+    canTurnOff: true,
+    defaultChannels: IN_APP,
+    permission: 'recruitment.applications.manage',
+    dedupePrefix: 'application',
+    link: () => null,
+  },
+  // The nightly job closed a job at its deadline (with the applications still in progress, G-16);
+  // resolved when the job is reopened or archived.
+  'recruitment.job.closed_at_deadline': {
+    module: 'recruitment',
+    category: 'reminder',
+    canTurnOff: true,
+    defaultChannels: IN_APP,
+    permission: 'recruitment.jobs.manage',
+    dedupePrefix: 'job_closed',
+    link: () => null,
   },
 } as const satisfies Record<string, NotificationTypeDefinition>;
 

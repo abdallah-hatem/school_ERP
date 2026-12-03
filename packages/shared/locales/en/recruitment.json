@@ -1,0 +1,58 @@
+{
+  "title": "Recruitment",
+  "jobStatus": {
+    "DRAFT": "Draft",
+    "OPEN": "Open",
+    "CLOSED": "Closed",
+    "ARCHIVED": "Archived"
+  },
+  "closedHow": {
+    "BY_HAND": "Closed by hand",
+    "DEADLINE": "Closed at the deadline"
+  },
+  "questionType": {
+    "SHORT_TEXT": "Short answer",
+    "LONG_TEXT": "Long answer",
+    "YES_NO": "Yes / no"
+  },
+  "stage": {
+    "NEW": "New",
+    "SHORTLISTED": "Shortlisted",
+    "INTERVIEW": "Interview",
+    "OFFER": "Offer",
+    "HIRED": "Hired",
+    "REJECTED": "Rejected",
+    "WITHDRAWN": "Withdrawn"
+  },
+  "rejectionReason": {
+    "NOT_A_FIT": "Not a fit",
+    "POSITION_FILLED": "Position filled",
+    "NO_SHOW_INTERVIEW": "Didn’t attend the interview",
+    "DECLINED_AFTER_OFFER": "Declined by us after the offer",
+    "OTHER": "Other"
+  },
+  "deletionReason": {
+    "RETENTION_RULE": "Retention rule",
+    "APPLICANT_REQUEST": "The applicant’s request",
+    "ENTERED_BY_MISTAKE": "Entered by mistake",
+    "OTHER": "Other"
+  },
+  "counts": {
+    "applications": {
+      "zero": "No applications",
+      "one": "{count} application",
+      "two": "{count} applications",
+      "few": "{count} applications",
+      "many": "{count} applications",
+      "other": "{count} applications"
+    },
+    "openings": {
+      "zero": "No openings",
+      "one": "{count} opening",
+      "two": "{count} openings",
+      "few": "{count} openings",
+      "many": "{count} openings",
+      "other": "{count} openings"
+    }
+  }
+}

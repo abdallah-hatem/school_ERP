@@ -1,0 +1,252 @@
+import { z } from 'zod';
+import { WORK_SYSTEMS } from '../enums';
+import {
+  APPLICATION_LANGUAGES,
+  APPLICATION_STAGES,
+  DELETE_NOW_REASONS,
+  JOB_QUESTION_TYPES,
+  JOB_STATUSES,
+  RECRUITMENT_LIMITS as L,
+  REJECTION_REASONS,
+  ApplicationDeletionReason,
+  RejectionReason,
+} from './constants';
+import { normalizeApplicantPhone } from './contact';
+
+/*
+ * The request bodies and list queries of recruitment's endpoints (plan T2–T7) and the application a
+ * submission carries (T4, and the website's contract in T9), as zod schemas both apps validate with.
+ * A failure answers 400 VALIDATION_FAILED with the failing fields (`params.fields`, their paths).
+ * Rules that need the database (a hidden stage, a job's own questions, the notice version in force,
+ * the deadline against the school's today) are the services', not these.
+ */
+
+const uuid = z.uuid();
+/** `YYYY-MM-DD`, a real calendar day. */
+const isoDate = z.iso.date();
+/** A trimmed text of at most `max` characters; empty → null. */
+const optionalText = (max: number) =>
+  z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? null : v),
+    z.string().trim().max(max).nullable().optional(),
+  );
+
+// ── Jobs (T2) ───────────────────────────────────────────────────────────────
+
+/** One question on a job. `id` names an existing question (an edit), absent for a new one. */
+export const jobQuestionInputSchema = z.object({
+  id: uuid.optional(),
+  labelEn: z.string().trim().min(1).max(L.questionLabelMax),
+  labelAr: z.string().trim().min(1).max(L.questionLabelMax),
+  type: z.enum(JOB_QUESTION_TYPES),
+  required: z.boolean().default(false),
+});
+export type JobQuestionInput = z.input<typeof jobQuestionInputSchema>;
+
+/**
+ * Create or edit a job (`POST /recruitment/jobs`, `PATCH /recruitment/jobs/:id`). A draft may be
+ * saved incomplete — a title, the department or the employment type may be missing — and
+ * `jobPublishSchema` checks the rest when it is published. Questions: 0–10, in their order.
+ */
+export const jobInputSchema = z.object({
+  titleEn: z.string().trim().max(L.titleMax).default(''),
+  titleAr: z.string().trim().max(L.titleMax).default(''),
+  departmentId: uuid.nullable().default(null),
+  stageId: uuid.nullable().default(null),
+  jobTitleId: uuid.nullable().default(null),
+  employmentType: z.enum(WORK_SYSTEMS).nullable().default(null),
+  openings: z.number().int().min(L.openingsMin).max(L.openingsMax).default(1),
+  deadline: isoDate.nullable().default(null),
+  descriptionEn: optionalText(L.textMax),
+  descriptionAr: optionalText(L.textMax),
+  requirementsEn: optionalText(L.textMax),
+  requirementsAr: optionalText(L.textMax),
+  questions: z.array(jobQuestionInputSchema).max(L.questionsMax).default([]),
+});
+export type JobInput = z.input<typeof jobInputSchema>;
+export type JobInputParsed = z.output<typeof jobInputSchema>;
+
+/**
+ * What publishing (and an edit of a published job) needs (F1): both titles, the department, the
+ * employment type and a description in at least one language. The past-deadline check is the
+ * service's (400 JOB_DEADLINE_PASSED on the school's today).
+ */
+export const jobPublishSchema = z
+  .object({
+    titleEn: z.string().trim().min(1).max(L.titleMax),
+    titleAr: z.string().trim().min(1).max(L.titleMax),
+    departmentId: uuid,
+    employmentType: z.enum(WORK_SYSTEMS),
+    openings: z.number().int().min(L.openingsMin).max(L.openingsMax),
+    descriptionEn: z.string().trim().max(L.textMax).nullish(),
+    descriptionAr: z.string().trim().max(L.textMax).nullish(),
+  })
+  .superRefine((job, ctx) => {
+    if (!job.descriptionEn && !job.descriptionAr) {
+      for (const path of ['descriptionEn', 'descriptionAr']) {
+        ctx.addIssue({ code: 'custom', path: [path], message: 'A description in at least one language' });
+      }
+    }
+  });
+
+/** `POST /recruitment/jobs/:id/reopen`: the deadline it reopens with (empty, or today or later). */
+export const jobReopenSchema = z.object({ deadline: isoDate.nullable() });
+export type JobReopenInput = z.input<typeof jobReopenSchema>;
+
+const pageQuery = {
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(10),
+  search: z.string().trim().max(200).optional(),
+};
+
+/** `GET /recruitment/jobs?status&stageId&departmentId&search&page&limit`. */
+export const jobListQuerySchema = z.object({
+  ...pageQuery,
+  status: z.enum(JOB_STATUSES).optional(),
+  stageId: uuid.optional(),
+  departmentId: uuid.optional(),
+});
+export type JobListQuery = z.input<typeof jobListQuerySchema>;
+
+// ── Applications (T5–T7) ────────────────────────────────────────────────────
+
+/** `GET /recruitment/jobs/:id/applications?stage&search&page&limit`. */
+export const applicationListQuerySchema = z.object({
+  ...pageQuery,
+  stage: z.enum(APPLICATION_STAGES).optional(),
+});
+export type ApplicationListQuery = z.input<typeof applicationListQuerySchema>;
+
+/**
+ * `POST /recruitment/applications/:id/move`: `fromStage` is the stage the screen showed (a second
+ * click and a colleague's move are told apart by it). Interview may carry a date and time and a place.
+ */
+export const applicationMoveSchema = z.object({
+  fromStage: z.enum(APPLICATION_STAGES),
+  toStage: z.enum(APPLICATION_STAGES),
+  interviewAt: z.iso.datetime({ offset: true }).nullable().optional(),
+  interviewPlace: optionalText(L.interviewPlaceMax),
+});
+export type ApplicationMoveInput = z.input<typeof applicationMoveSchema>;
+
+/** A rejection's reason and note: the note is required with `OTHER` (G-7). */
+const rejectionFields = {
+  reason: z.enum(REJECTION_REASONS),
+  note: optionalText(L.rejectionNoteMax),
+};
+function noteRequiredWithOther(value: { reason: string; note?: string | null }, ctx: z.RefinementCtx): void {
+  if (value.reason === RejectionReason.OTHER && !value.note) {
+    ctx.addIssue({ code: 'custom', path: ['note'], message: 'A note is required with "other"' });
+  }
+}
+
+/** `POST /recruitment/applications/:id/reject`. */
+export const applicationRejectSchema = z
+  .object({ fromStage: z.enum(APPLICATION_STAGES), ...rejectionFields })
+  .superRefine(noteRequiredWithOther);
+export type ApplicationRejectInput = z.input<typeof applicationRejectSchema>;
+
+/** `POST /recruitment/applications/:id/withdraw`. */
+export const applicationWithdrawSchema = z.object({ fromStage: z.enum(APPLICATION_STAGES) });
+export type ApplicationWithdrawInput = z.input<typeof applicationWithdrawSchema>;
+
+/**
+ * `POST /recruitment/jobs/:id/applications/reject` (bulk). More than `bulkRejectMax` is the service's
+ * 400 SELECTION_TOO_LARGE ("narrow the selection", G-5), so the list itself is only kept sane here.
+ */
+export const bulkRejectSchema = z
+  .object({ ids: z.array(uuid).min(1).max(10_000), ...rejectionFields })
+  .superRefine(noteRequiredWithOther);
+export type BulkRejectInput = z.input<typeof bulkRejectSchema>;
+
+/** `POST /recruitment/applications/:id/notes` (append-only). */
+export const applicationNoteSchema = z.object({ text: z.string().trim().min(1).max(L.noteMax) });
+export type ApplicationNoteInput = z.input<typeof applicationNoteSchema>;
+
+/** `PUT /recruitment/applications/:id/rating`: one's own stars, or null to clear them. */
+export const applicationRatingSchema = z.object({
+  stars: z.number().int().min(L.starsMin).max(L.starsMax).nullable(),
+});
+export type ApplicationRatingInput = z.input<typeof applicationRatingSchema>;
+
+/** `POST /recruitment/applications/:id/delete-now` (G-23): the note is required with `OTHER`. */
+export const applicationDeleteNowSchema = z
+  .object({ reason: z.enum(DELETE_NOW_REASONS), note: optionalText(L.deletionNoteMax) })
+  .superRefine((value, ctx) => {
+    if (value.reason === ApplicationDeletionReason.OTHER && !value.note) {
+      ctx.addIssue({ code: 'custom', path: ['note'], message: 'A note is required with "other"' });
+    }
+  });
+export type ApplicationDeleteNowInput = z.input<typeof applicationDeleteNowSchema>;
+
+// ── Settings → Recruitment (T7) ─────────────────────────────────────────────
+
+/** `PUT /recruitment/settings`: any of the fields; the ones sent are checked. */
+export const recruitmentSettingsSchema = z
+  .object({
+    privacyNoticeEn: z.string().trim().min(1).max(L.privacyNoticeMax),
+    privacyNoticeAr: z.string().trim().min(1).max(L.privacyNoticeMax),
+    careersIntroEn: z.string().trim().max(L.careersIntroMax),
+    careersIntroAr: z.string().trim().max(L.careersIntroMax),
+    retentionMonths: z.number().int().min(L.retentionMonthsMin).max(L.retentionMonthsMax),
+    captchaEnabled: z.boolean(),
+    perIpPerHour: z.number().int().min(L.perIpPerHourMin).max(L.perIpPerHourMax),
+    perIpEmailPerHour: z.number().int().min(L.perIpEmailPerHourMin).max(L.perIpEmailPerHourMax),
+  })
+  .partial();
+export type RecruitmentSettingsInput = z.input<typeof recruitmentSettingsSchema>;
+
+// ── A submission (T4; the website's contract, T9) ───────────────────────────
+
+/** One answer: text for a short or long answer, true / false for yes / no (checked against the job). */
+export const applicationAnswerSchema = z.object({
+  questionId: uuid,
+  value: z.union([z.string().trim().max(L.longAnswerMax), z.boolean()]),
+});
+
+/**
+ * The application's JSON part (spec → `POST /jobs/:publicId/applications`). The job's own rules —
+ * its questions, required answers, types and lengths — and the notice version in force are checked
+ * by the intake service; `consent` must be exactly `true` (edge case 22).
+ */
+export const applicationSubmitSchema = z
+  .object({
+    fullName: z.string().trim().min(L.fullNameMin).max(L.fullNameMax),
+    phone: z
+      .string()
+      .trim()
+      .min(1)
+      .max(L.phoneMax)
+      .refine((v) => normalizeApplicantPhone(v) !== null, 'Not a phone number'),
+    email: z.string().trim().max(L.emailMax).pipe(z.email()),
+    nationalId: z.preprocess(
+      (v) => (typeof v === 'string' && v.trim() === '' ? null : v),
+      z
+        .string()
+        .trim()
+        .regex(/^\d{14}$/)
+        .nullable()
+        .optional(),
+    ),
+    note: optionalText(L.applicantNoteMax),
+    answers: z.array(applicationAnswerSchema).max(L.questionsMax).default([]),
+    consent: z.literal(true),
+    privacyNoticeVersion: z.number().int().min(1),
+    language: z.enum(APPLICATION_LANGUAGES),
+  })
+  .superRefine((value, ctx) => {
+    const seen = new Set<string>();
+    value.answers.forEach((answer, index) => {
+      if (seen.has(answer.questionId)) {
+        ctx.addIssue({ code: 'custom', path: ['answers', index, 'questionId'], message: 'Answered twice' });
+      }
+      seen.add(answer.questionId);
+    });
+  });
+export type ApplicationSubmit = z.input<typeof applicationSubmitSchema>;
+export type ApplicationSubmitParsed = z.output<typeof applicationSubmitSchema>;
+
+/** The failing fields of a zod error, as `params.fields` names them (`answers.0.value`). */
+export function failingFields(error: { issues: readonly { path: readonly PropertyKey[] }[] }): string[] {
+  return [...new Set(error.issues.map((issue) => issue.path.map(String).join('.')))];
+}

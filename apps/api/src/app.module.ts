@@ -12,6 +12,7 @@ import { DatabaseModule } from './database/database.module';
 import { TransactionsModule } from './database/transactions';
 import { HealthModule } from './health/health.module';
 import { HrModule } from './modules/hr';
+import { RecruitmentModule } from './modules/recruitment';
 import { AccountingModule } from './modules/accounting';
 
 @Module({
@@ -24,6 +25,7 @@ import { AccountingModule } from './modules/accounting';
     HealthModule,
     CoreModule,
     HrModule,
+    RecruitmentModule,
     AccountingModule,
     // The debug routes that throw on purpose: only with ERROR_TEST_ROUTES=1 on local or dev
     // (docs/ERROR_TRACKING.md); otherwise nothing is registered.

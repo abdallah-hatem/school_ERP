@@ -10,7 +10,15 @@ import {
 import { RadioGroup } from 'radix-ui';
 import { useState } from 'react';
 import { Switch } from '@/shared/components/ui/switch';
-import { AccountingModuleIcon, CheckIcon, ChevronDownIcon, CoreModuleIcon, HrModuleIcon, type AppIcon } from '@/shared/components/ui/icons';
+import {
+  AccountingModuleIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  CoreModuleIcon,
+  HrModuleIcon,
+  RecruitmentModuleIcon,
+  type AppIcon,
+} from '@/shared/components/ui/icons';
 import { cn } from '@/shared/lib/utils';
 import { useTranslation } from '@/shared/providers/i18n-provider';
 import { isChanged, moduleGroups, type GrantMap } from '../lib/role-grants';
@@ -18,6 +26,7 @@ import { isChanged, moduleGroups, type GrantMap } from '../lib/role-grants';
 const MODULE_ICON: Record<PermissionModule, AppIcon> = {
   core: CoreModuleIcon,
   hr: HrModuleIcon,
+  recruitment: RecruitmentModuleIcon,
   accounting: AccountingModuleIcon,
 };
 

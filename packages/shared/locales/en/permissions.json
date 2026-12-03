@@ -3,6 +3,7 @@
   "modules": {
     "core": "School",
     "hr": "HR",
+    "recruitment": "Recruitment",
     "accounting": "Accounting"
   },
   "keys": {
@@ -205,6 +206,38 @@
         "export_bank_sheet": {
           "label": "Export the bank sheet",
           "description": "Download the bank transfer sheet of an approved run."
+        }
+      }
+    },
+    "recruitment": {
+      "jobs": {
+        "view": {
+          "label": "View job posts",
+          "description": "See job posts in every status and how many applications each has."
+        },
+        "manage": {
+          "label": "Manage job posts",
+          "description": "Create, edit, publish, close, reopen, archive and copy job posts, and delete a draft."
+        }
+      },
+      "applications": {
+        "view": {
+          "label": "View applications",
+          "description": "See applications with their answers, notes, ratings and history, and open their CVs."
+        },
+        "review": {
+          "label": "Review applications",
+          "description": "Add notes to applications and give your own rating."
+        },
+        "manage": {
+          "label": "Manage applications",
+          "description": "Move applications between stages, reject them (one or many), mark them withdrawn or hired, and reopen them."
+        }
+      },
+      "settings": {
+        "edit": {
+          "label": "Edit recruitment settings",
+          "description": "Change the privacy notice, the careers intro, how long applications are kept, the submission limits and the human check; with Manage applications, delete an application at once."
         }
       }
     },

@@ -13,7 +13,8 @@
   },
   "modules": {
     "core": "General",
-    "hr": "HR"
+    "hr": "HR",
+    "recruitment": "Recruitment"
   },
   "categories": {
     "approval": "Needs action",
@@ -376,6 +377,62 @@
             "other": "{count} months — all handled"
           },
           "description": "From the check day, while the month's lateness is missing."
+        }
+      }
+    },
+    "recruitment": {
+      "application": {
+        "received": {
+          "name": "New application",
+          "title": "New application for {job}",
+          "group": {
+            "zero": "No new applications for {job}",
+            "one": "{count} new application for {job}",
+            "two": "{count} new applications for {job}",
+            "few": "{count} new applications for {job}",
+            "many": "{count} new applications for {job}",
+            "other": "{count} new applications for {job}"
+          },
+          "groupDone": {
+            "zero": "No applications",
+            "one": "{count} application — handled",
+            "two": "{count} applications — all handled",
+            "few": "{count} applications — all handled",
+            "many": "{count} applications — all handled",
+            "other": "{count} applications — all handled"
+          },
+          "description": "Someone applies to a job whose applications you manage."
+        }
+      },
+      "job": {
+        "closed_at_deadline": {
+          "name": "Job closed at its deadline",
+          "title": "{job} closed at its deadline",
+          "body": {
+            "zero": "No applications still in progress",
+            "one": "{count} application still in progress",
+            "two": "{count} applications still in progress",
+            "few": "{count} applications still in progress",
+            "many": "{count} applications still in progress",
+            "other": "{count} applications still in progress"
+          },
+          "group": {
+            "zero": "No jobs closed at their deadline",
+            "one": "{count} job closed at its deadline",
+            "two": "{count} jobs closed at their deadline",
+            "few": "{count} jobs closed at their deadline",
+            "many": "{count} jobs closed at their deadline",
+            "other": "{count} jobs closed at their deadline"
+          },
+          "groupDone": {
+            "zero": "No jobs",
+            "one": "{count} job — handled",
+            "two": "{count} jobs — all handled",
+            "few": "{count} jobs — all handled",
+            "many": "{count} jobs — all handled",
+            "other": "{count} jobs — all handled"
+          },
+          "description": "The night after a job’s deadline, when it closes by itself."
         }
       }
     }

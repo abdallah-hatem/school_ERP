@@ -2,8 +2,8 @@
  * Module rules (docs/ARCHITECTURE.md → Enforcing the module rules), checked on every PR.
  * A second line of defence behind the ESLint boundary rules, in case one is disabled locally.
  *
- * Module order: common ← core ← hr ← academics ← students ← the rest ← accounting. Changing it is
- * a reviewed PR.
+ * Module order: common ← core ← hr ← academics ← students ← the rest (recruitment among them) ←
+ * accounting. Changing it is a reviewed PR.
  * What never changes: no cycles, front doors (index.ts) only, only the owner writes.
  *
  * Run per app so each uses its own tsconfig path aliases: `pnpm deps:check`.
@@ -43,6 +43,15 @@ module.exports = {
       comment: 'Accounting is the top of the module order: it reacts to the others; none depends on it.',
       from: { path: `${API}`, pathNot: `${API}(modules/accounting/|app\\.module\\.ts$)` },
       to: { path: `${API}modules/accounting/` },
+    },
+    {
+      name: 'api-nothing-below-into-recruitment',
+      severity: 'error',
+      comment:
+        'Recruitment sits above hr (it calls HR’s EmployeesService for a hired applicant): core and hr never ' +
+        'depend on it. Accounting, above it, may.',
+      from: { path: `${API}(core|modules/hr)/` },
+      to: { path: `${API}modules/recruitment/` },
     },
     {
       name: 'api-module-front-door-only',
@@ -88,6 +97,13 @@ module.exports = {
       comment: 'src/core and src/shared never import src/modules.',
       from: { path: `${WEB}(core|shared|lib|store)/` },
       to: { path: `${WEB}modules/` },
+    },
+    {
+      name: 'web-hr-not-into-recruitment',
+      severity: 'error',
+      comment: 'The module order holds on screens too: HR’s screens never depend on recruitment’s (above hr).',
+      from: { path: `${WEB}modules/hr/` },
+      to: { path: `${WEB}modules/recruitment/` },
     },
     {
       name: 'web-module-front-door-only',

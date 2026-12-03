@@ -579,8 +579,9 @@ academics         ← years, terms, grades, classes, subjects, teacher assignmen
   ↑
 students          ← students, guardians, enrolment
   ↑
-admissions · attendance · fees · exams · communication · transport · recruitment (Planned:
-  ↑                  job posts, applications, the website's internal API; calls hr's EmployeesService)
+admissions · attendance · fees · exams · communication · transport · recruitment (being built:
+  ↑                  job posts, applications, the website's internal API; calls hr's EmployeesService;
+                     `.dependency-cruiser.cjs` and the lint keep core and hr off it)
 accounting        ← the payroll tax rule and the payroll taxes of approved months (built); journal
                      entries from approved payroll and fee payments (Planned)
 ```
