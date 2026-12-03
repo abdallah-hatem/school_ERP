@@ -357,6 +357,7 @@ async function readPaths(): Promise<Record<SkeletonScreenName, string | null>> {
       'settings-hr-rules': '/settings?section=hrRules',
       'settings-catalogue': '/settings?section=catalogue',
       'settings-contract-templates': '/settings?section=contractTemplates',
+      'settings-recruitment': '/settings?section=recruitment',
       'settings-notifications': '/settings?section=notifications',
       'contract-template-new': '/settings/contract-templates/new',
       'contract-template-edit': templates[0] ? `/settings/contract-templates/${templates[0].id}` : null,

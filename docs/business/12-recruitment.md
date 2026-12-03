@@ -90,6 +90,14 @@ will be built unless the owner or the school's HR changes them.
   same email** — both settings — counted over the last hour; a hidden trap field; and a check that
   the form wasn't sent in under 3 seconds or left open more than 2 hours. A self-hosted "prove you're
   human" check can be switched on in Settings if spam ever appears (off by default).
+- **DECIDED** (lead, 2026-12-03, G-25) — When the ERP can't take an application (it is down or busy),
+  the try **doesn't count** towards those limits: an outage never uses up someone's tries. A send
+  the ERP refuses for the applicant's own reason (a wrong field, a closed job, a file too large)
+  still counts.
+- **DECIDED** (lead, 2026-12-03, G-26) — Pressing Submit twice, or the website trying again after a
+  slow answer, **stores one application**: each press of Submit carries its own reference, and a
+  repeat of it gets the same confirmation and changes nothing — no second application, and for
+  someone who had already applied, no second "applied again".
 
 ## Working through applications
 
@@ -207,7 +215,7 @@ will be built unless the owner or the school's HR changes them.
 
 ## Settings (§7)
 
-- **GUESS** (the API since plan T7, 2026-12-03; the screen comes with T13) — Settings → Recruitment: the privacy notice (English, Arabic), a short careers
+- **GUESS** (the API since plan T7, the screen since plan T13, 2026-12-03) — Settings → Recruitment: the privacy notice (English, Arabic), a short careers
   introduction shown on the website (English, Arabic), how many months to keep rejected and withdrawn
   applications (6), how many applications one internet address may send an hour (60) and one address
   with the same email (3), and the "prove you're human" check (off).

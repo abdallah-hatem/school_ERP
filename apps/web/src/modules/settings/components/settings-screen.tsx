@@ -18,6 +18,7 @@ import {
   ListsIcon,
   NotificationsIcon,
   PenaltiesIcon,
+  RecruitmentModuleIcon,
   RulesIcon,
   SchoolIcon,
   StructureIcon,
@@ -34,6 +35,7 @@ import { CatalogueSection } from './catalogue-section';
 import { HrRulesSection } from './hr-rules-section';
 import { ListManager } from './list-manager';
 import { NotificationsSection } from './notifications-section';
+import { RecruitmentSection } from './recruitment-section';
 import { SchoolSection } from './school-section';
 
 const ICONS: Record<SettingsSectionId, AppIcon> = {
@@ -43,6 +45,7 @@ const ICONS: Record<SettingsSectionId, AppIcon> = {
   hrRules: RulesIcon,
   catalogue: PenaltiesIcon,
   contractTemplates: ContractsIcon,
+  recruitment: RecruitmentModuleIcon,
   accounting: AccountingModuleIcon,
   notifications: NotificationsIcon,
 };
@@ -67,6 +70,8 @@ function SectionBody({ id, slots }: { id: SettingsSectionId; slots?: SectionSlot
       return <CatalogueSection />;
     case 'contractTemplates':
       return slots?.contractTemplates ?? null;
+    case 'recruitment':
+      return <RecruitmentSection />;
     case 'accounting':
       return <AccountingRulesSection />;
     case 'notifications':

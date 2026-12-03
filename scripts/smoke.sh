@@ -102,7 +102,9 @@ pnpm --filter api exec nest build >>"$logs/build.log" 2>&1 || fail "building the
 if $run_website; then
   # The standalone server, as in its Docker image (deploy/docker/Dockerfile.website), with its static files.
   site="$root/apps/website"
-  (cd "$site" && pnpm exec next build && rm -rf .next/standalone/apps/website/.next/static \
+  # Built with the key set, as a real build may be: the check then looks for the key itself too.
+  (cd "$site" && ERP_SERVICE_KEY="$website_key" pnpm exec next build && ERP_SERVICE_KEY="$website_key" node scripts/check-client-bundle.mjs \
+    && rm -rf .next/standalone/apps/website/.next/static \
     && cp -R .next/static .next/standalone/apps/website/.next/static) >"$logs/website-build.log" 2>&1 \
     || fail "building the website" "$logs/website-build.log"
 fi
@@ -177,10 +179,12 @@ report "$status" "$logs/playwright.log"
 
 website_status=0
 if $run_website; then
-  # No ERP call yet (T16): the website runs on its placeholder school profile. 127.0.0.1, not
-  # localhost, so the server and the browser agree on the address family.
+  # Against the API's internal listener with this run's key (T16): the school's profile, the logo
+  # and /health/erp come from the seeded ERP. 127.0.0.1, not localhost, so the server and the
+  # browser agree on the address family.
   step "starting the website on ${website_port} and running its specs"
   (cd "$site/.next/standalone/apps/website" && exec env NODE_ENV=production HOSTNAME=127.0.0.1 PORT="$website_port" \
+    ERP_INTERNAL_URL="http://127.0.0.1:${api_internal_port}" ERP_SERVICE_KEY="$website_key" \
     node server.js) >"$logs/website.log" 2>&1 &
   website_pid=$!
   wait_for "http://127.0.0.1:${website_port}/en/careers" "$website_pid" "$logs/website.log"

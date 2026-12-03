@@ -965,6 +965,19 @@ phase live in `docs/build-log/`.
   six should-fixes, all in.
 - 2026-12-04 — T12 Create employee record started (after T6 and T11).
 
+- 2026-12-04 — Merged into `dev`: **#384 recruitment T16, the website's ERP client** — `lib/erp.ts`
+  (server-only; key and internal address never reach the browser, checked at build on the built files),
+  answers checked against the shared contract, 60 s caching that turns into "careers unavailable" after
+  an outage outlasts 10 min (jobs) or 1 h (school profile), the logo proxy, the error-report tunnel (CSP
+  `'self'` only; 60 a minute per visitor, 300 in all), and the submission plumbing for T18: at most 10
+  uploads held at once (2 per visitor), the website's own limits, **G-25** (an ERP outage uses up none of
+  the applicant's tries) and **G-26** (each submission carries an id; a repeat stores nothing twice, an
+  "applied again" included). The visitor's IP trusts `X-Forwarded-For` only with `TRUST_PROXY`; the
+  website's port is never published. Cold review: seven should-fixes, all in.
+- 2026-12-04 — T13 Settings → Recruitment in review fixes (#389): a confirm when lowering the retention
+  months (lead decision: it deletes old applications at that night's run). T17 careers pages started (the
+  picked A1 design).
+
 ## Next up
 
 - **Contracts round 3** (owner, 2026-11-24): fix the rest of the time-walk review's findings (B1 done in

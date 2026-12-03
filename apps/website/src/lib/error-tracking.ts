@@ -62,9 +62,16 @@ export function nodeInitExtras(sdk: Record<string, unknown>): Record<string, unk
   return { integrations: nodeIntegrations(sdk), skipOpenTelemetrySetup: true, registerEsmLoaderHooks: false };
 }
 
-/** What the browser passes to `@sentry/browser`'s init beyond the shared options: opt-in only. */
+/**
+ * Where the browser posts its error reports: the website's own origin (`app/error-reports/route.ts`),
+ * which forwards them to GlitchTip from the server (`lib/error-tunnel.ts`). So the pages' CSP stays
+ * `connect-src 'self'` and no browser ever talks to GlitchTip.
+ */
+export const ERROR_TUNNEL_PATH = '/error-reports';
+
+/** What the browser passes to `@sentry/browser`'s init beyond the shared options: opt-in only, the tunnel. */
 export function browserInitExtras(sdk: Record<string, unknown>): Record<string, unknown> {
-  return { integrations: browserIntegrations(sdk) };
+  return { integrations: browserIntegrations(sdk), tunnel: ERROR_TUNNEL_PATH };
 }
 
 /** The scope and capture calls a server error report needs (the real SDK, or a fake in tests). */
@@ -109,13 +116,25 @@ export function serverErrorTrackingEnv(env: Record<string, string | undefined>):
   };
 }
 
-/** The DSN's origin, for the pages' CSP `connect-src` (the browser posts its events there). */
-export function errorTrackingOrigin(dsn: string | undefined): string | null {
-  const value = blank(dsn);
-  if (!value) return null;
+/** A message the server reports (the ERP unavailable): the tags carry codes only. */
+type MessageCapture = (message: string, tags: Record<string, string>) => void;
+
+// On `globalThis`: `src/instrumentation.ts` and the route bundles are built apart, and both must see it.
+const CAPTURE = Symbol.for('school-erp.website.capture-message');
+
+/** Set by `src/instrumentation.ts` once the server's SDK is initialised (through `initErrorTracking`). */
+export function setServerMessageCapture(capture: MessageCapture | null): void {
+  (globalThis as Record<symbol, unknown>)[CAPTURE] = capture;
+}
+
+/** Reports a message when server error tracking is on; false when off or failing. Never throws. */
+export function captureServerMessage(message: string, tags: Record<string, string>): boolean {
+  const capture = (globalThis as Record<symbol, unknown>)[CAPTURE] as MessageCapture | null | undefined;
+  if (!capture) return false;
   try {
-    return new URL(value).origin;
+    capture(message, tags);
+    return true;
   } catch {
-    return null;
+    return false;
   }
 }

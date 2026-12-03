@@ -1,26 +1,27 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { errorTrackingOrigin } from '@/lib/error-tracking';
 import { LOCALE_HEADER } from '@/lib/request-locale';
-import { getSchoolProfile } from '@/lib/school-profile';
+import { defaultLanguage } from '@/lib/school-profile';
 import { contentSecurityPolicy, createNonce, NONCE_HEADER, strictTransportSecurity } from '@/lib/security-headers';
-import { routeLocale } from '@/shared/i18n/config';
+import { visitorIp } from '@/lib/visitor-ip';
+import { FALLBACK_LOCALE, pathHasLocale, routeLocale } from '@/shared/i18n/config';
 
 /**
  * Every page request (Next 16's `proxy`): a fresh CSP nonce, then the language routing
  * (`routeLocale`: `/` → `/<default>/careers`, an address without a language → under the default).
  * The policy goes on the request too — Next reads the nonce from it for its own scripts — and on the
  * response, where the browser enforces it. No cookie is read or set: the address carries the language.
+ *
+ * The school's default language is asked for only when the address has no language, and comes from
+ * the profile's own cache (`lib/school-profile.ts`): the ERP is reached at most once a minute however
+ * many requests come in, scanners' included; an unavailable ERP means the fallback language.
  */
 export async function proxy(req: NextRequest): Promise<NextResponse> {
   const nonce = createNonce();
-  const csp = contentSecurityPolicy({
-    nonce,
-    dev: process.env.NODE_ENV === 'development',
-    errorTrackingOrigin: errorTrackingOrigin(process.env.NEXT_PUBLIC_SENTRY_DSN),
-  });
+  const csp = contentSecurityPolicy({ nonce, dev: process.env.NODE_ENV === 'development' });
 
   const { pathname, search } = req.nextUrl;
-  const route = routeLocale(pathname, (await getSchoolProfile()).defaultLanguage);
+  const fallback = pathHasLocale(pathname) ? FALLBACK_LOCALE : await defaultLanguage(visitorIp(req.headers));
+  const route = routeLocale(pathname, fallback);
 
   let res: NextResponse;
   if (route.kind === 'redirect') {
@@ -39,8 +40,10 @@ export async function proxy(req: NextRequest): Promise<NextResponse> {
 }
 
 export const config = {
-  // Pages only: not Next's own files or the site's icon (`app/icon.svg`, also answered at
-  // `/favicon.ico` — next.config.ts). Any other address comes through, so its 404 is the language's
-  // not-found page under the nonce CSP.
-  matcher: ['/((?!_next/|favicon\\.ico$|icon\\.svg$).*)'],
+  // Pages only. Not Next's own files or the site's icon (`app/icon.svg`, also answered at
+  // `/favicon.ico` — next.config.ts), nor the website's routes that live outside the language:
+  // `/health`, `/health/erp`, the error-report tunnel (`/error-reports`), the logo
+  // (`/school-logo-<version>.png`) and the debug routes. Any other address comes through, so its
+  // 404 is the language's not-found page under the nonce CSP.
+  matcher: ['/((?!_next/|favicon\\.ico$|icon\\.svg$|health$|health/erp$|error-reports$|school-logo-[^/]+\\.png$|school-logo/[^/]+$|debug/errors/[^/]+$).*)'],
 };

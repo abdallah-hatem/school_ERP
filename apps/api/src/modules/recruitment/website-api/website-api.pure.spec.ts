@@ -7,7 +7,7 @@ import {
   websiteJobSummarySchema,
   websiteSchoolProfileSchema,
 } from '@school-erp/shared';
-import { jobDetail, jobSummary, schoolProfile, type JobDetailSource, type SchoolProfileSource } from './website-api.pure';
+import { jobDetail, jobSummary, parseSubmissionId, schoolProfile, type JobDetailSource, type SchoolProfileSource } from './website-api.pure';
 
 /*
  * What the website sees of a job and of the school (plan T9; spec → The internal API contract;
@@ -181,5 +181,15 @@ describe('the school profile', () => {
 
   it('no logo → null', () => {
     expect(schoolProfile({ ...source, logoUrl: null }).logo).toBeNull();
+  });
+});
+
+describe('the submission id (Idempotency-Key, G-26)', () => {
+  it('absent → none; one UUID → it, lower-cased; anything else → refused', () => {
+    expect(parseSubmissionId(undefined)).toBeNull();
+    expect(parseSubmissionId(' 3F2504E0-4F89-41D3-9A0C-0305E82C3301 ')).toBe('3f2504e0-4f89-41d3-9a0c-0305e82c3301');
+    for (const bad of ['', 'abc', '3f2504e0-4f89-41d3-9a0c-0305e82c330', ['3f2504e0-4f89-41d3-9a0c-0305e82c3301']]) {
+      expect(parseSubmissionId(bad)).toBe(false);
+    }
   });
 });

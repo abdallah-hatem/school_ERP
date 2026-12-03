@@ -13,6 +13,8 @@ import type {
   PenaltyActionItem,
   PenaltyGroup,
   PutSchoolCalendarRequest,
+  RecruitmentSettings,
+  RecruitmentSettingsInput,
   SchoolCalendar,
   SchoolSettings,
   UpdateHrSettingsRequest,
@@ -43,6 +45,7 @@ const HR_SETTINGS_TAG = 'hr-settings';
 const HR_RULE_READERS_TAGS = ['hr-lateness', 'hr-payroll-runs'];
 const ACCOUNTING_SETTINGS_TAG = 'accounting-settings';
 const CATALOGUE_TAG = 'penalty-catalogue';
+const RECRUITMENT_SETTINGS_TAG = 'recruitment-settings';
 
 /** Stages, departments, job titles and grades share one shape and one set of routes. */
 export type ListKind = 'stages' | 'departments' | 'jobTitles' | 'employeeGrades';
@@ -166,6 +169,24 @@ export async function UPDATE_ACCOUNTING_SETTINGS(data: UpdateAccountingSettingsR
     method: 'PATCH',
     body: { ...data },
     revalidateTags: [ACCOUNTING_SETTINGS_TAG],
+  });
+  return handleResponse({ response: res });
+}
+
+// ── Recruitment (§12, plan T13) ──────────────────────────────────────────────
+
+/** The privacy notice, careers intro, retention months, CAPTCHA switch and limits (`recruitment.jobs.view`). */
+export async function GET_RECRUITMENT_SETTINGS() {
+  const res = await apiFetch<RecruitmentSettings>('/recruitment/settings', { cache: 'no-store' });
+  return handleResponse({ response: res });
+}
+
+/** Only the changed fields; a changed notice or retention months makes a new notice version (G-13). */
+export async function UPDATE_RECRUITMENT_SETTINGS(data: RecruitmentSettingsInput) {
+  const res = await apiFetch<RecruitmentSettings>('/recruitment/settings', {
+    method: 'PUT',
+    body: { ...data },
+    revalidateTags: [RECRUITMENT_SETTINGS_TAG],
   });
   return handleResponse({ response: res });
 }

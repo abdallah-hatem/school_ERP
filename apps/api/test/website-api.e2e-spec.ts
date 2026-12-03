@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { request as httpRequest, type IncomingHttpHeaders, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import type { ExecutionContext, INestApplication } from '@nestjs/common';
 import {
   ErrorCode,
@@ -540,6 +540,70 @@ describe('website API v1 (e2e) — one deployment with the key', () => {
       const noCv = await submit(job.publicId, application(job, { email: `${unique('nocv')}@mail.com` }), null).expect(400);
       expect(noCv.body.error).toBe(ErrorCode.VALIDATION_FAILED);
       expect(String(noCv.body.params.fields).split(',')).toContain('cv');
+    });
+
+    it('G-26 — the same Idempotency-Key twice stores one application: both 201, the repeat writes nothing; a bad key → 400', async () => {
+      const key = randomUUID();
+      const email = `${unique('idem')}@mail.com`;
+      const body = application(job, { email, phone: '01004440001' });
+      const first = await submit(job.publicId, body).set('Idempotency-Key', key).expect(201);
+      const entriesBefore = await d.db.auditEntry.count();
+      const second = await submit(job.publicId, body).set('Idempotency-Key', key.toUpperCase()).expect(201);
+      expect(second.body.data).toEqual(first.body.data);
+      const rows = (await applicationsOf(job.id)).filter((a) => a.emailNorm === email);
+      // Without the key the second would be "applied again" (count 1); with it, nothing changed.
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ appliedAgainCount: 0 });
+      expect(await d.db.recruitmentSubmission.findUnique({ where: { id: key } })).toMatchObject({ applicationId: rows[0]?.id });
+      expect(await d.db.auditEntry.count()).toBe(entriesBefore);
+
+      for (const bad of ['not-a-uuid', '', `${key}, ${randomUUID()}`]) {
+        const refused = await submit(job.publicId, application(job, { email: `${unique('badkey')}@mail.com` })).set('Idempotency-Key', bad).expect(400);
+        expect(refused.body).toMatchObject({ error: ErrorCode.VALIDATION_FAILED, params: { fields: 'Idempotency-Key' } });
+      }
+    });
+
+    it('G-26 — two copies of one submission at once store one application (the job’s lock orders them)', async () => {
+      const key = randomUUID();
+      const email = `${unique('twin')}@mail.com`;
+      const body = application(job, { email, phone: '01004440002' });
+      const [a, b] = await Promise.all([
+        submit(job.publicId, body).set('Idempotency-Key', key),
+        submit(job.publicId, body).set('Idempotency-Key', key),
+      ]);
+      expect([a.status, b.status]).toEqual([201, 201]);
+      const rows = (await applicationsOf(job.id)).filter((r) => r.emailNorm === email);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ appliedAgainCount: 0 });
+      expect(await d.db.recruitmentSubmission.count({ where: { id: key } })).toBe(1);
+    });
+
+    it('G-26 — an "applied again" submission repeated with its key changes nothing more: the count goes up once', async () => {
+      const email = `${unique('again')}@mail.com`;
+      const body = application(job, { email, phone: '01004440003' });
+      await submit(job.publicId, body).set('Idempotency-Key', randomUUID()).expect(201);
+      // A second form submit by the same applicant: "applied again" (G-6), its own key.
+      const again = randomUUID();
+      const first = await submit(job.publicId, body).set('Idempotency-Key', again).expect(201);
+      const [stored] = (await applicationsOf(job.id)).filter((a) => a.emailNorm === email);
+      expect(stored).toMatchObject({ appliedAgainCount: 1 });
+      const entriesBefore = await d.db.auditEntry.count();
+      // The website retries that second submit (its answer was lost), twice, one of them concurrent.
+      const repeats = await Promise.all([
+        submit(job.publicId, body).set('Idempotency-Key', again),
+        submit(job.publicId, body).set('Idempotency-Key', again),
+      ]);
+      expect(repeats.map((x) => x.status)).toEqual([201, 201]);
+      expect(repeats[0]?.body.data).toEqual(first.body.data);
+      const rows = (await applicationsOf(job.id)).filter((a) => a.emailNorm === email);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ appliedAgainCount: 1 });
+      expect(rows[0]?.appliedAgainAt).toEqual(stored?.appliedAgainAt);
+      expect(await d.db.auditEntry.count()).toBe(entriesBefore);
+      expect(await d.db.recruitmentSubmission.findUnique({ where: { id: again } })).toMatchObject({ applicationId: stored?.id });
+      // A new submit (a new key) still counts as applied again, as before G-26.
+      await submit(job.publicId, body).set('Idempotency-Key', randomUUID()).expect(201);
+      expect((await applicationsOf(job.id)).find((a) => a.emailNorm === email)).toMatchObject({ appliedAgainCount: 2 });
     });
 
     it('the multipart cap: a CV of exactly 5,242,880 bytes is taken; one byte more → 413 FILE_TOO_LARGE; a JSON part over 64 KB → 400', async () => {

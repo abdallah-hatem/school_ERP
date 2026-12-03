@@ -215,13 +215,45 @@ Its variables (`apps/website/.env.example`): `NEXT_PUBLIC_SENTRY_DSN`, `NEXT_PUB
 run time `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `SENTRY_RELEASE` (falling back to the public ones).
 Off without a DSN; a build without `NEXT_PUBLIC_SENTRY_DSN` has no browser SDK at all.
 
-**CSP until T16:** the website's policy allows no outside origin, but until T16 sends browser
-events through a tunnel on the site's own origin, a build with `NEXT_PUBLIC_SENTRY_DSN` adds
-GlitchTip's origin to `connect-src`. So **dev, testing and prod website builds get no
-`NEXT_PUBLIC_SENTRY_DSN` until T16** (server-side `SENTRY_DSN` is fine). CI's "GlitchTip down" smoke
-legs build it with the unreachable DSN, and `apps/website/e2e/02-error-tracking-no-effect.spec.ts`
-checks no `Server-Timing`, `sentry-trace` or `baggage` reaches a page response or a browser request.
-No debug page yet (T16, behind `ERROR_TEST_ROUTES=1`).
+**The tunnel (T16):** the browser never talks to GlitchTip. `@sentry/browser` is started with
+`tunnel: '/error-reports'` (`ERROR_TUNNEL_PATH`), so it posts each report to the website's own
+origin, and the website's server forwards it (`src/lib/error-tunnel.ts`, `src/app/error-reports/route.ts`).
+The pages' CSP stays `connect-src 'self'` with a browser DSN too, and GlitchTip needs no public
+address — on a server the website reaches it over the internal network. The tunnel:
+
+- forwards **only** envelopes whose header names the build's own DSN — the same host, public key
+  and project as `NEXT_PUBLIC_SENTRY_DSN`; any other is a 403 and goes nowhere;
+- forwards **only** to the GlitchTip the server's env names: `SENTRY_DSN`'s host (e.g. GlitchTip's
+  internal address) for the browser DSN's project, else the browser DSN's own host — never an
+  address taken from the request. The upstream address carries `?sentry_key=<the browser DSN's
+  public key>`, as Sentry's own tunnel examples post, so GlitchTip authenticates the report by the
+  query as well as by the envelope's header;
+- refuses a declared length over **256 KB** before reading (413), stops reading a body that grows
+  past it (413) or takes over 10 s (408), refuses a compressed body (415), allows 60 reports a
+  minute per visitor and **300 a minute in all** (both checked together, so many addresses can't
+  flood GlitchTip; 429), and gives GlitchTip 5 s (then 502 — the SDK drops the report; the page
+  never notices);
+- sends on nothing from the visitor's request but the envelope (no cookie, no address);
+- without a browser DSN is a 404.
+
+So the website's builds for dev, testing and prod **may now get their `NEXT_PUBLIC_SENTRY_DSN`**
+(the website's own project). CI's "GlitchTip down" smoke legs build it with the unreachable DSN, and
+`apps/website/e2e/02-error-tracking-no-effect.spec.ts` checks no `Server-Timing`, `sentry-trace` or
+`baggage` reaches a page response or a browser request.
+
+**The debug route:** `GET /debug/errors/server-error` throws on purpose (a server error, captured
+through `onRequestError`), only with `ERROR_TEST_ROUTES=1` and `SENTRY_ENVIRONMENT` named `local` or
+`dev`; anywhere else it is a plain 404. Browser reports are checked by causing any client error on a
+page and watching it arrive through the tunnel. **The tunnel is confirmed by one real report on dev**
+(T20, when the website is deployed): cause a browser error on a dev page and see it in the
+website's GlitchTip project, which proves the upstream address, the `sentry_key` and the internal
+network end to end — the unit tests and the smoke's DSN-refusal spec can't.
+
+**ERP problems** (`src/lib/erp.ts`): an unavailable ERP — timeout, network, a bad answer, the key
+refused, a 5xx, a cached answer past its age limit (`stale`) — is one JSON log line and, with
+tracking on, one message tagged `erp_reason`, `erp_route` (the route template, never an id) and
+`erp_status`. Never the key, a body or a visitor's address. Reported **once**: the `ErpError` a page
+then throws is logged by `onRequestError` but not captured again.
 
 ## The debug routes (break it on purpose)
 
