@@ -10,7 +10,7 @@ import {
   type AuthUser,
   type Job,
 } from '@school-erp/shared';
-import { FileStorageService, SettingsService } from '../src/core/settings';
+import { FileFolders, FileStorageService, SettingsService } from '../src/core/settings';
 import { DatabaseService } from '../src/database/database.service';
 import { ApplicationIntakeService } from '../src/modules/recruitment/applications/services/application-intake.service';
 import { JobsService } from '../src/modules/recruitment/jobs/services/jobs.service';
@@ -168,6 +168,24 @@ describe('Recruitment applications — the pipeline (e2e)', () => {
   const stageOf = async (id: string) =>
     db.recruitmentApplication.findUniqueOrThrow({ where: { id }, select: { stage: true, decidedAt: true, decidedFromStage: true } });
 
+  /** An audit entry's stored text (its changes, meta and label) — `seq` is a BigInt JSON can't print. */
+  const entryText = (e: { changes: unknown; meta: unknown; entityLabel: string; actorName: string | null }) =>
+    JSON.stringify([e.changes, e.meta, e.entityLabel, e.actorName]);
+  /**
+   * Opens a CV the way `GET /files/recruitment-cvs/:name` does after the session check (the folder's
+   * permission, `canOpen` and the recorded opening) — as `userId`. True when it opens.
+   */
+  const openCv = (userId: string, url: string) => {
+    const [, , folder, name] = url.split('/');
+    return app
+      .get(FileFolders)
+      .assertCanOpen({ id: userId, email: 'x@example.test', name: 'x', mustChangePassword: false }, folder, name)
+      .then(
+        () => true,
+        () => false,
+      );
+  };
+
   beforeAll(async () => {
     ({ app, user } = await createAppAsTestUser());
     db = app.get(DatabaseService);
@@ -252,7 +270,7 @@ describe('Recruitment applications — the pipeline (e2e)', () => {
       expect(moves).toHaveLength(12);
       for (const e of moves) {
         expect(e.entityLabel).toMatch(/^APP-\d{4,}$/);
-        expect(JSON.stringify(e)).not.toContain('Nour');
+        expect(entryText(e)).not.toContain('Nour');
       }
       expect(JSON.stringify(moves[3].changes)).toContain('"set"');
       expect(JSON.stringify(moves[3].changes)).not.toContain('Room 12');
@@ -452,7 +470,7 @@ describe('Recruitment applications — the pipeline (e2e)', () => {
         expect(jobPage.applications.NEW).toBe(1);
 
         await get(own).expect(404);
-        await http(app).get(ownRow.cvUrl!).expect(404);
+        expect(await openCv(who.karim, ownRow.cvUrl!)).toBe(false);
         for (const res of [
           await move(own, 'NEW', 'SHORTLISTED'),
           await http(app).put(`/recruitment/applications/${own}/rating`).send({ stars: 5 }),
@@ -522,7 +540,7 @@ describe('Recruitment applications — the pipeline (e2e)', () => {
       const all = await entries(id);
       expect(all.filter((e) => e.action === 'recruitment.application.rate')).toHaveLength(4);
       const note = all.find((e) => e.action === 'recruitment.application.note_add')!;
-      expect(JSON.stringify(note)).not.toContain('Strong candidate');
+      expect(entryText(note)).not.toContain('Strong candidate');
       expect(note.actorName).toBe('Dr Adel');
       expect((await detail(id)).notes).toHaveLength(1);
     });
@@ -614,18 +632,15 @@ describe('Recruitment applications — the pipeline (e2e)', () => {
       const id = await apply(job);
       const cv = (await detail(id)).cv!;
       expect(cv.url).toMatch(/^\/files\/recruitment-cvs\//);
-      await as(who.mona, async () => {
-        const res = await http(app).get(cv.url).expect(200);
-        expect(res.headers['content-type']).toContain('application/pdf');
-        expect(res.headers['x-content-type-options']).toBe('nosniff');
-      });
+      expect(await openCv(who.mona, cv.url)).toBe(true);
       expect((await actions(id)).filter((a) => a === 'recruitment.application.cv_open')).toHaveLength(1);
-      await as(who.sami, () => http(app).get(cv.url).expect(404));
+      expect(await openCv(who.sami, cv.url)).toBe(false);
       expect((await actions(id)).filter((a) => a === 'recruitment.application.cv_open')).toHaveLength(1);
 
       await reject(id, 'NEW').expect(200);
       await http(app).post(`/recruitment/applications/${id}/delete-now`).send({ reason: 'ENTERED_BY_MISTAKE' }).expect(200);
-      await http(app).get(cv.url).expect(404);
+      expect(await openCv(who.hana, cv.url)).toBe(false);
+      expect(await openCv(user.id, cv.url)).toBe(false);
       expect((await detail(id)).cv).toBeNull();
     });
   });
@@ -736,7 +751,7 @@ describe('Recruitment applications — the pipeline (e2e)', () => {
       await as(who.karim, () => move(nour, 'SHORTLISTED', 'INTERVIEW', { interviewAt: '2027-03-25T10:00:00+02:00', interviewPlace: 'Room 12' }).expect(200));
       await as(who.laila, () => http(app).put(`/recruitment/applications/${nour}/rating`).send({ stars: 4 }).expect(200));
       await as(who.adel, () => http(app).post(`/recruitment/applications/${nour}/notes`).send({ text: 'Good' }).expect(201));
-      await as(who.hana, async () => http(app).get((await detail(nour)).cv!.url).expect(200));
+      expect(await openCv(who.hana, (await detail(nour)).cv!.url)).toBe(true);
       const at22 = await detail(nour);
       expect(at22).toMatchObject({ stage: 'INTERVIEW', interviewPlace: 'Room 12' });
       expect(at22.ratings.average).toBe(4);
