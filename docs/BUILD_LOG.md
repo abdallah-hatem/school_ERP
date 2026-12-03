@@ -882,6 +882,14 @@ phase live in `docs/build-log/`.
   gating it; reports in under a minute (probes #365–#367: a broken new test failed in 46–51 s, docs-only
   passed in 20 s). Every full check is still required to merge.
 
+- 2026-12-04 — Merged into `dev`: **#371 recruitment T2, jobs** — create, edit (questions lock after the
+  first application; only labels change), publish, close, reopen, archive (refused while applications are
+  in progress, a hire lacks its employee record, or an Open job's deadline passed: close first), delete
+  draft, copy (hidden stage/department/title left empty). Deadline on the Cairo clock (23:59:58 accepted,
+  00:00:01 refused, summer-time days tested); stale actions say who and when; row locks serialise
+  writes; stage heads see their stages. Review fixes in. Busboy (T9's upload parser): review recommends
+  approval, awaiting the owner.
+
 ## Next up
 
 - **Contracts round 3** (owner, 2026-11-24): fix the rest of the time-walk review's findings (B1 done in
