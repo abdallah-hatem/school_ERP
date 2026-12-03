@@ -334,6 +334,10 @@ describe('SidebarNav (grouped by module)', () => {
       cleanup();
       renderNav('full', 'en', sessionWithout(...settingsKeys));
       expect(screen.queryByRole('link', { name: 'Settings' })).toBeNull();      cleanup();
+      // Recruitment (plan T13): recruitment.jobs.view alone shows Settings (Settings → Recruitment).
+      renderNav('full', 'en', sessionWithout(...settingsKeys.filter((k) => k !== 'recruitment.jobs.view')));
+      expect(screen.getByRole('link', { name: 'Settings' })).toBeTruthy();
+      cleanup();
       // The Accountant: only Settings → Accounting (§10).
       renderNav('full', 'en', sessionWithout(...settingsKeys.filter((k) => k !== 'accounting.settings.view')));
       expect(screen.getByRole('link', { name: 'Settings' })).toBeTruthy();

@@ -54,7 +54,7 @@ describe('Settings → Recruitment (§12, plan T13)', () => {
     for (const name of [/Notice in English/, /Intro in Arabic/, /Months to keep/, /same email/]) {
       expect(field(name)).toHaveProperty('disabled', false);
     }
-    expect(screen.getByRole('switch', { name: /prove they're human/ })).toHaveProperty('disabled', false);
+    expect(screen.getByRole('switch', { name: /anti-robot check/ })).toHaveProperty('disabled', false);
     expect(versionLine()).toBe('Saving a changed notice makes a new version (now version 3).');
     expect(screen.getByText(/Write \{retentionMonths\} where the number of months should appear/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
@@ -66,7 +66,7 @@ describe('Settings → Recruitment (§12, plan T13)', () => {
     for (const name of [/Notice in English/, /Notice in Arabic/, /Intro in English/, /Intro in Arabic/, /Months to keep/, /one internet address$/, /same email/]) {
       expect(field(name)).toHaveProperty('disabled', true);
     }
-    expect(screen.getByRole('switch', { name: /prove they're human/ })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('switch', { name: /anti-robot check/ })).toHaveProperty('disabled', true);
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull();
     expect(versionLine()).toBe('Applicants agree to version 3 of this notice.');
@@ -164,6 +164,69 @@ describe('Settings → Recruitment (§12, plan T13)', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', false);
   });
 
+  it('lowering the retention months asks first: Cancel sends nothing, confirming sends the new months', async () => {
+    const user = userEvent.setup();
+    api.UPDATE_RECRUITMENT_SETTINGS.mockImplementation((body: Partial<RecruitmentSettings>) =>
+      ok({ ...SETTINGS, ...body, privacyNoticeVersion: 4 }),
+    );
+    renderSettings(<RecruitmentSection />);
+    await loaded();
+    const months = field(/Months to keep/);
+    await user.clear(months);
+    await user.type(months, '3');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.textContent).toContain(
+      "Rejected and withdrawn applications older than 3 months, and their CVs, will be deleted for good at tonight's 3:15 AM run. This can't be undone.",
+    );
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByText(/older than 3 months/)).toBeNull());
+    expect(api.UPDATE_RECRUITMENT_SETTINGS).not.toHaveBeenCalled();
+    expect(field(/Months to keep/).value).toBe('3');
+
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(await screen.findByRole('button', { name: 'Lower and save' }));
+    await waitFor(() => expect(api.UPDATE_RECRUITMENT_SETTINGS).toHaveBeenCalledTimes(1));
+    expect(api.UPDATE_RECRUITMENT_SETTINGS).toHaveBeenCalledWith({ retentionMonths: 3 });
+    expect(await screen.findByText('Saved.')).toBeTruthy();
+    expect(versionLine()).toBe('Saved as version 4.');
+  });
+
+  it('raising the retention months saves without asking', async () => {
+    const user = userEvent.setup();
+    api.UPDATE_RECRUITMENT_SETTINGS.mockImplementation((body: Partial<RecruitmentSettings>) =>
+      ok({ ...SETTINGS, ...body, privacyNoticeVersion: 4 }),
+    );
+    renderSettings(<RecruitmentSection />);
+    await loaded();
+    const months = field(/Months to keep/);
+    await user.clear(months);
+    await user.type(months, '12');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.UPDATE_RECRUITMENT_SETTINGS).toHaveBeenCalledWith({ retentionMonths: 12 }));
+    expect(screen.queryByRole('button', { name: 'Lower and save' })).toBeNull();
+  });
+
+  it('the hint says lowering the months deletes older applications at tonight’s 3:15 AM run', async () => {
+    renderSettings(<RecruitmentSection />);
+    await loaded();
+    expect(screen.getByText(/Lowering it deletes, for good, rejected and withdrawn applications .* at tonight's 3:15 AM run\./)).toBeTruthy();
+  });
+
+  it('"Saved as version N" shows only after a notice or retention change, not after an intro change', async () => {
+    const user = userEvent.setup();
+    // Even if the answer carried a higher version (someone else's save), an intro save doesn't claim it.
+    api.UPDATE_RECRUITMENT_SETTINGS.mockImplementation((body: Partial<RecruitmentSettings>) =>
+      ok({ ...SETTINGS, ...body, privacyNoticeVersion: 4 }),
+    );
+    renderSettings(<RecruitmentSection />);
+    await loaded();
+    await user.type(field(/Intro in English/), 'Join us.');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Saved.')).toBeTruthy();
+    expect(versionLine()).toBe('Saving a changed notice makes a new version (now version 4).');
+  });
+
   it('Arabic: the labels, the version line and the range message in Arabic', async () => {
     const user = userEvent.setup();
     renderSettings(<RecruitmentSection />, 'ar');
@@ -179,6 +242,10 @@ describe('Settings → Recruitment (§12, plan T13)', () => {
 describe('recruitmentChanges', () => {
   it('returns only what differs from the saved settings, texts trimmed as the API compares them', () => {
     expect(recruitmentChanges({ ...SETTINGS, careersIntroEn: '  ' }, SETTINGS)).toEqual({});
+    // A stored notice ending in a newline, untouched on screen, is no change (no false new version).
+    const stored = { ...SETTINGS, privacyNoticeEn: 'text\n' };
+    expect(recruitmentChanges({ ...stored }, stored)).toEqual({});
+    expect(recruitmentChanges({ ...stored, privacyNoticeEn: 'text' }, stored)).toEqual({});
     expect(recruitmentChanges({ ...SETTINGS, careersIntroAr: ' مرحبًا ', captchaEnabled: true }, SETTINGS)).toEqual({
       careersIntroAr: 'مرحبًا',
       captchaEnabled: true,

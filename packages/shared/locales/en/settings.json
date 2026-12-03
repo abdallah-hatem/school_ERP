@@ -85,11 +85,11 @@
     "bracketPlusFund": "This rate plus the martyrs' fund must stay under 100%.",
     "probationMonths": "Enter whole months from 0 to 6.",
     "noticeRequired": "Enter the notice.",
-    "noticeMax": "Use 5,000 characters or fewer.",
-    "introMax": "Use 1,000 characters or fewer.",
-    "retentionMonths": "Enter whole months from 1 to 36.",
-    "perIpPerHour": "Enter a whole number from 10 to 1,000.",
-    "perIpEmailPerHour": "Enter a whole number from 1 to 20."
+    "noticeMax": "Use {max} characters or fewer.",
+    "introMax": "Use {max} characters or fewer.",
+    "retentionMonths": "Enter whole months from {min} to {max}.",
+    "perIpPerHour": "Enter a whole number from {min} to {max}.",
+    "perIpEmailPerHour": "Enter a whole number from {min} to {max}."
   },
   "school": {
     "nameEn": "School name in English",
@@ -484,9 +484,12 @@
       "title": "Keeping applications",
       "description": "Rejected and withdrawn applications, with their CVs, are deleted this many months after the decision. Hired applications are kept.",
       "months": "Months to keep rejected and withdrawn applications",
-      "monthsHint": "Changing it changes the notice's text, so it makes a new notice version too.",
+      "monthsHint": "Changing it makes a new notice version. Lowering it deletes, for good, rejected and withdrawn applications older than the new number of months, with their CVs, at tonight's 3:15 AM run.",
       "placeholder": "6",
-      "unit": "months"
+      "unit": "months",
+      "lowerTitle": "Delete older applications tonight?",
+      "lowerBody": "Rejected and withdrawn applications older than {n} months, and their CVs, will be deleted for good at tonight's 3:15 AM run. This can't be undone.",
+      "lowerConfirm": "Lower and save"
     },
     "spam": {
       "title": "Spam protection",
@@ -498,8 +501,8 @@
       "perHour": "an hour",
       "placeholderPerIp": "60",
       "placeholderPerIpEmail": "3",
-      "captcha": "Ask applicants to prove they're human",
-      "captchaHint": "A short check on the form, run by the school's own server — no outside service. Turn it on only if spam gets through."
+      "captcha": "Turn on a hidden anti-robot check",
+      "captchaHint": "Applicants don't have to do anything: it runs in the background, on the school's own server. Turn it on only if spam gets through."
     }
   }
 }

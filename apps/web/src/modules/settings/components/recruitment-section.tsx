@@ -8,13 +8,14 @@ import {
   type RecruitmentSettings,
   type RecruitmentSettingsInput,
 } from '@school-erp/shared';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { Can, useCan } from '@/core/auth';
 import { callApi } from '@/lib/callApi';
 import { NumberField, SwitchField, TextareaField } from '@/shared/components/form/fields';
 import { Form } from '@/shared/components/form/form';
 import { ErrorState } from '@/shared/components/layout/empty-state';
+import { ConfirmDialog } from '@/shared/components/ui/confirm-dialog';
 import { InfoIcon } from '@/shared/components/ui/icons';
 import { SkeletonMask } from '@/shared/components/ui/skeleton';
 import { useTranslation } from '@/shared/providers/i18n-provider';
@@ -66,7 +67,8 @@ export function recruitmentChanges(
   const out: RecruitmentSettingsInput = {};
   for (const key of TEXT_FIELDS) {
     const value = (values[key] ?? '').trim();
-    if (value !== saved[key]) out[key] = value;
+    // The stored text may end in a newline the API kept: compared trimmed, it is no change.
+    if (value !== saved[key].trim()) out[key] = value;
   }
   for (const key of OTHER_FIELDS) {
     const value = values[key];
@@ -115,9 +117,12 @@ function RecruitmentForm({
   const [saved, setSaved] = useState(false);
   // The version the last save made, shown until the next edit.
   const [savedVersion, setSavedVersion] = useState<number | null>(null);
+  // Values waiting on the "lower the retention months" confirm.
+  const [lowering, setLowering] = useState<RecruitmentSettingsFormValues | null>(null);
   const busy = useRef(false);
+  const schema = useMemo(() => recruitmentSettingsFormSchema(t), [t]);
   const form = useForm<RecruitmentSettingsFormValues>({
-    resolver: zodResolver(recruitmentSettingsFormSchema),
+    resolver: zodResolver(schema),
     mode: 'onChange',
     defaultValues: toForm(initial),
   });
@@ -144,7 +149,9 @@ function RecruitmentForm({
         // The whole saved state, so a change someone else made meanwhile shows too.
         form.reset(toForm(res.data));
         setSaved(true);
-        setSavedVersion(res.data.privacyNoticeVersion > version ? res.data.privacyNoticeVersion : null);
+        // "Saved as version N" only when this save sent a notice or retention change.
+        const madeVersion = NOTICE_FIELDS.some((key) => key in body) && res.data.privacyNoticeVersion > version;
+        setSavedVersion(madeVersion ? res.data.privacyNoticeVersion : null);
         onSaved(res.data);
       }
     } finally {
@@ -165,7 +172,11 @@ function RecruitmentForm({
       onSubmit={(e) => {
         setSaved(false);
         setSavedVersion(null);
-        void form.handleSubmit(save)(e);
+        void form.handleSubmit((formValues) => {
+          // Fewer months deletes older applications tonight, for good: ask first. Raising it doesn't.
+          if (formValues.retentionMonths < initial.retentionMonths) setLowering(formValues);
+          else return save(formValues);
+        })(e);
       }}
       className="gap-6"
     >
@@ -293,6 +304,19 @@ function RecruitmentForm({
           }}
         />
       </Can>
+      <ConfirmDialog
+        open={lowering !== null}
+        onOpenChange={(open) => !open && setLowering(null)}
+        title={t('settings.recruitment.retention.lowerTitle')}
+        description={t('settings.recruitment.retention.lowerBody', { n: lowering?.retentionMonths ?? 0 })}
+        confirmLabel={t('settings.recruitment.retention.lowerConfirm')}
+        tone="destructive"
+        onConfirm={async () => {
+          // The dialog stays open (busy) until the save answers.
+          if (lowering) await save(lowering);
+          setLowering(null);
+        }}
+      />
     </Form>
   );
 }
