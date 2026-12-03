@@ -65,6 +65,18 @@ describe('notification sentences (N3, N17)', () => {
     });
   });
 
+  it('G-16 — a job closed at its deadline says how many are still in progress; with none, the title alone', () => {
+    const maths = { en: 'Maths teacher', ar: 'معلم رياضيات' };
+    const withFour = notification('recruitment.job.closed_at_deadline', [entry({ job: maths, count: 4 })]);
+    const en = notificationText(withFour, deps('en'));
+    expect(en.title).toContain('Maths teacher');
+    expect(en.body).toBe('4 applications still in progress');
+    expect(notificationText(withFour, deps('ar')).body).toBe('4 طلبات ما زالت قيد المراجعة');
+    const none = notification('recruitment.job.closed_at_deadline', [entry({ job: maths, count: 0 })]);
+    expect(notificationText(none, deps('en')).body).toBeNull();
+    expect(notificationText(none, deps('ar')).body).toBeNull();
+  });
+
   it('three penalties read as their group with the first names and "and 1 more"', () => {
     const items = [omar, salma, amr].map((employee, i) => entry({ employee, violation: late, level: 1 }, `i${i}`));
     const n = notification('hr.penalty.awaiting_approval', items);

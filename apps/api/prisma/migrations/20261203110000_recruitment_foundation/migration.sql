@@ -57,6 +57,10 @@ CREATE TABLE "recruitment_jobs" (
     CONSTRAINT "recruitment_jobs_published_complete_check" CHECK (
         "status" = 'DRAFT'
         OR ("title_en" <> '' AND "title_ar" <> '' AND "department_id" IS NOT NULL AND "employment_type" IS NOT NULL)
+    ),
+    -- G-11: a closed job always says when and how (by hand: that moment; deadline: the day's end).
+    CONSTRAINT "recruitment_jobs_closed_check" CHECK (
+        "status" <> 'CLOSED' OR ("closed_at" IS NOT NULL AND "closed_how" IS NOT NULL)
     )
 );
 
@@ -111,10 +115,19 @@ CREATE TABLE "recruitment_applications" (
     "deletion_note" VARCHAR(500),
     "applied_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
-    "search_text" TEXT GENERATED ALWAYS AS (search_fold(coalesce("reference", '') || ' ' || coalesce("full_name", '') || ' ' || coalesce("email", '') || ' ' || coalesce("phone", ''))) STORED,
-    "search_compact" TEXT GENERATED ALWAYS AS (replace(search_fold(coalesce("reference", '') || ' ' || coalesce("full_name", '') || ' ' || coalesce("email", '') || ' ' || coalesce("phone", '')), ' ', '')) STORED,
+    "search_text" TEXT GENERATED ALWAYS AS (search_fold(coalesce("reference", '') || ' ' || coalesce("full_name", '') || ' ' || coalesce("email", '') || ' ' || coalesce("phone", '') || ' ' || coalesce("phone_norm", ''))) STORED,
+    "search_compact" TEXT GENERATED ALWAYS AS (replace(search_fold(coalesce("reference", '') || ' ' || coalesce("full_name", '') || ' ' || coalesce("email", '') || ' ' || coalesce("phone", '') || ' ' || coalesce("phone_norm", '')), ' ', '')) STORED,
 
-    CONSTRAINT "recruitment_applications_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "recruitment_applications_pkey" PRIMARY KEY ("id"),
+    CONSTRAINT "recruitment_applications_language_check" CHECK ("language" IN ('en', 'ar')),
+    -- Only a hired application is linked to an employee record (hired → employee).
+    CONSTRAINT "recruitment_applications_employee_hired_check" CHECK ("employee_id" IS NULL OR "stage" = 'HIRED'),
+    -- A decision always has its date: the retention clock counts from it (G-8).
+    CONSTRAINT "recruitment_applications_decided_at_check" CHECK (
+        "stage" NOT IN ('HIRED', 'REJECTED', 'WITHDRAWN') OR "decided_at" IS NOT NULL
+    ),
+    -- A CV waiting to be deleted keeps its link until the file is really gone (spec → Retention).
+    CONSTRAINT "recruitment_applications_cv_pending_check" CHECK (NOT "cv_pending_delete" OR "cv_url" IS NOT NULL)
 );
 
 -- CreateTable
@@ -199,13 +212,10 @@ CREATE UNIQUE INDEX "recruitment_applications_cv_url_key" ON "recruitment_applic
 CREATE UNIQUE INDEX "recruitment_applications_employee_id_key" ON "recruitment_applications"("employee_id");
 
 -- CreateIndex
-CREATE INDEX "recruitment_applications_job_id_stage_idx" ON "recruitment_applications"("job_id", "stage");
+CREATE INDEX "recruitment_applications_job_id_stage_applied_at_idx" ON "recruitment_applications"("job_id", "stage", "applied_at");
 
 -- CreateIndex
 CREATE INDEX "recruitment_applications_stage_idx" ON "recruitment_applications"("stage");
-
--- CreateIndex
-CREATE INDEX "recruitment_applications_stage_decided_at_idx" ON "recruitment_applications"("stage", "decided_at");
 
 -- CreateIndex
 CREATE INDEX "recruitment_applications_deleted_at_idx" ON "recruitment_applications"("deleted_at");
@@ -218,9 +228,6 @@ CREATE INDEX "recruitment_applications_phone_norm_idx" ON "recruitment_applicati
 
 -- CreateIndex
 CREATE INDEX "recruitment_applications_stage_changed_by_id_idx" ON "recruitment_applications"("stage_changed_by_id");
-
--- CreateIndex
-CREATE INDEX "recruitment_applications_cv_pending_delete_idx" ON "recruitment_applications"("cv_pending_delete");
 
 -- CreateIndex
 CREATE INDEX "recruitment_applications_search_text_idx" ON "recruitment_applications" USING GIN ("search_text" public.gin_trgm_ops);
@@ -294,16 +301,22 @@ ALTER TABLE "recruitment_application_ratings" ADD CONSTRAINT "recruitment_applic
 
 -- One application per job per email and per phone, among those not deleted (spec → Duplicates,
 -- G-10): a second submission is "applied again" on the first. Partial unique indexes Prisma can't
--- declare (see the WARNING on the model); a deleted application's normalised values are cleared, so
--- applying again after it is a new application (edge case 17).
+-- declare (see the WARNING on the model); a deleted application is out of them, so applying again
+-- after it is a new application (edge case 17).
 CREATE UNIQUE INDEX "recruitment_applications_job_email_live_key"
     ON "recruitment_applications"("job_id", "email_norm") WHERE "deleted_at" IS NULL;
 CREATE UNIQUE INDEX "recruitment_applications_job_phone_live_key"
     ON "recruitment_applications"("job_id", "phone_norm") WHERE "deleted_at" IS NULL;
 
--- APP-0001, APP-0002…: in order, never reused (a rolled-back submission leaves a gap, like a
--- sequence always does — the reference is never given to anyone else).
-CREATE SEQUENCE "recruitment_application_reference_seq" START WITH 1 INCREMENT BY 1 NO CYCLE;
+-- The retention job's due applications (rejected / withdrawn, not yet deleted) and the nightly CV
+-- retry: partial indexes, also only in SQL.
+CREATE INDEX "recruitment_applications_retention_idx"
+    ON "recruitment_applications"("stage", "decided_at") WHERE "deleted_at" IS NULL;
+CREATE INDEX "recruitment_applications_cv_pending_delete_idx"
+    ON "recruitment_applications"("id") WHERE "cv_pending_delete";
+
+-- APP-0001… come from the `counters` row 'recruitment_application_reference', bumped in the
+-- submission's transaction like employee codes (gapless, never reused): no sequence.
 
 -- The six recruitment keys for the starting roles (plan → Permissions and scope, GUESS): view and
 -- review — HR manager, HR officer, principal (all), stage head (own stage); manage — HR manager and

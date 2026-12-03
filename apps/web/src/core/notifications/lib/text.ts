@@ -112,6 +112,11 @@ export function itemBody(type: string, params: Params, { t, has, locale, now }: 
       const days = daysLeft(params, now);
       return days === null ? null : t('notifications.screen.inDays', { count: days });
     }
+    // G-16: "N applications still in progress" under the title; with none, the title alone.
+    case 'recruitment.job.closed_at_deadline': {
+      if (typeof params.count !== 'number' || params.count <= 0) return null;
+      return t(`${typePath(type)}.body`, { ...values, count: params.count });
+    }
     default:
       return has(`${typePath(type)}.body`) ? t(`${typePath(type)}.body`, values) : null;
   }

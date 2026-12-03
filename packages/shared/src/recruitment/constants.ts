@@ -63,6 +63,16 @@ export const DECISION_STAGES: readonly ApplicationStage[] = [
   ApplicationStage.WITHDRAWN,
 ];
 
+/** Where a move goes (`move`): the pipeline's own stages. Rejecting and withdrawing have their own actions. */
+export const MOVE_TARGET_STAGES = [
+  ApplicationStage.NEW,
+  ApplicationStage.SHORTLISTED,
+  ApplicationStage.INTERVIEW,
+  ApplicationStage.OFFER,
+  ApplicationStage.HIRED,
+] as const;
+export type MoveTargetStage = (typeof MOVE_TARGET_STAGES)[number];
+
 /** What the retention job deletes once due (never Hired, never in progress). */
 export const PURGEABLE_STAGES: readonly ApplicationStage[] = [ApplicationStage.REJECTED, ApplicationStage.WITHDRAWN];
 
@@ -143,11 +153,15 @@ export const CV_UPLOAD = {
   mimeTypes: ['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
 } as const;
 
-/** Application references: APP-0001, in order, never reused (like employee codes). */
+/**
+ * Application references: APP-0001, in order, gapless, never reused — like employee codes, from the
+ * `counters` row below, bumped with one upsert in the submission's transaction.
+ */
+export const APPLICATION_REFERENCE_COUNTER = 'recruitment_application_reference';
 export const APPLICATION_REFERENCE_PREFIX = 'APP-';
 export const APPLICATION_REFERENCE_DIGITS = 4;
 
-/** `APP-0001` from the sequence's value; past 9999 it grows (`APP-10000`). */
+/** `APP-0001` from the counter's value; past 9999 it grows (`APP-10000`). */
 export function applicationReference(n: number): string {
   if (!Number.isSafeInteger(n) || n < 1) throw new RangeError(`not a reference number: ${n}`);
   return `${APPLICATION_REFERENCE_PREFIX}${String(n).padStart(APPLICATION_REFERENCE_DIGITS, '0')}`;

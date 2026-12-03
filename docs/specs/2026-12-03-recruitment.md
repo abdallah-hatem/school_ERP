@@ -94,7 +94,7 @@ depends on it). Personal fields are marked **(P)**: the retention job clears the
 | Public id | 8 characters (lower-case letters and digits, random, unique), used in the website's address: `/<lang>/careers/<publicId>-<slug>`; the slug comes from the English title and is cosmetic (a wrong slug redirects to the right one) |
 | Title (English, Arabic) | Both required, up to 150 characters each |
 | Department | Required; from HR's departments list (a visible one when chosen; a later-hidden one is kept) |
-| Stage | Optional; from core's stages. Sets who sees the job (scope) and shows on the website as where the job is. Empty = whole school. **A stage hidden later stays on the job; new jobs (and a changed stage) can't pick a hidden one. A stage used by a job can't be deleted, only hidden — the department rule** (decided 2026-12-03, G-20); the same holds for the department and job title. Core and HR can't read recruitment, so recruitment registers an "in use" check with their list services |
+| Stage | Optional; from core's stages. Sets who sees the job (scope) and shows on the website as where the job is. Empty = whole school. **A stage hidden later stays on the job; new jobs (and a changed stage) can't pick a hidden one. A stage used by a job can't be deleted, only hidden — the department rule** (decided 2026-12-03, G-20); the same holds for the department and job title. Enforced by the database (plan T1): a job's stage, department and job title are `ON DELETE RESTRICT`. Core and HR have no delete for these lists today (they are only hidden, §3); a delete endpoint added later in core or hr must turn Prisma's P2003 (foreign key) into a 409 "in use", never a 500 |
 | Job title | Optional; from HR's job titles list. Not shown on the website; pre-fills the employee record on hiring when set; when empty, HR picks it in the employee form, where it stays required (§3; decided 2026-12-03, G-3) |
 | Employment type | Required: full-time, or part-time 4, 3 or 2 days a week (the employee's work systems, §3) |
 | Openings | Whole number 1–50, default 1. Shown on the website ("2 openings") |
@@ -361,8 +361,9 @@ refuses a submission without `consent: true` (400).
 - **The job** `recruitment.applications.purge`, nightly at **03:15** school time (advisory lock,
   `job_runs`, ARCHITECTURE → Scheduled jobs). For each due application, in its own transaction:
   delete the CV file (after the commit; a file that won't delete is reported and retried the next
-  night through a `cv_pending_delete` mark), the answers, the notes, the ratings; clear name, phone,
-  email, national ID, note, rejection note; set **deleted at**; write **one audit entry**
+  night through a `cv_pending_delete` mark — the CV's link stays on the record until the file is
+  really gone, and a deleted application's CV opens for nobody), the answers, the notes, the
+  ratings; clear name, phone, email, national ID, note, rejection note; set **deleted at**; write **one audit entry**
   `recruitment.application.purge` (actor System, record = the reference). (Its "new application"
   item was already resolved when it left New, so nothing is left to resolve — G-15.)
 - **What a deleted application leaves:** its reference, job, the stage it reached, its outcome

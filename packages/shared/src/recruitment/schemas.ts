@@ -3,7 +3,9 @@ import { WORK_SYSTEMS } from '../enums';
 import {
   APPLICATION_LANGUAGES,
   APPLICATION_STAGES,
+  ApplicationStage,
   DELETE_NOW_REASONS,
+  MOVE_TARGET_STAGES,
   JOB_QUESTION_TYPES,
   JOB_STATUSES,
   RECRUITMENT_LIMITS as L,
@@ -43,28 +45,49 @@ export const jobQuestionInputSchema = z.object({
 });
 export type JobQuestionInput = z.input<typeof jobQuestionInputSchema>;
 
-/**
- * Create or edit a job (`POST /recruitment/jobs`, `PATCH /recruitment/jobs/:id`). A draft may be
- * saved incomplete — a title, the department or the employment type may be missing — and
- * `jobPublishSchema` checks the rest when it is published. Questions: 0–10, in their order.
- */
-export const jobInputSchema = z.object({
-  titleEn: z.string().trim().max(L.titleMax).default(''),
-  titleAr: z.string().trim().max(L.titleMax).default(''),
-  departmentId: uuid.nullable().default(null),
-  stageId: uuid.nullable().default(null),
-  jobTitleId: uuid.nullable().default(null),
-  employmentType: z.enum(WORK_SYSTEMS).nullable().default(null),
-  openings: z.number().int().min(L.openingsMin).max(L.openingsMax).default(1),
-  deadline: isoDate.nullable().default(null),
+/** A job's fields, each as it is checked (no defaults: create adds them, an edit never does). */
+const jobFields = {
+  titleEn: z.string().trim().max(L.titleMax),
+  titleAr: z.string().trim().max(L.titleMax),
+  departmentId: uuid.nullable(),
+  stageId: uuid.nullable(),
+  jobTitleId: uuid.nullable(),
+  employmentType: z.enum(WORK_SYSTEMS).nullable(),
+  openings: z.number().int().min(L.openingsMin).max(L.openingsMax),
+  deadline: isoDate.nullable(),
   descriptionEn: optionalText(L.textMax),
   descriptionAr: optionalText(L.textMax),
   requirementsEn: optionalText(L.textMax),
   requirementsAr: optionalText(L.textMax),
-  questions: z.array(jobQuestionInputSchema).max(L.questionsMax).default([]),
+  questions: z.array(jobQuestionInputSchema).max(L.questionsMax),
+};
+
+/**
+ * Create a job (`POST /recruitment/jobs`). A draft may be saved incomplete — a title, the department
+ * or the employment type may be missing — and `jobPublishSchema` checks the rest when it is
+ * published. What isn't sent takes its default. Questions: 0–10, in their order.
+ */
+export const jobInputSchema = z.object({
+  ...jobFields,
+  titleEn: jobFields.titleEn.default(''),
+  titleAr: jobFields.titleAr.default(''),
+  departmentId: jobFields.departmentId.default(null),
+  stageId: jobFields.stageId.default(null),
+  jobTitleId: jobFields.jobTitleId.default(null),
+  employmentType: jobFields.employmentType.default(null),
+  openings: jobFields.openings.default(1),
+  deadline: jobFields.deadline.default(null),
+  questions: jobFields.questions.default([]),
 });
 export type JobInput = z.input<typeof jobInputSchema>;
 export type JobInputParsed = z.output<typeof jobInputSchema>;
+
+/**
+ * Edit a job (`PATCH /recruitment/jobs/:id`): only what is sent changes — no defaults, so an edit of
+ * the title never clears the department or the questions. `questions`, when sent, is the whole list.
+ */
+export const jobEditSchema = z.object(jobFields).partial();
+export type JobEditInput = z.input<typeof jobEditSchema>;
 
 /**
  * What publishing (and an edit of a published job) needs (F1): both titles, the department, the
@@ -119,14 +142,23 @@ export type ApplicationListQuery = z.input<typeof applicationListQuerySchema>;
 
 /**
  * `POST /recruitment/applications/:id/move`: `fromStage` is the stage the screen showed (a second
- * click and a colleague's move are told apart by it). Interview may carry a date and time and a place.
+ * click and a colleague's move are told apart by it). Only the pipeline's own stages are targets —
+ * rejecting and withdrawing have their own endpoints, with the reason. A move to Interview may carry
+ * a date and time and a place; no other move may.
  */
-export const applicationMoveSchema = z.object({
-  fromStage: z.enum(APPLICATION_STAGES),
-  toStage: z.enum(APPLICATION_STAGES),
-  interviewAt: z.iso.datetime({ offset: true }).nullable().optional(),
-  interviewPlace: optionalText(L.interviewPlaceMax),
-});
+export const applicationMoveSchema = z
+  .object({
+    fromStage: z.enum(APPLICATION_STAGES),
+    toStage: z.enum(MOVE_TARGET_STAGES),
+    interviewAt: z.iso.datetime({ offset: true }).nullable().optional(),
+    interviewPlace: optionalText(L.interviewPlaceMax),
+  })
+  .superRefine((move, ctx) => {
+    if (move.toStage === ApplicationStage.INTERVIEW) return;
+    for (const field of ['interviewAt', 'interviewPlace'] as const) {
+      if (move[field] != null) ctx.addIssue({ code: 'custom', path: [field], message: 'Only for a move to Interview' });
+    }
+  });
 export type ApplicationMoveInput = z.input<typeof applicationMoveSchema>;
 
 /** A rejection's reason and note: the note is required with `OTHER` (G-7). */
@@ -151,13 +183,27 @@ export const applicationWithdrawSchema = z.object({ fromStage: z.enum(APPLICATIO
 export type ApplicationWithdrawInput = z.input<typeof applicationWithdrawSchema>;
 
 /**
- * `POST /recruitment/jobs/:id/applications/reject` (bulk). More than `bulkRejectMax` is the service's
- * 400 SELECTION_TOO_LARGE ("narrow the selection", G-5), so the list itself is only kept sane here.
+ * `POST /recruitment/jobs/:id/applications/reject` (bulk, G-5). Each row carries the stage the list
+ * showed, so the server refuses the whole action (409 APPLICATIONS_NOT_REJECTABLE) when one moved
+ * since; a row already Rejected is a no-op. The same id twice counts once (the first is kept). More
+ * than `bulkRejectMax` unique rows is the service's 400 SELECTION_TOO_LARGE with the count ("narrow
+ * the selection"), so the list is only kept sane here.
  */
 export const bulkRejectSchema = z
-  .object({ ids: z.array(uuid).min(1).max(10_000), ...rejectionFields })
+  .object({
+    items: z
+      .array(z.object({ id: uuid, fromStage: z.enum(APPLICATION_STAGES) }))
+      .min(1)
+      .max(10_000)
+      .transform((items) => {
+        const seen = new Set<string>();
+        return items.filter((item) => !seen.has(item.id) && seen.add(item.id));
+      }),
+    ...rejectionFields,
+  })
   .superRefine(noteRequiredWithOther);
 export type BulkRejectInput = z.input<typeof bulkRejectSchema>;
+export type BulkRejectParsed = z.output<typeof bulkRejectSchema>;
 
 /** `POST /recruitment/applications/:id/notes` (append-only). */
 export const applicationNoteSchema = z.object({ text: z.string().trim().min(1).max(L.noteMax) });

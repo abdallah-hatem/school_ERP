@@ -21,6 +21,7 @@ import {
   bulkRejectSchema,
   failingFields,
   isJobPublicId,
+  jobEditSchema,
   jobInputSchema,
   jobPublishSchema,
   jobReopenSchema,
@@ -60,6 +61,13 @@ describe('phones are matched in one form (G-10)', () => {
   it('E16 / edge case 31 — 01001234567, +20 100 123 4567, 00201001234567 and 201001234567 are the same phone', () => {
     const forms = ['01001234567', '+20 100 123 4567', '00201001234567', '201001234567', '(010) 0123-4567', '010.0123.4567'];
     expect(new Set(forms.map(normalizeApplicantPhone))).toEqual(new Set(['+201001234567']));
+  });
+
+  it('G-10 — a mobile typed without its leading 0 (1001234567) is the same phone as 01001234567', () => {
+    expect(normalizeApplicantPhone('1001234567')).toBe('+201001234567');
+    expect(normalizeApplicantPhone('100 123 4567')).toBe(normalizeApplicantPhone('01001234567'));
+    // Not 10 digits starting with 1: kept as typed digits.
+    expect(normalizeApplicantPhone('2001234567')).toBe('+2001234567');
   });
 
   it('Arabic-Indic digits read as the same digits', () => {
@@ -170,6 +178,16 @@ describe('job schemas (T2)', () => {
     expect(fieldsOf(jobInputSchema.safeParse({ questions: [{ ...question, labelAr: ' ' }] }))).toEqual(['questions.0.labelAr']);
   });
 
+  it('an edit (PATCH) changes only what is sent: no defaults wipe the department or the questions', () => {
+    expect(jobEditSchema.parse({ titleEn: 'Maths teacher (Primary)' })).toEqual({ titleEn: 'Maths teacher (Primary)' });
+    expect(jobEditSchema.parse({})).toEqual({});
+    // Sent explicitly, a field may still be cleared.
+    expect(jobEditSchema.parse({ stageId: null, questions: [] })).toEqual({ stageId: null, questions: [] });
+    expect(fieldsOf(jobEditSchema.safeParse({ openings: 0 }))).toEqual(['openings']);
+    // Create keeps its defaults.
+    expect(jobInputSchema.parse({})).toMatchObject({ departmentId: null, openings: 1, questions: [] });
+  });
+
   it('E4 / S4 — reopen takes a deadline or none; a date that isn’t a day is refused', () => {
     expect(jobReopenSchema.safeParse({ deadline: '2027-01-31' }).success).toBe(true);
     expect(jobReopenSchema.safeParse({ deadline: null }).success).toBe(true);
@@ -222,13 +240,27 @@ describe('application schemas (T4–T7)', () => {
     expect(applicationRejectSchema.safeParse({ fromStage: 'INTERVIEW', reason: 'NOT_A_FIT' }).success).toBe(true);
   });
 
-  it('G-5 — bulk reject: one reason for all, "other" needs a note; the 200 cap is the service’s SELECTION_TOO_LARGE', () => {
-    const ids = Array.from({ length: 201 }, (_, i) => UUID(i + 1));
+  it('G-5 / S19 — bulk reject: each row with the stage the list showed, one reason for all, "other" needs a note', () => {
+    const row = (n: number, fromStage = 'NEW') => ({ id: UUID(n), fromStage });
+    const items = Array.from({ length: 201 }, (_, i) => row(i + 1));
     // 201 parses here so the service can answer SELECTION_TOO_LARGE with the count.
-    expect(bulkRejectSchema.safeParse({ ids, reason: 'POSITION_FILLED' }).success).toBe(true);
+    expect(bulkRejectSchema.parse({ items, reason: 'POSITION_FILLED' }).items).toHaveLength(201);
     expect(RECRUITMENT_LIMITS.bulkRejectMax).toBe(200);
-    expect(fieldsOf(bulkRejectSchema.safeParse({ ids: [], reason: 'POSITION_FILLED' }))).toEqual(['ids']);
-    expect(fieldsOf(bulkRejectSchema.safeParse({ ids: [UUID(1)], reason: 'OTHER' }))).toEqual(['note']);
+    expect(fieldsOf(bulkRejectSchema.safeParse({ items: [], reason: 'POSITION_FILLED' }))).toEqual(['items']);
+    expect(fieldsOf(bulkRejectSchema.safeParse({ items: [row(1)], reason: 'OTHER' }))).toEqual(['note']);
+    expect(fieldsOf(bulkRejectSchema.safeParse({ items: [{ id: UUID(1) }], reason: 'NOT_A_FIT' }))).toEqual(['items.0.fromStage']);
+    // The old shape (ids only) is refused: the server needs each row's stage.
+    expect(fieldsOf(bulkRejectSchema.safeParse({ ids: [UUID(1)], reason: 'NOT_A_FIT' }))).toEqual(['items']);
+  });
+
+  it('G-5 — the same application twice counts once toward the 200 (the first row is kept)', () => {
+    const twice = Array.from({ length: 200 }, (_, i) => ({ id: UUID(i + 1), fromStage: 'NEW' }));
+    const parsed = bulkRejectSchema.parse({
+      items: [...twice, { id: UUID(1), fromStage: 'SHORTLISTED' }, { id: UUID(2), fromStage: 'NEW' }],
+      reason: 'POSITION_FILLED',
+    });
+    expect(parsed.items).toHaveLength(200);
+    expect(parsed.items[0]).toEqual({ id: UUID(1), fromStage: 'NEW' });
   });
 
   it('E40b / G-23 — Delete now: applicant’s request alone is enough; "other" needs a note; the retention rule isn’t a choice', () => {
@@ -238,12 +270,26 @@ describe('application schemas (T4–T7)', () => {
     expect(fieldsOf(applicationDeleteNowSchema.safeParse({ reason: 'RETENTION_RULE' }))).toEqual(['reason']);
   });
 
-  it('a move names the stage the screen showed; interview date and place are optional', () => {
+  it('a move names the stage the screen showed and goes only to a pipeline stage (reject and withdraw have their own)', () => {
     expect(fieldsOf(applicationMoveSchema.safeParse({ toStage: 'SHORTLISTED' }))).toEqual(['fromStage']);
-    expect(
-      applicationMoveSchema.safeParse({ fromStage: 'SHORTLISTED', toStage: 'INTERVIEW', interviewAt: '2027-02-03T10:00:00+02:00', interviewPlace: 'Room 12' }).success,
-    ).toBe(true);
-    expect(fieldsOf(applicationMoveSchema.safeParse({ fromStage: 'NEW', toStage: 'HIRING' }))).toEqual(['toStage']);
+    for (const toStage of ['NEW', 'SHORTLISTED', 'INTERVIEW', 'OFFER', 'HIRED']) {
+      expect({ toStage, ok: applicationMoveSchema.safeParse({ fromStage: 'NEW', toStage }).success }).toEqual({ toStage, ok: true });
+    }
+    for (const toStage of ['REJECTED', 'WITHDRAWN', 'HIRING']) {
+      expect(fieldsOf(applicationMoveSchema.safeParse({ fromStage: 'NEW', toStage }))).toEqual(['toStage']);
+    }
+  });
+
+  it('interview date and place only with a move to Interview', () => {
+    const at = '2027-02-03T10:00:00+02:00';
+    expect(applicationMoveSchema.safeParse({ fromStage: 'SHORTLISTED', toStage: 'INTERVIEW', interviewAt: at, interviewPlace: 'Room 12' }).success).toBe(true);
+    expect(applicationMoveSchema.safeParse({ fromStage: 'SHORTLISTED', toStage: 'INTERVIEW' }).success).toBe(true);
+    expect(fieldsOf(applicationMoveSchema.safeParse({ fromStage: 'INTERVIEW', toStage: 'OFFER', interviewAt: at, interviewPlace: 'Room 12' }))).toEqual([
+      'interviewAt',
+      'interviewPlace',
+    ]);
+    // Sent empty, it is nothing.
+    expect(applicationMoveSchema.safeParse({ fromStage: 'INTERVIEW', toStage: 'OFFER', interviewAt: null, interviewPlace: '' }).success).toBe(true);
   });
 
   it('E31 — a rating is 1–5 stars, or null to clear one’s own; a note is 1–2,000', () => {

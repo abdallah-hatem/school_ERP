@@ -1391,6 +1391,11 @@ enum RecruitmentDeletionReason {
 /// A job post. Its stage sets who sees it (scope) and its applications; no stage = scope `all` only.
 /// Department, stage and job title are Restrict (G-20): one in use by a job is never deleted, only
 /// hidden — a hidden one stays on the job, new choices can't pick it.
+///
+/// WARNING: CHECKs only in SQL (migration 20261203110000_recruitment_foundation), Prisma doesn't see
+/// them — keep them in any migration that rebuilds these columns: `recruitment_jobs_openings_check`
+/// (1–50), `…_published_complete_check` (only a draft lacks a title, department or employment type)
+/// and `…_closed_check` (a closed job has `closed_at` and `closed_how`, G-11).
 model RecruitmentJob {
   id             String                @id @default(uuid()) @db.Uuid
   /// 8 lower-case letters and digits, random: the website's address (`/<lang>/careers/<publicId>-<slug>`).
@@ -1472,14 +1477,20 @@ model RecruitmentJobQuestion {
   @@map("recruitment_job_questions")
 }
 
-/// An application to a job. `reference` (APP-0001) comes from the SQL sequence
-/// `recruitment_application_reference_seq` (in order, never reused). Personal fields (P) are null
-/// once deleted (`deletedAt`); the row stays, with its reference, outcome and dates.
+/// An application to a job. `reference` (APP-0001) comes from the `counters` row
+/// `recruitment_application_reference` (`APPLICATION_REFERENCE_COUNTER`), bumped with one upsert in
+/// the submission's transaction like employee codes: in order, gapless, never reused. Personal fields
+/// (P) are null once deleted (`deletedAt`); the row stays, with its reference, outcome and dates.
 ///
-/// WARNING: "one application per job per email / per phone" are partial unique indexes that exist
-/// only in SQL (`recruitment_applications_job_email_live_key` / `…_job_phone_live_key`, WHERE
-/// `deleted_at IS NULL`, migration 20261203100000_recruitment_foundation) — Prisma can't declare
-/// them: never drop them, and recreate them in any migration that rebuilds those columns.
+/// WARNING: these exist only in SQL (migration 20261203110000_recruitment_foundation) — Prisma can't
+/// declare them and doesn't see them: never drop them, and recreate them in any migration that
+/// rebuilds the columns they use (check every generated migration touching this table for a DROP):
+/// - partial unique `recruitment_applications_job_email_live_key` / `…_job_phone_live_key`
+///   (`job_id`, `email_norm` / `phone_norm`) WHERE `deleted_at IS NULL` — one application per job
+///   per email and per phone;
+/// - partial indexes `recruitment_applications_retention_idx` (`stage`, `decided_at`) WHERE
+///   `deleted_at IS NULL` and `recruitment_applications_cv_pending_delete_idx` WHERE `cv_pending_delete`;
+/// - CHECKs `…_language_check`, `…_employee_hired_check`, `…_decided_at_check`, `…_cv_pending_check`.
 model RecruitmentApplication {
   id                   String                       @id @default(uuid()) @db.Uuid
   reference            String                       @unique
@@ -1500,7 +1511,8 @@ model RecruitmentApplication {
   cvUrl                String?                      @unique @map("cv_url")
   cvMimeType           String?                      @map("cv_mime_type")
   cvSizeBytes          Int?                         @map("cv_size_bytes")
-  /// The record was cleared but its CV file couldn't be deleted yet: retried the next night.
+  /// The record was cleared but its CV file couldn't be deleted yet: retried the next night. `cvUrl`
+  /// stays until the file is really gone (a deleted application's CV opens for nobody: `canOpen`).
   cvPendingDelete      Boolean                      @default(false) @map("cv_pending_delete")
   /// The website's language when applying: `en` or `ar`.
   language             String                       @db.VarChar(2)
@@ -1538,22 +1550,20 @@ model RecruitmentApplication {
   notes          RecruitmentApplicationNote[]
   ratings        RecruitmentApplicationRating[]
 
-  /// Search text the database keeps up to date (search_fold of the reference, name, email and phone —
-  /// only the reference once deleted): read-only, never written by the app (docs/ARCHITECTURE.md -> Search).
+  /// Search text the database keeps up to date (search_fold of the reference, name, email, phone and
+  /// the phone's matching form — only the reference once deleted): read-only, never written by the app (docs/ARCHITECTURE.md -> Search).
   searchText    String? @default(dbgenerated()) @map("search_text")
   /// The same with every space removed (عبد الرحمن finds عبدالرحمن).
   searchCompact String? @default(dbgenerated()) @map("search_compact")
 
-  @@index([jobId, stage])
+  /// A job's applications by stage tab, newest first.
+  @@index([jobId, stage, appliedAt])
   @@index([stage])
-  /// The retention job: REJECTED / WITHDRAWN decided before the due day, not yet deleted.
-  @@index([stage, decidedAt])
   @@index([deletedAt])
   /// Own application (G-6) and "other applications with this email or phone".
   @@index([emailNorm])
   @@index([phoneNorm])
   @@index([stageChangedById])
-  @@index([cvPendingDelete])
   @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin, map: "recruitment_applications_search_text_idx")
   @@index([searchCompact(ops: raw("gin_trgm_ops"))], type: Gin, map: "recruitment_applications_search_compact_idx")
   @@map("recruitment_applications")
