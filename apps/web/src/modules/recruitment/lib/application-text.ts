@@ -5,14 +5,17 @@ import {
   JobStatus,
   MOVE_TARGET_STAGES,
   RECRUITMENT_LIMITS,
+  EmployeeStatus,
   type Application,
+  type ApplicationEmployee,
   type ApplicationListItem,
   type MoveTargetStage,
+  type PermissionKey,
 } from '@school-erp/shared';
 import type { StatusTone } from '@/shared/components/ui/status-pill';
 import { apiErrorText } from '@/shared/lib/api-error';
 import { formatDateTime } from '@/shared/lib/format';
-import type { Locale, Translate } from '@/shared/lib/i18n';
+import { localName, type Locale, type Translate } from '@/shared/lib/i18n';
 
 /*
  * The application screens' rules for what they show (spec → The pipeline; plan T11): the stage pill,
@@ -141,6 +144,8 @@ const STALE_CODES: readonly unknown[] = [
   ErrorCode.APPLICATION_MOVE_NOT_ALLOWED,
   ErrorCode.APPLICATION_DELETED,
   ErrorCode.APPLICATION_HAS_EMPLOYEE,
+  ErrorCode.APPLICATION_ALREADY_LINKED,
+  ErrorCode.APPLICATION_NOT_HIRED,
   ErrorCode.APPLICATIONS_NOT_REJECTABLE,
   ErrorCode.JOB_ARCHIVED,
 ];
@@ -169,6 +174,9 @@ export function applicationErrorText(res: { error?: unknown; message?: unknown; 
     return i18n.t('recruitment.application.stale.changed');
   }
   if (res.error === ErrorCode.OWN_APPLICATION) return i18n.t('recruitment.application.stale.own');
+  // Someone created or linked its employee record meanwhile: who it is now (the 409's `data.employee`).
+  const linked = res.error === ErrorCode.APPLICATION_ALREADY_LINKED ? employeeOf(res.data) : null;
+  if (linked) return i18n.t('recruitment.application.stale.linked', { employee: employeeLabel(linked, i18n.locale) });
   if (isApplicationStale(res)) {
     const reason = apiErrorText(res, i18n);
     return [i18n.t('recruitment.application.stale.changed'), reason].filter(Boolean).join(' ');
@@ -191,4 +199,41 @@ export function fileSizeText(bytes: number | null, t: Translate): string | null 
   if (bytes === null) return null;
   if (bytes < 1024 * 1024) return t('recruitment.application.cv.kb', { size: Math.max(1, Math.round(bytes / 1024)) });
   return t('recruitment.application.cv.mb', { size: (Math.round((bytes / (1024 * 1024)) * 10) / 10).toFixed(1) });
+}
+
+// ── Hired → employee (plan T12) ─────────────────────────────────────────────
+
+/**
+ * Create employee record: the application's manage key, HR's create — and, since HR's create sets the
+ * pay, only who sees every salary may use it (R7; the API refuses anyone else). The session carries
+ * keys, not their scopes: the salary key stands for it here, as HR's own Add employee form shows its
+ * salary fields with it. The same requirement guards the form's route (`SCREENS.recruitmentApplicationEmployee`).
+ */
+export const CREATE_EMPLOYEE_KEYS: readonly PermissionKey[] = [
+  'recruitment.applications.view',
+  'recruitment.applications.manage',
+  'hr.employees.create',
+  'hr.employees.view_salary',
+];
+
+/** Link an existing employee (G-24): the application's manage key and seeing employees (the API checks the one chosen). */
+export const LINK_EMPLOYEE_KEYS: readonly PermissionKey[] = ['recruitment.applications.view', 'recruitment.applications.manage', 'hr.employees.view'];
+
+/** `EMP-0123 · منى أحمد`: the employee as the application and its refusals name them, in the page's language. */
+export function employeeLabel(employee: Pick<ApplicationEmployee, 'code' | 'nameEn' | 'nameAr'>, locale: Locale): string {
+  const name = localName(employee, locale) || employee.nameEn || employee.nameAr;
+  return `${employee.code} · ${name}`;
+}
+
+/** The employee a 409's `data` names (`{ employee: {id, code, nameEn, nameAr, status} }`), or null. */
+export function employeeOf(data: unknown): ApplicationEmployee | null {
+  const employee = (data as { employee?: Partial<ApplicationEmployee> } | null | undefined)?.employee;
+  if (!employee || typeof employee.id !== 'string' || typeof employee.code !== 'string') return null;
+  return {
+    id: employee.id,
+    code: employee.code,
+    nameEn: employee.nameEn ?? '',
+    nameAr: employee.nameAr ?? '',
+    status: employee.status === EmployeeStatus.INACTIVE ? EmployeeStatus.INACTIVE : EmployeeStatus.ACTIVE,
+  };
 }

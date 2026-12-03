@@ -188,17 +188,27 @@ function ProfileSkeleton({ body }: { body?: ReactNode }) {
  * every section, field and hint, and the sticky Save bar in place, each control a pulsing block —
  * under a header whose text is a bar (the employee's name isn't known yet).
  */
-export function EmployeePageSkeleton({ contractExtra }: { contractExtra?: ReactNode } = {}) {
+export function EmployeePageSkeleton({
+  contractExtra,
+  header,
+  fieldHints,
+}: {
+  contractExtra?: ReactNode;
+  /** Another module's add page (recruitment's "Create employee record"): its own header, drawn as bars. */
+  header?: ReactNode;
+  /** The notes that page adds under fields (`EmployeeForm`'s `fieldHints`), so the fields wrap alike. */
+  fieldHints?: { hireDate?: string };
+} = {}) {
   const { locale } = useTranslation();
   return (
     <EmployeesI18n locale={locale}>
-      <FormSkeleton contractExtra={contractExtra} />
+      <FormSkeleton contractExtra={contractExtra} header={header} fieldHints={fieldHints} />
     </EmployeesI18n>
   );
 }
 
 /** `contractExtra`: the add form's part from another module (the signed contract), as the page places it. */
-function FormSkeleton({ contractExtra }: { contractExtra?: ReactNode }) {
+function FormSkeleton({ contractExtra, header, fieldHints }: { contractExtra?: ReactNode; header?: ReactNode; fieldHints?: { hireDate?: string } }) {
   const { t, locale } = useTranslation();
   const basePath = `/${locale}/employees`;
   const editing = usePathname()?.endsWith('/edit') ?? false;
@@ -208,8 +218,9 @@ function FormSkeleton({ contractExtra }: { contractExtra?: ReactNode }) {
         basePath={basePath}
         editing={editing}
         contractExtra={editing ? undefined : contractExtra}
+        fieldHints={fieldHints}
         header={
-          <PageHeader
+          header ?? <PageHeader
             title={<SkeletonText width="w-48" />}
             // The line the loaded header has, as bars, so it wraps where that one does.
             description={<SkeletonProse>{editing ? 'Xxxxxx Xxxxxxx Xxxxxxx · EMP-0000' : t('employees.create.description')}</SkeletonProse>}

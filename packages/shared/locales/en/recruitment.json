@@ -592,8 +592,22 @@
       "rejectionNote": "Note: {note}"
     },
     "employee": {
-      "linked": "Employee record created",
-      "notYet": "Hired — employee record not created yet"
+      "notYet": "Hired — employee record not created yet",
+      "record": "Employee record",
+      "status": {
+        "ACTIVE": "Active",
+        "INACTIVE": "Inactive"
+      },
+      "create": "Create employee record",
+      "link": "Link an existing employee",
+      "linkHint": "For an applicant already in HR — a former employee, or someone added by hand.",
+      "formTitle": "Create employee record",
+      "formDescription": "From {reference} · {name}. What the applicant and the job gave is filled in; complete the rest.",
+      "hireDateHint": "Can’t be in the future. Someone who starts later gets their record on or after their first day.",
+      "duplicate": "This national ID belongs to {employee}.",
+      "duplicateInactive": "This national ID belongs to {employee} (inactive).",
+      "duplicateBody": "If this is the same person, link the application to that employee instead of creating a new record.",
+      "linkInstead": "Link this employee instead"
     },
     "actions": {
       "label": "Stage actions",
@@ -626,7 +640,8 @@
       "withdrawWithdrawn": "Already withdrawn.",
       "reopenNotDecided": "Only a rejected or withdrawn application can be reopened.",
       "reopenNotNow": "It can’t be reopened now.",
-      "deleteNowNotDecided": "Only a rejected or withdrawn application can be deleted now."
+      "deleteNowNotDecided": "Only a rejected or withdrawn application can be deleted now.",
+      "createEmployeeNotNow": "It can’t get an employee record now."
     },
     "confirm": {
       "withdrawTitle": "Mark {reference} withdrawn?",
@@ -659,13 +674,15 @@
       "deleteNow": "{reference} was deleted.",
       "note": "Note added.",
       "rating": "Your rating was saved.",
-      "ratingCleared": "Your rating was cleared."
+      "ratingCleared": "Your rating was cleared.",
+      "employeeLinked": "{employee} was linked to {reference}."
     },
     "stale": {
       "byPerson": "{name} moved this application to {stage} on {when}, so that action no longer applies. Reload to see it.",
       "generic": "This application has been in {stage} since {when}, so that action no longer applies. Reload to see it.",
       "changed": "This application changed since you opened it.",
-      "own": "This is your own application, so you can’t act on it."
+      "own": "This is your own application, so you can’t act on it.",
+      "linked": "This application is already linked to {employee} — it was done after you opened this page. Reload to see it."
     },
     "notes": {
       "empty": "No notes yet.",
@@ -704,6 +721,17 @@
       "empty": "No other applications by this applicant.",
       "line": "{job} · applied on {date}"
     },
-    "unavailable": "Read-only: {reason}"
+    "unavailable": "Read-only: {reason}",
+    "linkDialog": {
+      "title": "Link an existing employee to {reference}",
+      "body": "For a hired applicant who is already in HR. An employee is linked to one application at most.",
+      "employee": "Employee",
+      "placeholder": "Choose an employee",
+      "search": "Type a name or code",
+      "empty": "No employees yet.",
+      "noMatches": "No employee matches.",
+      "submit": "Link employee",
+      "required": "Choose the employee to link."
+    }
   }
 }

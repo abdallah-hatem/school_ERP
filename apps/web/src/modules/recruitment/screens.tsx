@@ -1,12 +1,24 @@
-import { ErrorCode, JobStatus, schoolDayOf, type Uuid } from '@school-erp/shared';
+import { ErrorCode, JobStatus, schoolDayOf, type ListStagesQuery, type NamedRef, type Uuid } from '@school-erp/shared';
+import type { ApiResult } from '@/lib/types';
 import { notFound, redirect } from 'next/navigation';
 import { cache, type ReactNode } from 'react';
 import { JobStatusProvider } from './components/job-status-context';
 import { can, getSession } from '@/core/auth';
 import type { Locale } from '@/shared/lib/i18n';
-import { GET_APPLICATION, GET_DEPARTMENTS, GET_JOB, GET_JOB_APPLICATIONS, GET_JOBS, GET_STAGES } from './apis';
+import {
+  GET_APPLICATION,
+  GET_DEPARTMENTS,
+  GET_EMPLOYEE_DRAFT,
+  GET_JOB,
+  GET_JOB_APPLICATIONS,
+  GET_JOB_TITLES,
+  GET_JOBS,
+  GET_MANAGER_CANDIDATES,
+  GET_STAGES,
+} from './apis';
 import { ApplicationShell, ApplicationView } from './components/application-page';
 import { ApplicationsTab } from './components/applications-tab';
+import { EmployeeFromApplication } from './components/hire';
 import { JobDetails } from './components/job-details';
 import { JobShell } from './components/job-page';
 import { parseApplicationsQuery } from './lib/applications-query';
@@ -162,6 +174,46 @@ export async function ApplicationScreen({ locale, id }: { locale: Locale; id: Uu
   return (
     <RecruitmentI18n locale={locale}>
       <ApplicationView app={app} recruitmentHref={`/${locale}/recruitment`} />
+    </RecruitmentI18n>
+  );
+}
+
+/** An item the draft names, by name for its picker (hidden ones too: the draft leaves those out anyway). */
+async function namedItem(load: (query: ListStagesQuery) => Promise<ApiResult<NamedRef[]>>, id: Uuid | null): Promise<NamedRef | null> {
+  if (!id) return null;
+  const res = await load({ ids: [id], includeHidden: true });
+  const item = res.success ? res.data?.[0] : undefined;
+  return item ? { id: item.id, nameEn: item.nameEn, nameAr: item.nameAr } : null;
+}
+
+/**
+ * Server: Create employee record (plan T12) — HR's Add employee form, pre-filled from the hired
+ * application's draft. An application that can't get a record now (moved back, already linked, its
+ * job archived, deleted: the draft's 409) goes back to its page, which shows why; outside the
+ * viewer's reach, or their own → not found.
+ */
+export async function ApplicationEmployeeScreen({ locale, id, contractExtra }: { locale: Locale; id: Uuid; contractExtra?: ReactNode }) {
+  const [appRes, draftRes] = await Promise.all([loadApplication(id), GET_EMPLOYEE_DRAFT(id)]);
+  const app = orNotFound(appRes, `application ${id}`);
+  if (draftRes.success === false && draftRes.status === 409) redirect(`/${locale}/recruitment/applications/${id}`);
+  const draft = orNotFound(draftRes, `employee draft ${id}`);
+  const [stage, department, jobTitle, managers] = await Promise.all([
+    namedItem(GET_STAGES, draft.stageId),
+    namedItem(GET_DEPARTMENTS, draft.departmentId),
+    namedItem(GET_JOB_TITLES, draft.jobTitleId),
+    GET_MANAGER_CANDIDATES(),
+  ]);
+  return (
+    <RecruitmentI18n locale={locale}>
+      <EmployeeFromApplication
+        app={app}
+        draft={draft}
+        selected={{ stage, department, jobTitle }}
+        recruitmentHref={`/${locale}/recruitment`}
+        employeesHref={`/${locale}/employees`}
+        hasManagerCandidates={!managers.success || (managers.meta?.total ?? 0) > 0}
+        contractExtra={contractExtra}
+      />
     </RecruitmentI18n>
   );
 }

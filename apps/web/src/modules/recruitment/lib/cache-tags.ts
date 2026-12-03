@@ -6,3 +6,5 @@ export const JOBS_TAG = 'recruitment-jobs';
 /** Every applications read (a job's list, one application); an application write expires it and the jobs tag. */
 export const APPLICATIONS_TAG = 'recruitment-applications';
 export const LISTS_TAGS = ['stages', 'departments', 'job-titles'];
+/** HR's employees reads (HR's own tag): creating an employee from an application expires it. */
+export const EMPLOYEES_TAG = 'hr-employees';
