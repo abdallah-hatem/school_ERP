@@ -111,7 +111,10 @@ backups proven by a restore).
   (e.g. Cloudflare R2) is added if we find we need it. A night whose copy fails (their server off or
   unreachable) alerts us and the copy is re-sent.
 - **A backup counts only once a restore has been tested:** restore into a throwaway database and
-  compare row counts. Do this before the first school goes live, then regularly.
+  compare row counts. Do this before the first school goes live, then regularly. Restore the
+  database and the uploads together (or the database first): recruitment's nightly orphan-CV sweep
+  refuses to run when the database knows none of the stored CVs, but a partial mismatch within its
+  limit (50 files or 10%) would still be swept.
 - **Daily report on Telegram** (owner, 2026-12-01), sent from the server every morning at 9:00 AM
   Cairo time, one message per school deployment: the app's last 24 hours from the database (new or
   changed user accounts and roles, admins flagged; sign-ins by admins with their device; locked
@@ -1208,11 +1211,14 @@ Work on a clock — backups, reminders, reports (`core/jobs`, `@nestjs/schedule`
   A job that is safe to run in two containers at once declares `lock: false` and runs without it —
   the outbox's jobs, which claim rows with `FOR UPDATE SKIP LOCKED`; the lock's transaction would
   otherwise hold a pooled connection for the whole run while the job's work needs another.
-- **`job_runs`** (job name, `started_at`, `finished_at`, `status` `success` | `failed`, `error` text):
+- **`job_runs`** (job name, `started_at`, `finished_at`, `status` `success` | `failed`, `error` text, `summary`):
   one row per run that took the lock. A failing job is logged and recorded with its error (stack, cut
   to 4,000 characters); a failure to take the lock or to record is logged too. A job never throws
   into the API. A run whose `run()` returns `'idle'` (nothing to do — a frequent poll) is not
-  recorded.
+  recorded. A run may report what it did: `run()` returns `{ summary }`, or throws a
+  `JobRunFailedError(message, summary)` when part of it failed, and the line is kept in `summary`
+  (counts and ids, never a value the job saw). `jobFailureText(e)` gives an item's failure for the
+  error text without its message (the error's kind, code and stack frames).
 - **Tests.** Jobs are on their clocks only when `jobs.enabled` (env `JOBS_ENABLED`, default on, **off
   under `NODE_ENV=test`**), so unit and e2e tests never run one by itself. A test runs one by name:
   `app.get(JobRunner).run('<name>')` → `'success' | 'failed' | 'skipped' | 'idle'`.
@@ -1230,6 +1236,16 @@ Work on a clock — backups, reminders, reports (`core/jobs`, `@nestjs/schedule`
   `recruitment.job.closed_at_deadline` to the job's managers — one transaction per job, so one
   failure leaves the others closed and the run `failed`; re-checked under the job's row lock, so a
   second run closes nothing twice.
+  `recruitment.applications.purge` (`modules/recruitment/applications`, 03:15): the retention rule
+  (§12). First retries the CV files left marked (`cv_pending_delete`); then purges every Rejected or
+  Withdrawn application whose latest decision day + N months (`recruitment.retention.months`, month
+  ends clamped) is today or earlier — one transaction each, re-checked under its row lock
+  (`ApplicationsRepository.purge`, Delete now's own; one `recruitment.application.purge` entry by
+  the System), its CV file deleted after the commit (a failure leaves it marked for the next night);
+  then sweeps `recruitment-cvs` for files no application points at, older than 24 hours — with a
+  safety valve: when no row points at any stored file, or the sweep would delete more than 50 files
+  or 10% of the folder (at least 1 allowed), it deletes nothing and the run fails with the counts. Its
+  `summary` counts each; any failure makes the run `failed`, naming the ids first.
 - **Summer time skips or repeats a clock time.** In Egypt the clocks jump from 00:00 to 01:00 on the
   last Friday of April, so a job set between 00:00 and 00:59 (`recruitment.jobs.close_due` at 00:05)
   may not run that night; and 23:00–23:59 happens twice on the last Thursday of October. A job on

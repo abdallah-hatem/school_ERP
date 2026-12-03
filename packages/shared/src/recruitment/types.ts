@@ -313,3 +313,22 @@ export interface SelectableApplications {
 export interface RejectRemainingResult {
   rejected: number;
 }
+
+/**
+ * `GET` / `PUT /recruitment/settings` (Settings → Recruitment, §7, plan T7): the privacy notice EN / AR
+ * as stored (with any `{retentionMonths}` slot) and its version — saving the notice or the retention
+ * months makes a new one (G-13) — the careers intro, the retention months, the CAPTCHA switch and the
+ * two submission limits (G-22). Read with `recruitment.jobs.view` (every recruitment role); written with
+ * `recruitment.settings.edit` (the screen is read-only otherwise, the key from `/auth/me`).
+ */
+export interface RecruitmentSettings {
+  privacyNoticeEn: string;
+  privacyNoticeAr: string;
+  privacyNoticeVersion: number;
+  careersIntroEn: string;
+  careersIntroAr: string;
+  retentionMonths: number;
+  captchaEnabled: boolean;
+  perIpPerHour: number;
+  perIpEmailPerHour: number;
+}

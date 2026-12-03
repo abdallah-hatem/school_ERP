@@ -333,6 +333,7 @@ export const recruitmentSettingsSchema = z
   })
   .partial();
 export type RecruitmentSettingsInput = z.input<typeof recruitmentSettingsSchema>;
+export type RecruitmentSettingsParsed = z.output<typeof recruitmentSettingsSchema>;
 
 // ── A submission (T4; the website's contract, T9) ───────────────────────────
 
