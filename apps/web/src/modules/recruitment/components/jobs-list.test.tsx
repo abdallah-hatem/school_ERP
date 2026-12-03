@@ -26,14 +26,16 @@ vi.mock('../apis', () => ({
 import { JobStatus, PAGINATION, type JobListItem, type SessionUser } from '@school-erp/shared';
 import { menuItemNames, openRowActions } from '@/test/row-actions';
 import { sessionWith, sessionWithout } from '@/test/render';
-import { CLOSE_JOB, COPY_JOB, PUBLISH_JOB, REOPEN_JOB } from '../apis';
+import { CLOSE_JOB, COPY_JOB, DELETE_JOB, PUBLISH_JOB, REOPEN_JOB } from '../apis';
 import { counts, listItem, ok, renderRecruitment, TODAY } from '../test/fixtures';
+import { RecruitmentI18n } from '../messages';
 import { JobsList } from './jobs-list';
 
 const close = vi.mocked(CLOSE_JOB);
 const publish = vi.mocked(PUBLISH_JOB);
 const reopen = vi.mocked(REOPEN_JOB);
 const copy = vi.mocked(COPY_JOB);
+const remove = vi.mocked(DELETE_JOB);
 
 const query = { page: PAGINATION.defaultPage, limit: PAGINATION.defaultLimit };
 
@@ -72,25 +74,42 @@ describe('Jobs list — the actions each status offers', () => {
 
   it('an action that applies but can’t run yet is disabled with its reason — never a button that refuses on click', async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
-    const incomplete = listItem({ id: '00000000-0000-4000-8000-000000000105', titleEn: 'Incomplete', titleAr: '', department: null });
+    // What the API says is missing (its `publishMissing`), the description included.
+    const incomplete = listItem({
+      id: '00000000-0000-4000-8000-000000000105',
+      titleEn: 'Incomplete',
+      titleAr: '',
+      department: null,
+      publishable: false,
+      publishMissing: ['titleAr', 'departmentId', 'description'],
+    });
     const busy = listItem({ ...closed, id: '00000000-0000-4000-8000-000000000106', titleEn: 'Busy job', applications: counts({ NEW: 2, INTERVIEW: 1 }) });
-    renderList([incomplete, busy]);
+    const hires = listItem({ ...closed, id: '00000000-0000-4000-8000-000000000107', titleEn: 'Hired job', applications: counts({ HIRED: 2 }), hiredWithoutEmployee: 1 });
+    renderList([incomplete, busy, hires]);
 
     const menu = await openRowActions(user, 'Incomplete');
     const publishItem = within(menu).getByRole('menuitem', { name: /Publish/ });
     expect(publishItem.getAttribute('data-disabled')).not.toBeNull();
-    expect(within(publishItem).getByText('Fill in both titles, the department and the employment type first (Edit).')).toBeTruthy();
+    expect(
+      within(publishItem).getByText('Still missing: Title in Arabic, Department, A description (English or Arabic). Edit it to fill them in.'),
+    ).toBeTruthy();
     await user.keyboard('{Escape}');
 
     const busyMenu = await openRowActions(user, 'Busy job');
     const archiveItem = within(busyMenu).getByRole('menuitem', { name: /Archive/ });
     expect(archiveItem.getAttribute('data-disabled')).not.toBeNull();
     expect(within(archiveItem).getByText('3 applications are still in progress — decide them first')).toBeTruthy();
+    await user.keyboard('{Escape}');
+
+    // G-1: a hire without an employee record holds Archive too, said before any click.
+    const hiresItem = within(await openRowActions(user, 'Hired job')).getByRole('menuitem', { name: /Archive/ });
+    expect(hiresItem.getAttribute('data-disabled')).not.toBeNull();
+    expect(within(hiresItem).getByText('1 hire without an employee record — create it first')).toBeTruthy();
   });
 
   it('a draft whose deadline has passed waits to be published, with the reason', async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
-    renderList([listItem({ titleEn: 'Late draft', deadline: '2027-01-10' })]);
+    renderList([listItem({ titleEn: 'Late draft', deadline: '2027-01-10', publishable: false })]);
     const item = within(await openRowActions(user, 'Late draft')).getByRole('menuitem', { name: /Publish/ });
     expect(item.getAttribute('data-disabled')).not.toBeNull();
     expect(within(item).getByText('The deadline has passed — pick a new one first (Edit).')).toBeTruthy();
@@ -109,6 +128,42 @@ describe('Jobs list — the actions each status offers', () => {
     expect(screen.getByRole('combobox', { name: 'Status' })).toBeTruthy();
     expect(screen.getByRole('combobox', { name: 'Stage' })).toBeTruthy();
     expect(screen.queryByRole('combobox', { name: 'Department' })).toBeNull();
+  });
+});
+
+describe('Jobs list — the URL', () => {
+  beforeEach(() => vi.clearAllMocks());
+  afterEach(cleanup);
+
+  it('the order is the API’s sort, kept in the URL; a title order follows the page’s language', async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    renderList([open]);
+    await user.click(screen.getByRole('combobox', { name: 'Order' }));
+    await user.click(await screen.findByRole('option', { name: 'Nearest deadline' }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/en/recruitment/jobs?sort=deadline', { scroll: false }));
+    cleanup();
+    renderRecruitment(<JobsList basePath="/ar/recruitment/jobs" query={{ ...query, sort: 'title_en' }} today={TODAY} rows={[open]} total={1} />, {
+      locale: 'ar',
+    });
+    expect(screen.getByRole('combobox', { name: 'الترتيب' }).textContent).toContain('العنوان (أ–ي)');
+  });
+
+  it('the search box follows the URL’s search on Back and Forward', () => {
+    const view = renderList([open]);
+    const box = () => screen.getByLabelText('Search jobs') as HTMLInputElement;
+    expect(box().value).toBe('');
+    view.rerender(
+      <RecruitmentI18n locale="en">
+        <JobsList basePath="/en/recruitment/jobs" query={{ ...query, search: 'maths' }} today={TODAY} rows={[open]} total={1} />
+      </RecruitmentI18n>,
+    );
+    expect(box().value).toBe('maths');
+    view.rerender(
+      <RecruitmentI18n locale="en">
+        <JobsList basePath="/en/recruitment/jobs" query={query} today={TODAY} rows={[open]} total={1} />
+      </RecruitmentI18n>,
+    );
+    expect(box().value).toBe('');
   });
 });
 
@@ -160,7 +215,7 @@ describe('Jobs list — writes', () => {
     expect(refresh).toHaveBeenCalled();
   });
 
-  it('Publish from the list: an answer the list couldn’t foresee (no description) stays in the dialog with the way to fix it', async () => {
+  it('Publish of a draft the list said was ready, refused because a colleague emptied it since: the dialog closes and the notice offers Reload', async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     publish.mockResolvedValue({
       success: false,
@@ -174,8 +229,30 @@ describe('Jobs list — writes', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Publish “Draft job”?' });
     expect(within(dialog).getByText(/until the end of 31 Jan 2027/)).toBeTruthy();
     await user.click(within(dialog).getByRole('button', { name: 'Publish' }));
-    expect(await within(dialog).findByRole('alert')).toBeTruthy();
-    expect(within(dialog).getByRole('link', { name: 'Edit the job' }).getAttribute('href')).toBe(`/en/recruitment/jobs/${draft.id}/edit`);
+    const notice = await screen.findByTestId('job-stale');
+    expect(notice.textContent).toMatch(/This job was changed since you opened it, so that action no longer applies\./);
+    // Never a Confirm left to be pressed again.
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('every concurrent refusal gets the notice: Delete of a draft a colleague published since says so, generically, with its reason', async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    remove.mockResolvedValue({
+      success: false,
+      status: 409,
+      error: 'JOB_NOT_DRAFT',
+      message: 'x',
+    } as Awaited<ReturnType<typeof DELETE_JOB>>);
+    renderList([draft]);
+    await user.click(within(await openRowActions(user, 'Draft job')).getByRole('menuitem', { name: 'Delete draft' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Delete the draft “Draft job”?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Delete draft' }));
+    const notice = await screen.findByTestId('job-stale');
+    expect(notice.textContent).toMatch(
+      /This job was changed since you opened it, so that action no longer applies\. Only a draft can be deleted\./,
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(within(notice).getByRole('button', { name: 'Reload' })).toBeTruthy();
   });
 
   it('Reopen asks for the deadline: a past one is said under the field and nothing is sent; a new one reopens', async () => {

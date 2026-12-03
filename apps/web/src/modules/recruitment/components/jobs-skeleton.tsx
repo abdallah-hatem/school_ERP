@@ -1,6 +1,7 @@
 'use client';
 
-import { schoolDayOf } from '@school-erp/shared';
+import { JobStatus, schoolDayOf } from '@school-erp/shared';
+import { useEditedJobStatus } from './job-status-context';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { PageHeader } from '@/shared/components/layout/page-header';
 import { SkeletonMask, SkeletonPill, SkeletonProse } from '@/shared/components/ui/skeleton';
@@ -45,18 +46,21 @@ function MaskedForm() {
   const { t, locale } = useTranslation();
   const basePath = `/${locale}/recruitment/jobs`;
   const editing = usePathname()?.endsWith('/edit') ?? false;
+  // The edit route's layout read the job's status: the bar and the pill take its shape.
+  const known = useEditedJobStatus();
+  const status = editing ? (known ?? JobStatus.DRAFT) : undefined;
   const title = editing ? t('recruitment.jobs.form.editTitle') : t('recruitment.jobs.form.newTitle');
   return (
     <SkeletonMask>
       <JobForm
         basePath={basePath}
         today={schoolDayOf(new Date())}
-        editing={editing}
+        skeletonStatus={status}
         header={
           <PageHeader
             title={title}
             // Editing: the job's status pill beside the title, as the loaded header has.
-            status={editing ? <SkeletonPill>{t('recruitment.jobStatus.DRAFT')}</SkeletonPill> : undefined}
+            status={status ? <SkeletonPill>{t(`recruitment.jobStatus.${status}`)}</SkeletonPill> : undefined}
             description={<SkeletonProse>{editing ? 'Xxxxx xxxxxxx' : t('recruitment.jobs.form.newDescription')}</SkeletonProse>}
             breadcrumbs={[{ label: t('recruitment.title') }, { label: t('recruitment.jobs.title'), href: basePath }, { label: title }]}
             breadcrumbsLabel={t('ui.shell.breadcrumbs')}

@@ -1,9 +1,8 @@
 'use client';
 
 import { ErrorCode, type IsoDate, type JobListItem } from '@school-erp/shared';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { useCan } from '@/core/auth';
 import { callApi } from '@/lib/callApi';
 import type { ApiResult } from '@/lib/types';
@@ -22,7 +21,7 @@ import {
 import { formatDate } from '@/shared/lib/format';
 import { useTranslation } from '@/shared/providers/i18n-provider';
 import { ARCHIVE_JOB, CLOSE_JOB, COPY_JOB, DELETE_JOB, PUBLISH_JOB } from '../apis';
-import { isStale, jobAbilities, jobErrorText, jobTitle, type JobActionId } from '../lib/job-text';
+import { blockedReason, isStale, jobAbilities, jobErrorText, jobTitle, type JobActionId } from '../lib/job-text';
 import { ReopenJobDialog } from './reopen-job-dialog';
 
 type Confirmable = 'publish' | 'close' | 'archive' | 'delete';
@@ -66,32 +65,28 @@ export function JobActions({
   const [confirm, setConfirm] = useState<Confirmable | null>(null);
   const [reopening, setReopening] = useState(false);
   const [copying, setCopying] = useState(false);
-  const [error, setError] = useState<ReactNode>(null);
+  const [error, setError] = useState<string | null>(null);
   const title = jobTitle(job, { t, locale });
   const editHref = `${basePath}/${job.id}/edit`;
   const abilities = jobAbilities(job, { manage: can(['recruitment.jobs.view', 'recruitment.jobs.manage']), today });
   if (abilities.length === 0) return null;
 
-  /** A refusal: stale → the list's notice (the dialog closes); otherwise its reason in the dialog. */
-  function refused(res: ApiResult<unknown>): false | true {
-    const text = jobErrorText(res as { error?: unknown }, { t, has, locale });
-    if (isStale(res as { error?: unknown })) {
-      onStale(text);
+  /**
+   * A refusal. The job changed since the list loaded — its status moved on, or (Publish) a colleague
+   * emptied a field the list said was there — closes the dialog and shows the list's notice with
+   * Reload: Confirm is never left to be pressed again. Anything else stays in the dialog.
+   */
+  function refused(res: ApiResult<unknown>): boolean {
+    const failure = res as { error?: unknown; message?: unknown; params?: unknown };
+    if (isStale(failure)) {
+      onStale(jobErrorText(failure, { t, has, locale }));
       return true;
     }
-    if ((res as { error?: unknown }).error === ErrorCode.VALIDATION_FAILED) {
-      // Publishing a draft the list can't fully check (its description): say what to do, with the way there.
-      setError(
-        <>
-          {t('recruitment.jobs.confirm.notReady')}{' '}
-          <Link href={editHref} className="underline underline-offset-2">
-            {t('recruitment.jobs.confirm.editJob')}
-          </Link>
-        </>,
-      );
-      return false;
+    if (failure.error === ErrorCode.VALIDATION_FAILED || failure.error === ErrorCode.JOB_DEADLINE_PASSED) {
+      onStale(t('recruitment.jobs.stale.generic'));
+      return true;
     }
-    setError(text);
+    setError(jobErrorText(failure, { t, has, locale }));
     return false;
   }
 
@@ -115,12 +110,15 @@ export function JobActions({
     setCopying(true);
     try {
       const res = await callApi(COPY_JOB(job.id), {
-        showErrorToast: true,
+        showErrorToast: false,
         showSuccessToast: true,
         successMessage: t('recruitment.jobs.done.copy', { title }),
       });
+      if (res.unauthorized) return;
       // The copy is a draft with no deadline: it opens in the form, to be checked and published.
       if (res.success && res.data) router.push(`${basePath}/${res.data.id}/edit`);
+      // Copy works from any status: a refusal means the job is gone or out of reach since the list loaded.
+      else if (!res.success) onStale(isStale(res) ? jobErrorText(res, { t, has, locale }) : t('recruitment.jobs.stale.generic'));
     } finally {
       setCopying(false);
     }
@@ -131,7 +129,7 @@ export function JobActions({
     label: t(`recruitment.jobs.actions.${id}`),
     icon: ICONS[id],
     destructive: id === 'delete' || id === 'archive',
-    disabledReason: blocked ? t(blocked.key, blocked.values) : undefined,
+    disabledReason: blocked ? blockedReason(blocked, { t, locale }) : undefined,
     ...(id === 'edit'
       ? { href: editHref }
       : {

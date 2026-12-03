@@ -10,16 +10,35 @@ import { expectNoHorizontalScroll, searchField, settle, shoot } from './ui';
  */
 
 const SKELETON_JOB = 'Skeleton check job';
+const SKELETON_OPEN_JOB = 'Skeleton check open job';
 
 /**
- * The draft the skeleton spec opens (`recruitment-job-edit`): no questions, no deadline — the form's
- * loaded shape is the one its skeleton draws. Made once through the API and kept.
+ * The jobs the skeleton spec opens (`recruitment-job-edit`, `recruitment-job-edit-open`): a draft and
+ * an Open job, no questions, no deadline — each form's loaded shape is the one its skeleton draws
+ * (the route's layout tells the skeleton the status). Made once through the API and kept.
  */
-export async function skeletonJob(api: Api): Promise<Job> {
-  const found = await api.get<JobsPage>('/recruitment/jobs', { search: SKELETON_JOB, status: JobStatus.DRAFT, limit: 1 });
-  const listed = found.items[0];
-  if (listed) return api.get<Job>(`/recruitment/jobs/${listed.id}`);
-  return api.post<Job>('/recruitment/jobs', { titleEn: SKELETON_JOB, titleAr: 'وظيفة فحص الهيكل', openings: 1 });
+export async function skeletonJobs(api: Api): Promise<{ draft: Pick<Job, 'id'>; open: Pick<Job, 'id'> }> {
+  const find = async (title: string, status: JobStatus) =>
+    (await api.get<JobsPage>('/recruitment/jobs', { search: title, status, limit: 5 })).items.find(
+      (j) => j.titleEn === title,
+    );
+  const draft =
+    (await find(SKELETON_JOB, JobStatus.DRAFT)) ??
+    (await api.post<Job>('/recruitment/jobs', { titleEn: SKELETON_JOB, titleAr: 'وظيفة فحص الهيكل', openings: 1 }));
+  let open = await find(SKELETON_OPEN_JOB, JobStatus.OPEN);
+  if (!open) {
+    const [department] = await api.get<{ id: string }[]>('/hr/departments', { limit: 1 });
+    const made = await api.post<Job>('/recruitment/jobs', {
+      titleEn: SKELETON_OPEN_JOB,
+      titleAr: 'وظيفة فحص الهيكل المفتوحة',
+      departmentId: department?.id ?? null,
+      employmentType: 'FULL_TIME',
+      openings: 1,
+      descriptionEn: 'Kept for the skeleton check.',
+    });
+    open = await api.post<Job>(`/recruitment/jobs/${made.id}/publish`);
+  }
+  return { draft, open };
 }
 
 /** A job row's ⋯ menu ("Actions for <title>"), on the table or its phone card — whichever shows. */
@@ -115,6 +134,16 @@ export async function checkJobs(page: Page, info: TestInfo, locale: Language, ta
     await expectNoHorizontalScroll(page);
     await shoot(page, info, `jobs-list-closed-${tag}`);
   } finally {
+    // Leave nothing open behind (dev isn't littered with smoke jobs): this run's job, closed then
+    // archived through the API, whatever step the flow stopped at. A draft left by a failed run is deleted.
+    for (const job of (await api.get<JobsPage>('/recruitment/jobs', { search: stamp, limit: 10 })).items) {
+      if (job.status === JobStatus.DRAFT) {
+        await api.delete(`/recruitment/jobs/${job.id}`);
+        continue;
+      }
+      if (job.status === JobStatus.OPEN) await api.post(`/recruitment/jobs/${job.id}/close`);
+      if (job.status !== JobStatus.ARCHIVED) await api.post(`/recruitment/jobs/${job.id}/archive`);
+    }
     await api.dispose();
   }
 }

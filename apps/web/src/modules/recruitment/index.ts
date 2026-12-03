@@ -5,7 +5,7 @@
  * Recruitment come in T11–T14.
  */
 export { RecruitmentI18n, recruitmentMessages } from './messages';
-export { EditJobScreen, JobsScreen, NewJobScreen } from './screens';
+export { EditJobLayout, EditJobScreen, JobsScreen, NewJobScreen } from './screens';
 export { JobFormSkeleton, JobsSkeleton } from './components/jobs-skeleton';
 export type { SearchParamsRecord } from './lib/list-query';
 export { jobsMetadata } from './lib/metadata';

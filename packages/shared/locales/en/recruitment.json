@@ -82,7 +82,13 @@
       "emptyTitle": "No jobs yet",
       "emptyBody": "Post the school’s first job: save it as a draft, then publish it to the careers website.",
       "noResultsTitle": "No jobs match",
-      "noResultsBody": "Try another search, or clear the filters."
+      "noResultsBody": "Try another search, or clear the filters.",
+      "sort": "Order",
+      "sorts": {
+        "newest": "Newest first",
+        "deadline": "Nearest deadline",
+        "title": "Title (A–Z)"
+      }
     },
     "columns": {
       "job": "Job",
@@ -95,7 +101,6 @@
     "deadline": {
       "none": "No deadline",
       "noneSub": "Open until closed by hand",
-      "lastDay": "Last day today",
       "daysLeft": {
         "zero": "Last day today",
         "one": "{count} day left",
@@ -104,8 +109,7 @@
         "many": "{count} days left",
         "other": "{count} days left"
       },
-      "passed": "Deadline passed",
-      "closedOn": "Closed {date}"
+      "passed": "Deadline passed"
     },
     "applications": {
       "inProgress": {
@@ -127,7 +131,7 @@
       "delete": "Delete draft"
     },
     "reasons": {
-      "publishMissing": "Fill in both titles, the department and the employment type first (Edit).",
+      "publishMissing": "Still missing: {fields}. Edit it to fill them in.",
       "publishDeadlinePassed": "The deadline has passed — pick a new one first (Edit).",
       "archiveInProgress": {
         "zero": "Every application is decided",
@@ -136,6 +140,14 @@
         "few": "{count} applications are still in progress — decide them first",
         "many": "{count} applications are still in progress — decide them first",
         "other": "{count} applications are still in progress — decide them first"
+      },
+      "archiveHires": {
+        "zero": "Every hire has an employee record",
+        "one": "{count} hire without an employee record — create it first",
+        "two": "{count} hires without an employee record — create them first",
+        "few": "{count} hires without an employee record — create them first",
+        "many": "{count} hires without an employee record — create them first",
+        "other": "{count} hires without an employee record — create them first"
       }
     },
     "confirm": {
@@ -151,9 +163,7 @@
       "archive": "Archive",
       "deleteTitle": "Delete the draft “{title}”?",
       "deleteBody": "The draft is removed. This can’t be undone.",
-      "delete": "Delete draft",
-      "notReady": "It isn’t ready to publish yet — edit it and fill in what’s missing.",
-      "editJob": "Edit the job"
+      "delete": "Delete draft"
     },
     "reopen": {
       "title": "Reopen “{title}”",
@@ -176,7 +186,8 @@
       "byPerson": "{name} changed this job to {status} on {when}, so that action no longer applies.",
       "system": "System",
       "reload": "Reload",
-      "dismiss": "Dismiss"
+      "dismiss": "Dismiss",
+      "generic": "This job was changed since you opened it, so that action no longer applies."
     },
     "form": {
       "newTitle": "New job",
@@ -200,7 +211,8 @@
         "descriptionEn": "Description in English",
         "descriptionAr": "Description in Arabic",
         "requirementsEn": "Requirements in English",
-        "requirementsAr": "Requirements in Arabic"
+        "requirementsAr": "Requirements in Arabic",
+        "description": "A description (English or Arabic)"
       },
       "placeholders": {
         "titleEn": "e.g. Maths teacher",
@@ -223,7 +235,8 @@
         "deadline": "The last day applications are accepted, until 11:59 PM school time. Empty: open until you close it.",
         "hiddenItem": "Hidden in its list since — kept on this job. A new choice must be a shown one.",
         "bullets": "Plain text. Leave an empty line between paragraphs, and start a line with “- ” to make it a bullet.",
-        "descriptions": "A description in English or Arabic is needed to publish; the website shows the other language’s text where one is missing."
+        "descriptions": "A description in English or Arabic is needed to publish; the website shows the other language’s text where one is missing.",
+        "deadlinePassedOpen": "This deadline has passed: the job no longer takes applications. Close it, or pick today or a later day."
       },
       "noStage": "Whole school (no stage)",
       "noJobTitle": "No job title",
@@ -232,7 +245,9 @@
         "show": "Preview",
         "hide": "Hide preview",
         "label": "How the website shows it",
-        "empty": "Nothing written yet."
+        "empty": "Nothing written yet.",
+        "description": "Description",
+        "requirements": "Requirements"
       },
       "questions": {
         "intro": "Up to 10 questions applicants answer on the form.",

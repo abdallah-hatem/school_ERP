@@ -1,6 +1,6 @@
 'use client';
 
-import { JOB_STATUSES, PAGINATION, type IsoDate, type JobListItem, type JobStatus, type ListItem } from '@school-erp/shared';
+import { JOB_STATUSES, PAGINATION, type IsoDate, type JobListItem, type JobListSort, type JobStatus, type ListItem } from '@school-erp/shared';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
@@ -14,7 +14,7 @@ import { SkeletonText } from '@/shared/components/ui/skeleton';
 import { formatCount } from '@/shared/lib/format';
 import { useTranslation } from '@/shared/providers/i18n-provider';
 import { GET_DEPARTMENTS, GET_STAGES } from '../apis';
-import { activeFilterCount, jobsQueryString, type JobsListQuery } from '../lib/list-query';
+import { activeFilterCount, jobsQueryString, shownSort, sortOptionsFor, type JobsListQuery } from '../lib/list-query';
 import { useListItemOptions } from '../lib/list-item-options';
 import { StaleNotice } from './job-bits';
 import { JobsTable } from './jobs-table';
@@ -49,6 +49,13 @@ export function JobsList({ basePath, query, today, rows, total, error = false, s
   const can = useCan();
   const [pending, startTransition] = useTransition();
   const [search, setSearch] = useState(query.search ?? '');
+  // Back and Forward change the URL's search: the box follows it (adjusted while rendering, not in
+  // an effect). Typing doesn't, until the debounced URL update lands.
+  const [urlSearch, setUrlSearch] = useState(query.search);
+  if (urlSearch !== query.search) {
+    setUrlSearch(query.search);
+    setSearch(query.search ?? '');
+  }
   const [stale, setStale] = useState<string | null>(null);
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const loading = rows === undefined;
@@ -71,11 +78,11 @@ export function JobsList({ basePath, query, today, rows, total, error = false, s
     searchTimer.current = setTimeout(() => go({ ...query, search: text.trim() || undefined, page: PAGINATION.defaultPage }), SEARCH_DEBOUNCE_MS);
   }
 
-  /** Search, every filter and the page, in one URL update. */
+  /** Search, every filter and the page, in one URL update; the order is kept (it isn't a filter). */
   function clearFilters() {
     if (searchTimer.current) clearTimeout(searchTimer.current);
     setSearch('');
-    go({ page: PAGINATION.defaultPage, limit: query.limit });
+    go({ page: PAGINATION.defaultPage, limit: query.limit, sort: query.sort });
   }
 
   function reload() {
@@ -190,7 +197,20 @@ export function JobsList({ basePath, query, today, rows, total, error = false, s
                   {t('recruitment.jobs.list.count', { count: formatCount(total) })}
                 </span>
               )}
-              <ClearFilters count={filterCount} onClear={clearFilters} disabled={loading || pending} className="ms-auto" />
+              <div className="ms-auto flex flex-wrap items-center gap-2.5">
+                <ClearFilters count={filterCount} onClear={clearFilters} disabled={loading || pending} />
+                {/* The order (the API's `sort`, in the URL); newest first unless chosen. */}
+                <FilterSelect
+                  label={t('recruitment.jobs.list.sort')}
+                  allLabel={t('recruitment.jobs.list.sorts.newest')}
+                  value={shownSort(query.sort, locale) === 'newest' ? undefined : shownSort(query.sort, locale)}
+                  options={sortOptionsFor(locale)
+                    .filter((s) => s !== 'newest')
+                    .map((s) => ({ value: s, label: t(`recruitment.jobs.list.sorts.${s.startsWith('title') ? 'title' : s}`) }))}
+                  onChange={(v) => go({ ...query, sort: v as JobListSort | undefined, page: PAGINATION.defaultPage })}
+                  disabled={loading}
+                />
+              </div>
             </div>
           </div>
         }

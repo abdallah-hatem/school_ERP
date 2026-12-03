@@ -6,6 +6,8 @@ import {
   DECISION_STAGES,
   DEFAULT_PRIVACY_NOTICE,
   IN_PROGRESS_STAGES,
+  JOB_PUBLISH_FIELDS,
+  jobPublishMissing,
   NOTIFICATION_TYPES,
   PURGEABLE_STAGES,
   RECRUITMENT_LIMITS,
@@ -334,5 +336,23 @@ describe('jobEditSchema (T2 review)', () => {
 
   it('creating still defaults required to false', () => {
     expect(jobInputSchema.parse({ questions: [q] }).questions[0]?.required).toBe(false);
+  });
+});
+
+describe('jobPublishMissing — what a draft still needs before Publish (T10)', () => {
+  const complete = {
+    titleEn: 'Maths teacher',
+    titleAr: 'معلم رياضيات',
+    departmentId: 'd',
+    employmentType: 'FULL_TIME',
+    hasDescription: true,
+  };
+
+  it('nothing for a complete draft; each gap by name, in order, a blank title counting as missing', () => {
+    expect(jobPublishMissing(complete)).toEqual([]);
+    expect(
+      jobPublishMissing({ titleEn: ' ', titleAr: '', departmentId: null, employmentType: null, hasDescription: false }),
+    ).toEqual([...JOB_PUBLISH_FIELDS]);
+    expect(jobPublishMissing({ ...complete, hasDescription: false })).toEqual(['description']);
   });
 });

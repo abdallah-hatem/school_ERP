@@ -35,10 +35,8 @@ export function DeadlineCell({ job, today }: { job: Pick<JobListItem, 'status' |
   else if (state.kind === 'none') sub = job.status === 'DRAFT' || job.status === 'OPEN' ? { text: t('recruitment.jobs.deadline.noneSub') } : null;
   else if (state.kind === 'passed') sub = { text: t('recruitment.jobs.deadline.passed'), danger: true };
   else if (state.kind === 'left')
-    sub = {
-      text: state.days === 0 ? t('recruitment.jobs.deadline.lastDay') : t('recruitment.jobs.deadline.daysLeft', { count: state.days }),
-      danger: state.soon,
-    };
+    // 0 days left reads "Last day today" (the message's zero form).
+    sub = { text: t('recruitment.jobs.deadline.daysLeft', { count: state.days }), danger: state.soon };
   return (
     <span className="flex flex-col gap-0.5">
       <span className="tabular whitespace-nowrap">{job.deadline ? formatDate(job.deadline, locale) : t('recruitment.jobs.deadline.none')}</span>

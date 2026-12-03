@@ -1,10 +1,10 @@
 import { JobStatus } from '@school-erp/shared';
+import en from '@school-erp/shared/locales/en/recruitment.json';
 import { describe, expect, it } from 'vitest';
+import { createTranslator, type MessageTree } from '@/shared/lib/i18n';
 import { job, listItem, TODAY } from '../test/fixtures';
 import { emptyJobForm, formToEdit, jobToForm, publishIssues, serverFieldIssues } from './job-form';
-import en from '@school-erp/shared/locales/en/recruitment.json';
-import { createTranslator, type MessageTree } from '@/shared/lib/i18n';
-import { daysUntil, deadlineState, jobAbilities, jobErrorText, plainTextBlocks } from './job-text';
+import { blockedReason, daysUntil, deadlineState, jobAbilities, jobErrorText, plainTextBlocks } from './job-text';
 
 describe('plainTextBlocks — how the website shows a job’s text', () => {
   it('splits paragraphs on an empty line and groups “- ” lines into one list', () => {
@@ -52,6 +52,41 @@ describe('jobAbilities — the time walk’s “Actions shown”', () => {
     expect(ids(JobStatus.CLOSED)).toEqual(['edit', 'reopen', 'archive', 'copy']);
     expect(ids(JobStatus.ARCHIVED)).toEqual(['copy']);
     expect(jobAbilities(listItem(), { manage: false, today: TODAY })).toEqual([]);
+  });
+
+  it('no action refuses on click: Publish waits for the API’s publishable, Archive for in-progress and unlinked hires', () => {
+    const blockedOf = (job: Parameters<typeof jobAbilities>[0], id: string) =>
+      jobAbilities(job, { manage: true, today: TODAY }).find((a) => a.id === id)?.blocked;
+    expect(blockedOf(listItem(), 'publish')).toBeUndefined();
+    expect(blockedOf(listItem({ publishable: false, publishMissing: ['description'] }), 'publish')).toEqual({
+      key: 'recruitment.jobs.reasons.publishMissing',
+      fields: ['description'],
+    });
+    expect(blockedOf(listItem({ publishable: false }), 'publish')?.key).toBe('recruitment.jobs.reasons.publishDeadlinePassed');
+    const closed = { status: JobStatus.CLOSED } as const;
+    expect(blockedOf(listItem({ ...closed }), 'archive')).toBeUndefined();
+    expect(blockedOf(listItem({ ...closed, hiredWithoutEmployee: 2 }), 'archive')).toEqual({
+      key: 'recruitment.jobs.reasons.archiveHires',
+      values: { count: 2 },
+    });
+  });
+});
+
+describe('words for 0 (the shared translator’s zero form, in English too)', () => {
+  const t = createTranslator({ recruitment: en } as unknown as MessageTree, 'en');
+
+  it('reads “No applications”, “None in progress”, “No jobs”, “Last day today”', () => {
+    expect(t('recruitment.counts.applications', { count: 0 })).toBe('No applications');
+    expect(t('recruitment.jobs.applications.inProgress', { count: 0 })).toBe('None in progress');
+    expect(t('recruitment.jobs.list.count', { count: 0 })).toBe('No jobs');
+    expect(t('recruitment.jobs.deadline.daysLeft', { count: 0 })).toBe('Last day today');
+    expect(t('recruitment.jobs.list.count', { count: 2 })).toBe('2 jobs');
+  });
+
+  it('a blocked Publish names the missing fields by their labels', () => {
+    expect(blockedReason({ key: 'recruitment.jobs.reasons.publishMissing', fields: ['titleAr', 'description'] }, { t, locale: 'en' })).toBe(
+      'Still missing: Title in Arabic, A description (English or Arabic). Edit it to fill them in.',
+    );
   });
 });
 

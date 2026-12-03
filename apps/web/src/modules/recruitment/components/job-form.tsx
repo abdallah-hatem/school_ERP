@@ -1,10 +1,10 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { JobStatus, RECRUITMENT_LIMITS as L, WORK_SYSTEMS, type IsoDate, type Job } from '@school-erp/shared';
+import { ErrorCode, JobStatus, RECRUITMENT_LIMITS as L, WORK_SYSTEMS, type IsoDate, type Job } from '@school-erp/shared';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useMemo, useRef, useState, type BaseSyntheticEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type BaseSyntheticEvent, type ReactNode } from 'react';
 import { useForm, useWatch, type FieldPath } from 'react-hook-form';
 import { callApi } from '@/lib/callApi';
 import type { ApiResult } from '@/lib/types';
@@ -45,8 +45,16 @@ export interface JobFormProps {
   today: IsoDate;
   /** Replaces the page header: the skeleton draws one without the job's title. */
   header?: ReactNode;
-  /** The edit page's skeleton (no job yet): the action bar in its edit shape, with its status line. */
-  editing?: boolean;
+  /**
+   * The edit page's skeleton (no job yet): the job's status, read by the route's layout, so the
+   * action bar takes that status's shape (a draft's Save draft and Publish, or Save changes).
+   */
+  skeletonStatus?: JobStatus;
+  /**
+   * A new job's publish was refused after its draft was saved (the error code, handed over once in
+   * the URL by the new-job form): said at the top with its reason, and its fields marked.
+   */
+  publishFailed?: string;
 }
 
 /**
@@ -56,7 +64,7 @@ export interface JobFormProps {
  * checks. An archived job is read-only and says why. Questions lock once the job has an
  * application. Server refusals land on their field; a stale one names who changed the job and when.
  */
-export function JobForm({ basePath, job, today, header, editing = false }: JobFormProps) {
+export function JobForm({ basePath, job, today, header, skeletonStatus, publishFailed }: JobFormProps) {
   const { t, has, locale } = useTranslation();
   const router = useRouter();
   const initial = useMemo(() => (job ? jobToForm(job) : emptyJobForm()), [job]);
@@ -64,13 +72,30 @@ export function JobForm({ basePath, job, today, header, editing = false }: JobFo
   const { control, setError, clearErrors } = form;
   const { isDirty } = form.formState;
 
-  const isDraft = !job || job.status === JobStatus.DRAFT;
-  const archived = job?.status === JobStatus.ARCHIVED;
+  const status = job?.status ?? skeletonStatus;
+  const editing = status !== undefined;
+  const isDraft = !status || status === JobStatus.DRAFT;
+  const archived = status === JobStatus.ARCHIVED;
   const locked = job?.questionsLocked ?? false;
 
   const inFlight = useRef(false);
   const [busy, setBusy] = useState<Intent | null>(null);
-  const [formError, setFormError] = useState<string | null>(null);
+  // A refused publish of a new job, handed over in the URL: said once, with its reason.
+  const [formError, setFormError] = useState<string | null>(() =>
+    publishFailed
+      ? t('recruitment.jobs.form.errors.publishFailed', { reason: jobErrorText({ error: publishFailed }, { t, has, locale }) })
+      : null,
+  );
+  useEffect(() => {
+    if (!publishFailed || !job) return;
+    // Its fields marked as a publish would mark them, then the hand-over is cleared from the URL.
+    const issues =
+      publishFailed === ErrorCode.VALIDATION_FAILED
+        ? publishIssues(jobToForm(job), today)
+        : serverFieldIssues({ error: publishFailed });
+    issues.forEach((issue) => setError(issue.field as FieldPath<JobFormValues>, { message: issue.message }));
+    router.replace(`${basePath}/${job.id}/edit`, { scroll: false });
+  }, [publishFailed, job, today, basePath, router, setError]);
   const [stale, setStale] = useState<string | null>(null);
   const [preview, setPreview] = useState(false);
   const off = archived || busy !== null;
@@ -163,9 +188,11 @@ export function JobForm({ basePath, job, today, header, editing = false }: JobFo
         if (res.unauthorized) return;
         if (!res.success) {
           if (!job) {
-            // The draft exists now: its own form, with the reason, so the next try edits it.
+            // The draft exists now: its own form, with the reason (the code, once, in the URL — the
+            // edit form says it and clears it), so the next try edits that draft.
             leaving = true;
-            router.replace(`${basePath}/${id}/edit`);
+            const code = typeof res.error === 'string' ? res.error : ErrorCode.INTERNAL_ERROR;
+            router.replace(`${basePath}/${id}/edit?publishFailed=${encodeURIComponent(code)}`);
             router.refresh();
             return;
           }
@@ -189,8 +216,15 @@ export function JobForm({ basePath, job, today, header, editing = false }: JobFo
     return form.handleSubmit((values) => submit(values, intent))(e);
   };
 
-  const title = job ? t('recruitment.jobs.form.editTitle') : t('recruitment.jobs.form.newTitle');
-  const nothingToSave = Boolean(job) && !isDirty;
+  const title = editing ? t('recruitment.jobs.form.editTitle') : t('recruitment.jobs.form.newTitle');
+  const nothingToSave = editing && !isDirty;
+  // An Open job past its deadline (before the nightly close): its saved day stays valid in the picker,
+  // with what to do about it; a new pick must still be today or later.
+  const deadline = useWatch({ control, name: 'deadline' });
+  const savedPast = Boolean(job?.deadline && job.status === JobStatus.OPEN && job.deadline < today);
+  const deadlineMin = savedPast && job?.deadline ? job.deadline : today;
+  const deadlineHint =
+    savedPast && deadline === job?.deadline ? t('recruitment.jobs.form.hints.deadlinePassedOpen') : t('recruitment.jobs.form.hints.deadline');
 
   return (
     <div className="flex flex-col gap-6">
@@ -296,8 +330,8 @@ export function JobForm({ basePath, job, today, header, editing = false }: JobFo
             name="deadline"
             label={t('recruitment.jobs.form.fields.deadline')}
             placeholder={t('recruitment.jobs.form.placeholders.deadline')}
-            hint={t('recruitment.jobs.form.hints.deadline')}
-            min={today}
+            hint={deadlineHint}
+            min={deadlineMin}
             clearable
             disabled={off}
           />
@@ -361,14 +395,18 @@ export function JobForm({ basePath, job, today, header, editing = false }: JobFo
               className="grid gap-4 rounded-2xl border border-border bg-muted p-4 sm:col-span-2 sm:grid-cols-2"
             >
               <h3 className="text-sm font-bold sm:col-span-2">{t('recruitment.jobs.form.preview.label')}</h3>
-              <div className="flex flex-col gap-3">
-                <JobTextPreview text={texts[0] ?? ''} lang="en" />
-                {texts[2]?.trim() ? <JobTextPreview text={texts[2]} lang="en" /> : null}
-              </div>
-              <div className="flex flex-col gap-3">
-                <JobTextPreview text={texts[1] ?? ''} lang="ar" />
-                {texts[3]?.trim() ? <JobTextPreview text={texts[3]} lang="ar" /> : null}
-              </div>
+              {(['en', 'ar'] as const).map((lang, i) => (
+                <div key={lang} className="flex flex-col gap-3">
+                  <h4 className="text-xs font-bold text-muted-foreground uppercase">{t('recruitment.jobs.form.preview.description')}</h4>
+                  <JobTextPreview text={texts[i] ?? ''} lang={lang} />
+                  {texts[i + 2]?.trim() ? (
+                    <>
+                      <h4 className="text-xs font-bold text-muted-foreground uppercase">{t('recruitment.jobs.form.preview.requirements')}</h4>
+                      <JobTextPreview text={texts[i + 2] ?? ''} lang={lang} />
+                    </>
+                  ) : null}
+                </div>
+              ))}
             </section>
           ) : null}
         </Section>
@@ -386,16 +424,23 @@ export function JobForm({ basePath, job, today, header, editing = false }: JobFo
 
         <FormActionBar
           status={
-            (job || editing) && !archived ? (
+            editing && !archived ? (
               <p role="status" className="text-muted-foreground">
                 {isDirty ? t('recruitment.jobs.form.unsaved') : t('recruitment.jobs.form.noChanges')}
               </p>
             ) : undefined
           }
         >
-          <Button asChild variant="secondary" aria-disabled={busy !== null || undefined}>
-            <Link href={basePath}>{t('recruitment.jobs.form.cancel')}</Link>
-          </Button>
+          {busy !== null ? (
+            // While a save runs, Cancel can't leave mid-request: a real disabled button, not a link.
+            <Button type="button" variant="secondary" disabled>
+              {t('recruitment.jobs.form.cancel')}
+            </Button>
+          ) : (
+            <Button asChild variant="secondary">
+              <Link href={basePath}>{t('recruitment.jobs.form.cancel')}</Link>
+            </Button>
+          )}
           {archived ? null : isDraft ? (
             <>
               <Button type="submit" variant="secondary" loading={busy === 'draft'} disabled={busy !== null || nothingToSave}>

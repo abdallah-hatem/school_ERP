@@ -59,6 +59,10 @@ export function listItem(overrides: Partial<JobListItem> = {}): JobListItem {
     updatedAt: '2027-01-04T08:00:00.000Z',
     applications: counts(),
     openingsFilled: false,
+    hiredWithoutEmployee: 0,
+    // A complete draft with a deadline ahead: Publish would go through.
+    publishable: (overrides.status ?? JobStatus.DRAFT) === JobStatus.DRAFT,
+    publishMissing: [],
     ...overrides,
   };
 }
@@ -75,7 +79,6 @@ export function job(overrides: Partial<Job> = {}): Job {
       { id: id(100), labelEn: 'Do you hold a teaching licence?', labelAr: 'هل لديك رخصة تدريس؟', type: JobQuestionType.YES_NO, required: true, sortOrder: 0 },
     ],
     questionsLocked: false,
-    hiredWithoutEmployee: 0,
     statusChange: null,
     createdBy: 'Hana',
     updatedBy: 'Hana',

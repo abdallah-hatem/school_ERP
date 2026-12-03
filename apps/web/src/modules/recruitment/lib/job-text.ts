@@ -1,4 +1,4 @@
-import { ErrorCode, JobStatus, type IsoDate, type JobListItem } from '@school-erp/shared';
+import { ErrorCode, JobStatus, type IsoDate, type JobListItem, type JobPublishField } from '@school-erp/shared';
 import type { StatusTone } from '@/shared/components/ui/status-pill';
 import { apiErrorText } from '@/shared/lib/api-error';
 import { formatDateTime } from '@/shared/lib/format';
@@ -56,29 +56,32 @@ export type JobActionId = 'edit' | 'publish' | 'close' | 'reopen' | 'archive' | 
 /** One action a job's row offers: absent when its status doesn't allow it; disabled with the reason when it can't run yet. */
 export interface JobAbility {
   id: JobActionId;
-  /** The reason key and its values, when the action applies but can't run yet. */
-  blocked?: { key: string; values?: Record<string, number> };
+  /**
+   * The reason key and its values, when the action applies but can't run yet. `fields`: the draft's
+   * missing fields, named in the reason's `{fields}` (the screen words them).
+   */
+  blocked?: { key: string; values?: Record<string, number>; fields?: readonly JobPublishField[] };
 }
 
 /**
  * The actions a job offers in its status (spec → Status; the time walk's "Actions shown"), only to
  * holders of `recruitment.jobs.manage`: Draft — Edit, Publish, Copy, Delete; Open — Edit, Close,
- * Copy; Closed — Edit, Reopen, Archive, Copy; Archived — Copy only (fully read-only, G-1). Publish
- * waits for the fields the list can check (both titles, department, employment type) and a
- * deadline that hasn't passed; Archive waits while applications are still in progress.
+ * Copy; Closed — Edit, Reopen, Archive, Copy; Archived — Copy only (fully read-only, G-1).
+ * None refuses on click: Publish waits, with what is missing, until the API says the draft is
+ * `publishable` (every field publishing needs, a deadline not passed); Archive waits while
+ * applications are in progress or a hire has no employee record (G-1).
  */
 export function jobAbilities(
-  job: Pick<JobListItem, 'status' | 'titleEn' | 'titleAr' | 'department' | 'employmentType' | 'deadline' | 'applications'>,
+  job: Pick<JobListItem, 'status' | 'deadline' | 'applications' | 'publishable' | 'publishMissing' | 'hiredWithoutEmployee'>,
   { manage, today }: { manage: boolean; today: IsoDate },
 ): JobAbility[] {
   if (!manage) return [];
   switch (job.status) {
     case JobStatus.DRAFT: {
-      const missing = !job.titleEn.trim() || !job.titleAr.trim() || !job.department || !job.employmentType;
       const passed = job.deadline !== null && daysUntil(job.deadline, today) < 0;
-      const blocked = missing
-        ? { key: 'recruitment.jobs.reasons.publishMissing' }
-        : passed
+      const blocked = job.publishMissing.length
+        ? { key: 'recruitment.jobs.reasons.publishMissing', fields: job.publishMissing }
+        : passed || !job.publishable
           ? { key: 'recruitment.jobs.reasons.publishDeadlinePassed' }
           : undefined;
       return [{ id: 'edit' }, { id: 'publish', blocked }, { id: 'copy' }, { id: 'delete' }];
@@ -86,13 +89,33 @@ export function jobAbilities(
     case JobStatus.OPEN:
       return [{ id: 'edit' }, { id: 'close' }, { id: 'copy' }];
     case JobStatus.CLOSED: {
-      const count = job.applications.inProgress;
-      const blocked = count > 0 ? { key: 'recruitment.jobs.reasons.archiveInProgress', values: { count } } : undefined;
+      const { inProgress } = job.applications;
+      const blocked =
+        inProgress > 0
+          ? { key: 'recruitment.jobs.reasons.archiveInProgress', values: { count: inProgress } }
+          : job.hiredWithoutEmployee > 0
+            ? { key: 'recruitment.jobs.reasons.archiveHires', values: { count: job.hiredWithoutEmployee } }
+            : undefined;
       return [{ id: 'edit' }, { id: 'reopen' }, { id: 'archive', blocked }, { id: 'copy' }];
     }
     case JobStatus.ARCHIVED:
       return [{ id: 'copy' }];
   }
+}
+
+const FIELD_LABEL: Record<JobPublishField, string> = {
+  titleEn: 'recruitment.jobs.form.fields.titleEn',
+  titleAr: 'recruitment.jobs.form.fields.titleAr',
+  departmentId: 'recruitment.jobs.form.fields.department',
+  employmentType: 'recruitment.jobs.form.fields.employmentType',
+  description: 'recruitment.jobs.form.fields.description',
+};
+
+/** A blocked action's reason, worded: its values, and the missing fields by their labels in a list. */
+export function blockedReason(blocked: NonNullable<JobAbility['blocked']>, i18n: Pick<I18n, 't' | 'locale'>): string {
+  const separator = i18n.locale === 'ar' ? '، ' : ', ';
+  const fields = blocked.fields?.map((f) => i18n.t(FIELD_LABEL[f])).join(separator);
+  return i18n.t(blocked.key, { ...blocked.values, ...(fields ? { fields } : {}) });
 }
 
 /** What a stale action's 409 names: the status the job has now, who set it (a person, or the system) and when (T2). */
@@ -103,19 +126,32 @@ interface StaleParams {
   at?: string;
 }
 
+/**
+ * Refusals that mean the job changed since the screen loaded it (a colleague, or the nightly
+ * close): the status moved on, it was published or archived, or its first application arrived and
+ * locked the questions. Each gets the stale notice with Reload, never a dialog left to retry.
+ */
+const STALE_CODES: readonly unknown[] = [
+  ErrorCode.JOB_STATUS_CHANGED,
+  ErrorCode.JOB_NOT_DRAFT,
+  ErrorCode.JOB_ARCHIVED,
+  ErrorCode.JOB_QUESTIONS_LOCKED,
+];
+
 /** Whether a failed write was refused because the job changed since the screen loaded it. */
 export function isStale(res: { error?: unknown }): boolean {
-  return res.error === ErrorCode.JOB_STATUS_CHANGED;
+  return STALE_CODES.includes(res.error);
 }
 
 /**
- * The text for a refused job write in the screen's language. A stale action (409
- * `JOB_STATUS_CHANGED`) says who changed the job to which status and when ("Mona changed this job
- * to Closed on 3 Dec 2026, 2:15 PM…"); the nightly deadline close reads "System". Any other code is
- * its `errors.<CODE>` message with its values.
+ * The text for a refused job write in the screen's language. A stale action says who changed the
+ * job to which status and when when the API names them (409 `JOB_STATUS_CHANGED`: "Mona changed
+ * this job to Closed on 3 Dec 2026, 2:15 PM…"; the nightly deadline close reads "System"); any other
+ * stale refusal says the job changed, then its own reason. Any other code is its `errors.<CODE>`
+ * message with its values.
  */
 export function jobErrorText(res: { error?: unknown; message?: unknown; params?: unknown }, i18n: I18n): string {
-  if (isStale(res)) {
+  if (res.error === ErrorCode.JOB_STATUS_CHANGED) {
     const p = (res.params ?? {}) as StaleParams;
     const status = p.status && i18n.has(`recruitment.jobStatus.${p.status}`) ? i18n.t(`recruitment.jobStatus.${p.status}`) : '';
     if (status && p.at) {
@@ -123,6 +159,11 @@ export function jobErrorText(res: { error?: unknown; message?: unknown; params?:
       const name = p.byKind === 'system' || !p.by ? i18n.t('recruitment.jobs.stale.system') : p.by;
       return i18n.t('recruitment.jobs.stale.byPerson', { name, status, when: formatDateTime(p.at, i18n.locale) });
     }
+    return i18n.t('recruitment.jobs.stale.generic');
+  }
+  if (isStale(res)) {
+    const reason = apiErrorText(res, i18n);
+    return [i18n.t('recruitment.jobs.stale.generic'), reason].filter(Boolean).join(' ');
   }
   return apiErrorText(res, i18n) || i18n.t('errors.INTERNAL_ERROR');
 }

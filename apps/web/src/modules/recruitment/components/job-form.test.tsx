@@ -24,8 +24,8 @@ vi.mock('../apis', () => ({
 }));
 
 import { JobQuestionType, JobStatus, type Job } from '@school-erp/shared';
-import { CREATE_JOB, PUBLISH_JOB, UPDATE_JOB } from '../apis';
-import { job, ok, renderRecruitment, TODAY } from '../test/fixtures';
+import { CREATE_JOB, GET_DEPARTMENTS, PUBLISH_JOB, UPDATE_JOB } from '../apis';
+import { DEPARTMENT, job, ok, page, renderRecruitment, TODAY } from '../test/fixtures';
 import { JobForm } from './job-form';
 
 const create = vi.mocked(CREATE_JOB);
@@ -35,9 +35,80 @@ const publish = vi.mocked(PUBLISH_JOB);
 const REQUIRED = 'This field is required.';
 const DESCRIPTION = 'Write a description in English or Arabic.';
 
-function renderForm(saved?: Job) {
-  return renderRecruitment(<JobForm basePath="/en/recruitment/jobs" job={saved} today={TODAY} />);
+function renderForm(saved?: Job, extra: { publishFailed?: string } = {}) {
+  return renderRecruitment(<JobForm basePath="/en/recruitment/jobs" job={saved} today={TODAY} {...extra} />);
 }
+
+describe('Job form — refusals and hand-overs', () => {
+  beforeEach(() => vi.clearAllMocks());
+  afterEach(cleanup);
+
+  it('a new job whose publish is refused after its draft is saved: its own form opens with the code, once, in the URL', async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    create.mockResolvedValue(ok(job({ id: '00000000-0000-4000-8000-000000000321' })) as Awaited<ReturnType<typeof CREATE_JOB>>);
+    // The deadline passed between the form's check and the publish (midnight): refused once saved.
+    publish.mockResolvedValue({ success: false, status: 400, error: 'JOB_DEADLINE_PASSED', message: 'x' } as Awaited<ReturnType<typeof PUBLISH_JOB>>);
+    vi.mocked(GET_DEPARTMENTS).mockResolvedValue(page([DEPARTMENT]) as Awaited<ReturnType<typeof GET_DEPARTMENTS>>);
+    renderRecruitment(<JobForm basePath="/en/recruitment/jobs" today={TODAY} />);
+    await user.type(screen.getByRole('textbox', { name: /^Title in English/ }), 'Maths teacher');
+    await user.type(screen.getByRole('textbox', { name: /^Title in Arabic/ }), 'معلم رياضيات');
+    await user.click(screen.getByRole('combobox', { name: 'Department' }));
+    await user.click(await screen.findByRole('option', { name: 'Teaching' }));
+    await user.click(screen.getByRole('combobox', { name: 'Employment type' }));
+    await user.click(await screen.findByRole('option', { name: 'Full-time' }));
+    await user.type(screen.getByRole('textbox', { name: /^Description in English/ }), 'Teach maths.');
+    await user.click(screen.getByRole('button', { name: 'Publish' }));
+    await waitFor(() => expect(publish).toHaveBeenCalledWith('00000000-0000-4000-8000-000000000321'));
+    await waitFor(() =>
+      expect(replace).toHaveBeenCalledWith('/en/recruitment/jobs/00000000-0000-4000-8000-000000000321/edit?publishFailed=JOB_DEADLINE_PASSED'),
+    );
+    cleanup();
+    vi.clearAllMocks();
+    // The draft's edit form, handed the code: the reason at the top, the deadline marked, the URL cleared.
+    renderForm(job({ id: '00000000-0000-4000-8000-000000000321', deadline: '2027-01-10' }), { publishFailed: 'JOB_DEADLINE_PASSED' });
+    expect(
+      screen.getByText(
+        'The job was saved as a draft, but it couldn’t be published: The deadline has passed. Pick today or a later day, or clear it.',
+      ),
+    ).toBeTruthy();
+    expect(await screen.findAllByText('The deadline has passed. Pick today or a later day, or clear it.')).not.toHaveLength(0);
+    expect(replace).toHaveBeenCalledWith('/en/recruitment/jobs/00000000-0000-4000-8000-000000000321/edit', { scroll: false });
+  });
+
+  it('a stale save (the first application arrived and locked the questions) shows the notice with Reload', async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    update.mockResolvedValue({ success: false, status: 409, error: 'JOB_QUESTIONS_LOCKED', message: 'x' } as Awaited<ReturnType<typeof UPDATE_JOB>>);
+    renderForm(job());
+    await user.click(screen.getByRole('button', { name: 'Add question' }));
+    await user.type(screen.getAllByRole('textbox', { name: /^Question in English/ })[1]!, 'Licence number?');
+    await user.type(screen.getAllByRole('textbox', { name: /^Question in Arabic/ })[1]!, 'رقم الرخصة؟');
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+    const notice = await screen.findByTestId('job-stale');
+    expect(notice.textContent).toMatch(/This job was changed since you opened it, so that action no longer applies\. This job has applications/);
+    expect(within(notice).getByRole('button', { name: 'Reload' })).toBeTruthy();
+  });
+
+  it('Cancel is a real disabled button while a save runs', async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    type Res = Awaited<ReturnType<typeof UPDATE_JOB>>;
+    let resolve: (v: Res) => void = () => undefined;
+    update.mockReturnValue(new Promise<Res>((r) => (resolve = r)));
+    renderForm(job());
+    await user.type(screen.getByRole('textbox', { name: /^Title in English/ }), ' (KG)');
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+    const cancel = await screen.findByRole('button', { name: 'Cancel' });
+    expect((cancel as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole('link', { name: 'Cancel' })).toBeNull();
+    resolve(ok(job()) as Res);
+  });
+
+  it('an Open job past its deadline (before the nightly close): the saved day stays valid, with what to do about it', () => {
+    renderForm(job({ status: JobStatus.OPEN, deadline: '2027-01-10' }));
+    expect(
+      screen.getByText('This deadline has passed: the job no longer takes applications. Close it, or pick today or a later day.'),
+    ).toBeTruthy();
+  });
+});
 
 describe('Job form — what publishing checks (scenario 1, job_publish_validates_fields_and_deadline)', () => {
   beforeEach(() => vi.clearAllMocks());

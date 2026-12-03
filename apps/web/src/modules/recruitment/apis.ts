@@ -39,6 +39,7 @@ export async function GET_JOBS(query: Partial<JobsListQuery> = {}) {
       stageId: query.stageId,
       departmentId: query.departmentId,
       search: query.search || undefined,
+      sort: query.sort,
       page: n(query.page),
       limit: n(query.limit),
     },

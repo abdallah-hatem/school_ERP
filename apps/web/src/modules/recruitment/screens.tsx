@@ -1,5 +1,7 @@
-import { schoolDayOf, type Uuid } from '@school-erp/shared';
+import { ErrorCode, schoolDayOf, type Uuid } from '@school-erp/shared';
 import { notFound } from 'next/navigation';
+import { cache, type ReactNode } from 'react';
+import { JobStatusProvider } from './components/job-status-context';
 import { can, getSession } from '@/core/auth';
 import type { Locale } from '@/shared/lib/i18n';
 import { GET_DEPARTMENTS, GET_JOB, GET_JOBS, GET_STAGES } from './apis';
@@ -48,14 +50,32 @@ export function NewJobScreen({ locale }: { locale: Locale }) {
   );
 }
 
+/** The job for one request: the edit route's layout and its page share a single GET. */
+const loadJob = cache((id: Uuid) => GET_JOB(id));
+
+const ERROR_CODES = new Set<string>(Object.values(ErrorCode));
+
+/**
+ * Server: the edit route's layout. It reads the job's status first, so the route's loading
+ * skeleton draws that status's action bar (a draft's or a published job's). A job it can't read
+ * leaves the status unknown; the page then answers (not found, or the error screen).
+ */
+export async function EditJobLayout({ id, children }: { id: Uuid; children: ReactNode }) {
+  const res = await loadJob(id);
+  return <JobStatusProvider status={res.success ? res.data?.status : undefined}>{children}</JobStatusProvider>;
+}
+
 /** Server: a job's form. Outside the viewer's scope (or gone) the API answers 404 → not found (§2). */
-export async function EditJobScreen({ locale, id }: { locale: Locale; id: Uuid }) {
-  const res = await GET_JOB(id);
+export async function EditJobScreen({ locale, id, searchParams }: { locale: Locale; id: Uuid; searchParams: SearchParamsRecord }) {
+  const res = await loadJob(id);
   if (res.success === false && (res.status === 404 || res.status === 400)) notFound();
   if (!res.success || !res.data) throw new Error(`job ${id} couldn't load (${res.success === false ? res.status : 'no data'})`);
+  // A new job's refused publish, handed over once by the new-job form: a known error code only.
+  const raw = searchParams.publishFailed;
+  const publishFailed = typeof raw === 'string' && ERROR_CODES.has(raw) ? raw : undefined;
   return (
     <RecruitmentI18n locale={locale}>
-      <JobForm basePath={`/${locale}/recruitment/jobs`} job={res.data} today={schoolDayOf(new Date())} />
+      <JobForm basePath={`/${locale}/recruitment/jobs`} job={res.data} today={schoolDayOf(new Date())} publishFailed={publishFailed} />
     </RecruitmentI18n>
   );
 }

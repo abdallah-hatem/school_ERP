@@ -1,6 +1,7 @@
 import {
   ErrorCode,
   JOB_QUESTION_TYPES,
+  jobPublishMissing,
   JobQuestionType,
   RECRUITMENT_LIMITS as L,
   WORK_SYSTEMS,
@@ -161,14 +162,22 @@ export interface FieldIssue {
  * that is already published (the API checks it only when sent).
  */
 export function publishIssues(values: JobFormValues, today: IsoDate, { checkDeadline = true } = {}): FieldIssue[] {
-  const issues: FieldIssue[] = [];
-  if (!values.titleEn.trim()) issues.push({ field: 'titleEn', message: REQUIRED });
-  if (!values.titleAr.trim()) issues.push({ field: 'titleAr', message: REQUIRED });
-  if (!values.departmentId) issues.push({ field: 'departmentId', message: REQUIRED });
-  if (!values.employmentType) issues.push({ field: 'employmentType', message: REQUIRED });
-  if (!values.descriptionEn.trim() && !values.descriptionAr.trim()) {
-    issues.push({ field: 'descriptionEn', message: DESCRIPTION }, { field: 'descriptionAr', message: DESCRIPTION });
-  }
+  // The same rule the API's list uses for its `publishMissing` (one definition, in shared).
+  const missing = jobPublishMissing({
+    titleEn: values.titleEn,
+    titleAr: values.titleAr,
+    departmentId: values.departmentId || null,
+    employmentType: values.employmentType || null,
+    hasDescription: Boolean(values.descriptionEn.trim() || values.descriptionAr.trim()),
+  });
+  const issues: FieldIssue[] = missing.flatMap((field) =>
+    field === 'description'
+      ? [
+          { field: 'descriptionEn', message: DESCRIPTION },
+          { field: 'descriptionAr', message: DESCRIPTION },
+        ]
+      : [{ field, message: REQUIRED }],
+  );
   if (checkDeadline && values.deadline && daysUntil(values.deadline, today) < 0) {
     issues.push({ field: 'deadline', message: DEADLINE_PASSED });
   }

@@ -6,6 +6,7 @@ import {
   JOB_PUBLIC_ID,
   JobClosedHow,
   JobStatus,
+  jobPublishMissing,
   schoolDayOf,
   type AuditAction,
   type ApplicationStageCounts,
@@ -156,13 +157,21 @@ export class JobsService {
       query.page,
       query.limit,
     );
-    const counts = await this.repository.applicationCounts(
-      rows.map((r) => r.id),
-      await this.access.ownContact(),
-    );
+    const ids = rows.map((r) => r.id);
+    const [counts, facts] = await Promise.all([
+      this.repository.applicationCounts(ids, await this.access.ownContact()),
+      this.repository.listFacts(ids),
+    ]);
     const now = this.now();
     return {
-      items: rows.map((row) => this.toListItem(row, counts.get(row.id) ?? emptyCounts(), now)),
+      items: rows.map((row) =>
+        this.toListItem(
+          row,
+          counts.get(row.id) ?? emptyCounts(),
+          facts.get(row.id) ?? { hasDescription: false, hiredWithoutEmployee: 0 },
+          now,
+        ),
+      ),
       total,
       page: query.page,
       limit: query.limit,
@@ -608,9 +617,32 @@ export class JobsService {
     });
   }
 
-  private toListItem(row: JobListRow, counts: ApplicationStageCounts, now: Date): JobListItem {
+  /**
+   * A job as the list shows it. `facts`: whether it has a description and how many hires lack an
+   * employee record — so the screens offer Publish and Archive only when they would go through.
+   */
+  private toListItem(
+    row: JobListRow,
+    counts: ApplicationStageCounts,
+    facts: { hasDescription: boolean; hiredWithoutEmployee: number },
+    now: Date,
+  ): JobListItem {
     const deadline = isoDay(row.deadline);
+    const draft = row.status === JobStatus.DRAFT;
+    const publishMissing = draft
+      ? jobPublishMissing({
+          titleEn: row.titleEn,
+          titleAr: row.titleAr,
+          departmentId: row.department?.id ?? null,
+          employmentType: row.employmentType,
+          hasDescription: facts.hasDescription,
+        })
+      : [];
     return {
+      hiredWithoutEmployee: facts.hiredWithoutEmployee,
+      publishable:
+        draft && publishMissing.length === 0 && !deadlinePassed(deadline, schoolDayOf(now)),
+      publishMissing,
       id: row.id,
       publicId: row.publicId,
       titleEn: row.titleEn,
@@ -642,7 +674,15 @@ export class JobsService {
       this.repository.hasApplications(row.id),
     ]);
     return {
-      ...this.toListItem(row, counts.get(row.id) ?? emptyCounts(), this.now()),
+      ...this.toListItem(
+        row,
+        counts.get(row.id) ?? emptyCounts(),
+        {
+          hasDescription: Boolean(row.descriptionEn?.trim() || row.descriptionAr?.trim()),
+          hiredWithoutEmployee: archive.hiredWithoutEmployee,
+        },
+        this.now(),
+      ),
       jobTitle: ref(row.jobTitle),
       descriptionEn: row.descriptionEn,
       descriptionAr: row.descriptionAr,
@@ -657,7 +697,6 @@ export class JobsService {
         sortOrder: q.sortOrder,
       })),
       questionsLocked: locked,
-      hiredWithoutEmployee: archive.hiredWithoutEmployee,
       statusChange: row.statusChangedAt
         ? { by: row.statusChangedBy?.name ?? null, at: row.statusChangedAt.toISOString() }
         : null,
