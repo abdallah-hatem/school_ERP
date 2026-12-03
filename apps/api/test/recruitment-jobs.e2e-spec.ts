@@ -1,5 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import {
+  DECISION_STAGES,
   ErrorCode,
   normalizeApplicantEmail,
   normalizeApplicantPhone,
@@ -129,12 +130,15 @@ describe('Recruitment jobs (e2e)', () => {
 
   const getJob = async (id: string) =>
     (await http(app).get(`/recruitment/jobs/${id}`).expect(200)).body.data as Job;
-  const list = async (query = '') =>
-    (
+  /** This suite's jobs (its department), 100 a page unless `query` sets the limit. */
+  const list = async (query = '') => {
+    const limit = query.includes('limit=') ? '' : '&limit=100';
+    return (
       await http(app)
-        .get(`/recruitment/jobs?departmentId=${departmentId}&limit=100${query}`)
+        .get(`/recruitment/jobs?departmentId=${departmentId}${limit}${query}`)
         .expect(200)
     ).body.data as JobsPage;
+  };
   const act = (id: string, action: string, body: object = {}) =>
     http(app).post(`/recruitment/jobs/${id}/${action}`).send(body);
   const entries = (entityId: string, action?: string) =>
@@ -171,6 +175,7 @@ describe('Recruitment jobs (e2e)', () => {
         privacyNoticeVersion: 1,
         note: PDF_NOTE,
         stage,
+        decidedAt: DECISION_STAGES.includes(stage) ? new Date() : null,
         employeeId,
       },
       select: { id: true },
@@ -474,9 +479,7 @@ describe('Recruitment jobs (e2e)', () => {
       const saved = (
         await http(app).patch(`/recruitment/jobs/${job.id}`).send({ questions: fix }).expect(200)
       ).body.data as Job;
-      expect(saved.questions.map((x) => [x.id, x.labelEn])).toEqual([
-        [q.id, 'Years of teaching?'],
-      ]);
+      expect(saved.questions.map((x) => [x.id, x.labelEn])).toEqual([[q.id, 'Years of teaching?']]);
     });
 
     it('E10b — copy an Open job with a deadline, and an Archived one: drafts with every field but the deadline, no applications', async () => {
@@ -663,11 +666,11 @@ describe('Recruitment jobs (e2e)', () => {
       });
       await db.recruitmentApplication.update({
         where: { id: apps[1].id },
-        data: { stage: 'REJECTED' },
+        data: { stage: 'REJECTED', decidedAt: new Date() },
       });
       await db.recruitmentApplication.update({
         where: { id: apps[0].id },
-        data: { stage: 'HIRED' },
+        data: { stage: 'HIRED', decidedAt: new Date() },
       });
       at('2027-02-15T08:00:00.000Z');
       expect((await getJob(job.id)).openingsFilled).toBe(true);
