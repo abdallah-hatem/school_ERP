@@ -4,6 +4,7 @@ import {
   emailKey,
   parseApplicantIp,
   SlidingWindows,
+  WEBSITE_TOTAL_KEY,
   WEBSITE_WINDOW_MS,
   websiteWindows,
   type WebsiteRateLimits,
@@ -101,7 +102,7 @@ describe('sliding windows', () => {
     expect(w.count('website:submit:all', T0 + 4000)).toBe(600);
   });
 
-  it('E51 — the 601st submission in an hour from all applicants together → 429', () => {
+  it('E51 — the 601st stored application in an hour from all applicants together → 429', () => {
     const w = new SlidingWindows();
     for (let ip = 0; ip < 5; ip++) {
       for (let i = 0; i < 120; i++) expect(submit(w, `10.0.${ip}.1`, T0 + ip * MIN + i)).toBeNull();
@@ -140,6 +141,47 @@ describe('sliding windows', () => {
     expect(w.hit(websiteWindows.read('41.1.1.2', LIMITS), T0 + 30_000)).toBeNull();
     expect(w.hit(websiteWindows.read(null, LIMITS), T0 + 30_000)).toBeNull();
     expect(WEBSITE_WINDOW_MS.reads).toBe(MIN);
+  });
+
+  it('peek_counts_nothing: the look before the body is read refuses a full window but uses up no place', () => {
+    const w = new SlidingWindows();
+    for (let i = 0; i < 1000; i++) expect(w.peek(websiteWindows.submission('41.1.1.1', 2, LIMITS), T0 + i)).toBeNull();
+    expect(w.count('website:submit:ip:41.1.1.1', T0 + 1000)).toBe(0);
+    expect(w.count(WEBSITE_TOTAL_KEY, T0 + 1000)).toBe(0);
+    submit(w, '41.1.1.1', T0 + 1001, 2);
+    submit(w, '41.1.1.1', T0 + 1002, 2);
+    expect(w.peek(websiteWindows.submission('41.1.1.1', 2, LIMITS), T0 + 1003)).not.toBeNull();
+  });
+
+  it('S1 — a_submission_refused_at_the_email_window_uses_up_nothing: per IP, per IP + email and total are counted together or not at all', () => {
+    const w = new SlidingWindows();
+    const email = emailKey('nour@mail.com');
+    const counted = () => websiteWindows.submissionCounted('41.1.1.1', email, { perIp: 120, perIpEmail: 6 }, LIMITS);
+    for (let i = 0; i < 6; i++) expect(w.hit(counted(), T0 + i)).toBeNull();
+    for (let i = 0; i < 20; i++) expect(w.hit(counted(), T0 + 100 + i)).not.toBeNull();
+    expect(w.count('website:submit:ip:41.1.1.1', T0 + 200)).toBe(6);
+    expect(w.count(WEBSITE_TOTAL_KEY, T0 + 200)).toBe(6);
+    // No email (a body without one): per IP and total only.
+    expect(websiteWindows.submissionCounted('41.1.1.1', null, { perIp: 120, perIpEmail: 6 }, LIMITS).map((c) => c.key)).toEqual([
+      'website:submit:ip:41.1.1.1',
+      WEBSITE_TOTAL_KEY,
+    ]);
+  });
+
+  it('S2 — a_refund_gives_the_total_place_back: only stored applications use up the total', () => {
+    const w = new SlidingWindows();
+    const limits = { ...LIMITS, submissionsTotalPerHour: 3 };
+    for (let i = 0; i < 600; i++) {
+      const at = T0 + i;
+      expect(w.hit([websiteWindows.submissionTotal(limits)], at)).toBeNull();
+      w.refund(WEBSITE_TOTAL_KEY, at); // a 404, 409, 400… stored nothing
+    }
+    expect(w.count(WEBSITE_TOTAL_KEY, T0 + 600)).toBe(0);
+    for (let i = 0; i < 3; i++) expect(w.hit([websiteWindows.submissionTotal(limits)], T0 + 700 + i)).toBeNull();
+    expect(w.hit([websiteWindows.submissionTotal(limits)], T0 + 800)).not.toBeNull();
+    // A refund for an instant never counted changes nothing.
+    w.refund(WEBSITE_TOTAL_KEY, T0 + 12345);
+    expect(w.count(WEBSITE_TOTAL_KEY, T0 + 900)).toBe(3);
   });
 
   it('a limit lowered mid-window: the wait is until enough of the oldest left', () => {

@@ -182,6 +182,50 @@ describe('reading a submission’s multipart body', () => {
     });
   });
 
+  describe('busboy’s count limits (fields 4, files 4, parts 8): what comes past them is dropped', () => {
+    const junkFields = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `junk${i}`, value: 'x' }));
+    const junkFiles = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `file${i}`, value: Buffer.from('x'), filename: `f${i}.txt` }));
+
+    it('parts_past_the_limits_are_dropped: the form’s own parts after 8 others (4 fields, 4 files) count as missing', async () => {
+      const body = multipart([...junkFields(3), ...junkFiles(3), ...junkFields(1), ...junkFiles(1), { name: 'application', value: '{}' }, { name: 'cv', value: PDF, filename: 'cv.pdf' }]);
+      const upload = await readApplicationUpload(request(body));
+      expect(upload).toMatchObject({ applicationProblem: 'missing', cv: null });
+    });
+
+    it('fields_past_the_4th_are_dropped: the JSON part after 4 other fields is missing; within them it is read', async () => {
+      const after = await readApplicationUpload(request(multipart([...junkFields(4), { name: 'application', value: '{}' }])));
+      expect(after.applicationProblem).toBe('missing');
+      const within = await readApplicationUpload(request(multipart([...junkFields(3), { name: 'application', value: '{}' }])));
+      expect(within.applicationProblem).toBeNull();
+    });
+
+    it('files_past_the_4th_are_dropped: the CV after 4 other files is missing', async () => {
+      const upload = await readApplicationUpload(request(multipart([{ name: 'application', value: '{}' }, ...junkFiles(4), { name: 'cv', value: PDF, filename: 'cv.pdf' }])));
+      expect(upload.applicationProblem).toBeNull();
+      expect(upload.cv).toBeNull();
+    });
+  });
+
+  it('an_aborted_body (the caller went away mid-upload) → rejected, nothing kept', async () => {
+    const body = multipart([{ name: 'application', value: JSON.stringify(APPLICATION) }, { name: 'cv', value: Buffer.alloc(512 * 1024, 1), filename: 'cv.pdf' }]);
+    let sent = 0;
+    const stream = new Readable({
+      read() {
+        if (sent >= 128 * 1024) {
+          // Half way: the connection drops.
+          setImmediate(() => this.emit('aborted'));
+          return;
+        }
+        this.push(body.subarray(sent, sent + 64 * 1024));
+        sent += 64 * 1024;
+      },
+    }) as Readable & { headers: IncomingHttpHeaders };
+    stream.headers = { 'content-type': `multipart/form-data; boundary=${BOUNDARY}`, 'content-length': String(body.length) };
+    const e = await errorOf(readApplicationUpload(stream));
+    expect(e).toBeInstanceOf(CodedException);
+    expect([e?.getStatus(), e?.code]).toEqual([400, ErrorCode.VALIDATION_FAILED]);
+  });
+
   describe('bodies that aren’t a well-formed multipart form', () => {
     it('json_body_instead_of_multipart_is_read_and_reported_missing (refused after the job’s checks)', async () => {
       const upload = await readApplicationUpload(request(Buffer.from(JSON.stringify(APPLICATION)), { type: 'application/json' }));

@@ -539,8 +539,9 @@ job (404, then 409); the fields, notice version and CV (400 / 413); then the dup
 | 409 `JOB_CLOSED` | Closed, or past the deadline on the school clock, at the moment of saving |
 | 400 `VALIDATION_FAILED` (`params.fields`) | A field breaks its rule; a required answer missing; an answer to a question not on the job; `consent` not true |
 | 400 `PRIVACY_NOTICE_CHANGED` | `privacyNoticeVersion` isn't the current one (the notice or the retention months changed while the form was open; the website reloads the notice and asks again) |
-| 400 `INVALID_FILE_TYPE` · 413 `FILE_TOO_LARGE` | The CV (Abuse above) |
-| 429 `TOO_MANY_REQUESTS` (`params.count` seconds) | The ERP's backstop limits |
+| 400 `INVALID_FILE_TYPE` · 413 `FILE_TOO_LARGE` | The CV (Abuse above). A **whole body** over 5 MB + 64 KB (declared, or growing past it while read) is 413 `FILE_TOO_LARGE` **before the job's checks**: it is never read, so nothing about the job is looked at (built in T9) |
+| 429 `TOO_MANY_REQUESTS` (`params.count` seconds) | The ERP's backstop limits (the total counts stored applications only) |
+| 503 `SERVICE_BUSY` (`Retry-After`) | Already 10 submissions being received at once; the website retries (built in T9) |
 | 401 `SERVICE_KEY_INVALID` | Never reaches the applicant: the website logs it, reports it and shows "We couldn't send your application right now" |
 
 The submission writes the application, its answers, the CV, the audit entry and the notification
