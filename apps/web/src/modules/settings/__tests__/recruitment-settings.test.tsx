@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import '@/test/dom-polyfills';
 import { cleanup, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { DEFAULT_PRIVACY_NOTICE, type RecruitmentSettings } from '@school-erp/shared';
@@ -100,7 +101,7 @@ describe('Settings → Recruitment (§12, plan T13)', () => {
     expect(versionLine()).toMatch(/^Saving makes version 4/);
   });
 
-  it('retention months: 0, 37 and 2.5 are refused with the API’s range, 1 and 36 are accepted', async () => {
+  it('retention months: 0 and 37 are refused with the API’s range, 1 and 36 are accepted', async () => {
     const user = userEvent.setup();
     renderSettings(<RecruitmentSection />);
     await loaded();
