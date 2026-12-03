@@ -648,6 +648,47 @@ describe('Recruitment jobs (e2e)', () => {
       await http(app).get('/recruitment/jobs?limit=101').expect(400);
       await http(app).get('/recruitment/jobs?sort=nope').expect(400);
     });
+
+    it('each row says whether Publish and Archive would go through (T10: no button refuses on click)', async () => {
+      at('2027-01-04T08:00:00.000Z');
+      const tag = `Chem${Math.random()
+        .toString(36)
+        .replace(/[^a-z]/g, '')
+        .slice(0, 8)}`;
+      const ready = await draft({ titleEn: `${tag} ready` });
+      const missing = await draft({
+        titleEn: `${tag} missing`,
+        titleAr: '',
+        departmentId: null,
+        descriptionEn: null,
+      });
+      const late = await draft({ titleEn: `${tag} late`, deadline: '2027-01-03' });
+      const closed = await draft({ titleEn: `${tag} closed` });
+      await act(closed.id, 'publish').expect(200);
+      await act(closed.id, 'close').expect(200);
+      await application(closed.id, 'HIRED');
+      await application(closed.id, 'HIRED');
+
+      // Not through `list` (it filters on the test department, and one draft has none).
+      const page = (
+        await http(app)
+          .get(`/recruitment/jobs?search=${encodeURIComponent(tag)}&limit=100`)
+          .expect(200)
+      ).body.data as JobsPage;
+      const rows = new Map(page.items.map((j) => [j.id, j]));
+      const facts = (id: string) => {
+        const j = rows.get(id)!;
+        return [j.publishable, j.publishMissing, j.hiredWithoutEmployee];
+      };
+      expect(facts(ready.id)).toEqual([true, [], 0]);
+      expect(facts(missing.id)).toEqual([false, ['titleAr', 'departmentId', 'description'], 0]);
+      // Every field there, but the deadline has passed: not publishable, nothing missing.
+      expect(facts(late.id)).toEqual([false, [], 0]);
+      expect(facts(closed.id)).toEqual([false, [], 2]);
+      // The job's own read says the same.
+      expect((await getJob(closed.id)).hiredWithoutEmployee).toBe(2);
+      expect((await getJob(missing.id)).publishMissing).toEqual(['titleAr', 'departmentId', 'description']);
+    });
   });
 
   describe('time walk (plan → Time walk, the job rows)', () => {

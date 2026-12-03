@@ -250,6 +250,34 @@ export class JobsRepository {
   }
 
   /**
+   * What each row of the jobs list needs besides its columns, read without loading the texts: whether
+   * it has a description in either language (Publish's check), and how many hired applications have
+   * no employee record yet (Archive's), over every application, as `archiveCounts`.
+   */
+  async listFacts(
+    jobIds: readonly string[],
+  ): Promise<Map<string, { hasDescription: boolean; hiredWithoutEmployee: number }>> {
+    if (jobIds.length === 0) return new Map();
+    const rows = await this.db.$queryRaw<
+      { id: string; has_description: boolean; hired_without_employee: number }[]
+    >`
+      SELECT j."id",
+        (COALESCE(BTRIM(j."description_en"), '') <> '' OR COALESCE(BTRIM(j."description_ar"), '') <> '')
+          AS "has_description",
+        (SELECT COUNT(*)::int FROM "recruitment_applications" a
+          WHERE a."job_id" = j."id" AND a."stage" = 'HIRED' AND a."employee_id" IS NULL)
+          AS "hired_without_employee"
+      FROM "recruitment_jobs" j
+      WHERE j."id" = ANY(${[...jobIds]}::uuid[])`;
+    return new Map(
+      rows.map((r) => [
+        r.id,
+        { hasDescription: r.has_description, hiredWithoutEmployee: r.hired_without_employee },
+      ]),
+    );
+  }
+
+  /**
    * What archiving checks and the job page shows, over every application (the reader's own too: it
    * is a fact about the job): still in progress, and hired without an employee record (G-1).
    */

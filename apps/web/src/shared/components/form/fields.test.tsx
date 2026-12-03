@@ -7,7 +7,7 @@ import { useForm } from 'react-hook-form';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { renderWithI18n } from '@/test/render';
-import { MoneyField, SelectField, TextField } from './fields';
+import { MoneyField, SelectField, SwitchField, TextField } from './fields';
 import { Form } from './form';
 
 const schema = z.object({
@@ -169,6 +169,28 @@ describe('form fields', () => {
     expect(await screen.findAllByText('هذا الحقل مطلوب.')).toHaveLength(2);
     expect(screen.getByRole('textbox', { name: /Name/ }).getAttribute('aria-invalid')).toBe('true');
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('a disabled switch looks disabled: its label dims and stops looking clickable, its row is marked', () => {
+    function Switches() {
+      const form = useForm<{ on: boolean; off: boolean }>({ defaultValues: { on: true, off: true } });
+      return (
+        <>
+          <SwitchField control={form.control} name="on" label="Uses the bus" />
+          <SwitchField control={form.control} name="off" label="Required" disabled />
+        </>
+      );
+    }
+    renderWithI18n(<Switches />);
+    const enabled = screen.getByText('Uses the bus');
+    const disabled = screen.getByText('Required');
+    expect(enabled.className).toContain('cursor-pointer');
+    expect(disabled.className).toContain('cursor-not-allowed');
+    expect(disabled.className).not.toContain('cursor-pointer');
+    expect(disabled.className).toContain('text-muted-foreground');
+    expect(disabled.closest('[data-disabled]')).not.toBeNull();
+    expect(enabled.closest('[data-disabled]')).toBeNull();
+    expect((screen.getByRole('switch', { name: 'Required' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
 

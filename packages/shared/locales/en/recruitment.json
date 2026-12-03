@@ -54,5 +54,235 @@
       "many": "{count} openings",
       "other": "{count} openings"
     }
+  },
+  "jobs": {
+    "title": "Jobs",
+    "description": "Job posts for the careers website: drafts, open jobs and closed ones.",
+    "add": "New job",
+    "untitled": "Untitled draft",
+    "wholeSchool": "Whole school",
+    "list": {
+      "label": "Jobs",
+      "searchLabel": "Search jobs",
+      "searchPlaceholder": "Search by title",
+      "status": "Status",
+      "allStatuses": "All statuses",
+      "stage": "Stage",
+      "allStages": "All stages",
+      "department": "Department",
+      "allDepartments": "All departments",
+      "count": {
+        "zero": "No jobs",
+        "one": "{count} job",
+        "two": "{count} jobs",
+        "few": "{count} jobs",
+        "many": "{count} jobs",
+        "other": "{count} jobs"
+      },
+      "emptyTitle": "No jobs yet",
+      "emptyBody": "Post the school’s first job: save it as a draft, then publish it to the careers website.",
+      "noResultsTitle": "No jobs match",
+      "noResultsBody": "Try another search, or clear the filters.",
+      "sort": "Order",
+      "sorts": {
+        "newest": "Newest first",
+        "deadline": "Nearest deadline",
+        "title": "Title (A–Z)"
+      }
+    },
+    "columns": {
+      "job": "Job",
+      "status": "Status",
+      "stage": "Stage",
+      "deadline": "Deadline",
+      "applications": "Applications",
+      "actions": "Actions"
+    },
+    "deadline": {
+      "none": "No deadline",
+      "noneSub": "Open until closed by hand",
+      "daysLeft": {
+        "zero": "Last day today",
+        "one": "{count} day left",
+        "two": "{count} days left",
+        "few": "{count} days left",
+        "many": "{count} days left",
+        "other": "{count} days left"
+      },
+      "passed": "Deadline passed"
+    },
+    "applications": {
+      "inProgress": {
+        "zero": "None in progress",
+        "one": "{count} in progress",
+        "two": "{count} in progress",
+        "few": "{count} in progress",
+        "many": "{count} in progress",
+        "other": "{count} in progress"
+      }
+    },
+    "actions": {
+      "edit": "Edit",
+      "publish": "Publish",
+      "close": "Close job",
+      "reopen": "Reopen",
+      "archive": "Archive",
+      "copy": "Copy as new draft",
+      "delete": "Delete draft"
+    },
+    "reasons": {
+      "publishMissing": "Still missing: {fields}. Edit it to fill them in.",
+      "publishDeadlinePassed": "The deadline has passed — pick a new one first (Edit).",
+      "archiveInProgress": {
+        "zero": "Every application is decided",
+        "one": "{count} application is still in progress — decide it first",
+        "two": "{count} applications are still in progress — decide them first",
+        "few": "{count} applications are still in progress — decide them first",
+        "many": "{count} applications are still in progress — decide them first",
+        "other": "{count} applications are still in progress — decide them first"
+      },
+      "archiveHires": {
+        "zero": "Every hire has an employee record",
+        "one": "{count} hire without an employee record — create it first",
+        "two": "{count} hires without an employee record — create them first",
+        "few": "{count} hires without an employee record — create them first",
+        "many": "{count} hires without an employee record — create them first",
+        "other": "{count} hires without an employee record — create them first"
+      }
+    },
+    "confirm": {
+      "publishTitle": "Publish “{title}”?",
+      "publishUntil": "It goes on the careers website within a minute and accepts applications until the end of {date}.",
+      "publishOpenEnded": "It goes on the careers website within a minute and accepts applications until you close it.",
+      "publish": "Publish",
+      "closeTitle": "Close “{title}”?",
+      "closeBody": "It stops accepting applications now and leaves the careers website’s list. You keep working its applications, and you can reopen it later.",
+      "close": "Close job",
+      "archiveTitle": "Archive “{title}”?",
+      "archiveBody": "An archived job is read-only for good: it, its applications and their notes can no longer be changed, and it can’t be reopened. You can still copy it as a new draft.",
+      "archive": "Archive",
+      "deleteTitle": "Delete the draft “{title}”?",
+      "deleteBody": "The draft is removed. This can’t be undone.",
+      "delete": "Delete draft"
+    },
+    "reopen": {
+      "title": "Reopen “{title}”",
+      "body": "It goes back on the careers website and accepts applications again. Keep the deadline, pick a new one, or clear it.",
+      "deadline": "Deadline",
+      "deadlineHint": "Today or later — the last day applications are accepted. Empty: open until you close it.",
+      "submit": "Reopen"
+    },
+    "done": {
+      "publish": "“{title}” is published.",
+      "close": "“{title}” is closed.",
+      "reopen": "“{title}” is open again.",
+      "archive": "“{title}” is archived.",
+      "delete": "The draft “{title}” was deleted.",
+      "copy": "A copy of “{title}” was saved as a draft.",
+      "create": "“{title}” was saved as a draft.",
+      "update": "Your changes to “{title}” were saved."
+    },
+    "stale": {
+      "byPerson": "{name} changed this job to {status} on {when}, so that action no longer applies.",
+      "system": "System",
+      "reload": "Reload",
+      "dismiss": "Dismiss",
+      "generic": "This job was changed since you opened it, so that action no longer applies."
+    },
+    "form": {
+      "newTitle": "New job",
+      "newDescription": "Save it as a draft, or publish it to the careers website.",
+      "editTitle": "Edit job",
+      "requiredNote": "Fields marked * are needed to publish. A draft can be saved without them.",
+      "sections": {
+        "job": "The job",
+        "texts": "Description and requirements",
+        "questions": "Questions for applicants"
+      },
+      "fields": {
+        "titleEn": "Title in English",
+        "titleAr": "Title in Arabic",
+        "department": "Department",
+        "stage": "Stage",
+        "jobTitle": "Job title",
+        "employmentType": "Employment type",
+        "openings": "Openings",
+        "deadline": "Deadline",
+        "descriptionEn": "Description in English",
+        "descriptionAr": "Description in Arabic",
+        "requirementsEn": "Requirements in English",
+        "requirementsAr": "Requirements in Arabic",
+        "description": "A description (English or Arabic)"
+      },
+      "placeholders": {
+        "titleEn": "e.g. Maths teacher",
+        "titleAr": "مثال: معلم رياضيات",
+        "department": "Choose a department",
+        "stage": "Choose a stage",
+        "jobTitle": "Choose a job title",
+        "employmentType": "Choose the employment type",
+        "openings": "1",
+        "deadline": "No deadline",
+        "descriptionEn": "What the job is, who it suits, what the school offers…",
+        "descriptionAr": "عن الوظيفة ومن تناسبه وما تقدمه المدرسة…",
+        "requirementsEn": "- A degree in mathematics\n- Two years of teaching",
+        "requirementsAr": "- مؤهل في الرياضيات\n- خبرة سنتين في التدريس"
+      },
+      "hints": {
+        "stage": "Who sees the job in the ERP, and where it is on the website. Whole school: only staff who see every stage.",
+        "jobTitle": "Not shown on the website. Filled in on the employee record when someone is hired.",
+        "openings": "1 to 50. The website shows it (“2 openings”).",
+        "deadline": "The last day applications are accepted, until 11:59 PM school time. Empty: open until you close it.",
+        "hiddenItem": "Hidden in its list since — kept on this job. A new choice must be a shown one.",
+        "bullets": "Plain text. Leave an empty line between paragraphs, and start a line with “- ” to make it a bullet.",
+        "descriptions": "A description in English or Arabic is needed to publish; the website shows the other language’s text where one is missing.",
+        "deadlinePassedOpen": "This deadline has passed: the job no longer takes applications. Close it, or pick today or a later day."
+      },
+      "noStage": "Whole school (no stage)",
+      "noJobTitle": "No job title",
+      "noOptions": "Nothing to choose from yet — add some in Settings → HR lists.",
+      "preview": {
+        "show": "Preview",
+        "hide": "Hide preview",
+        "label": "How the website shows it",
+        "empty": "Nothing written yet.",
+        "description": "Description",
+        "requirements": "Requirements"
+      },
+      "questions": {
+        "intro": "Up to 10 questions applicants answer on the form.",
+        "none": "No questions. Applicants send their details and CV only.",
+        "item": "Question {number}",
+        "labelEn": "Question in English",
+        "labelAr": "Question in Arabic",
+        "labelEnPlaceholder": "e.g. Do you hold a teaching licence?",
+        "labelArPlaceholder": "مثال: هل لديك رخصة تدريس؟",
+        "type": "Answer type",
+        "required": "Required",
+        "requiredHint": "Applicants can’t send the form without answering it.",
+        "add": "Add question",
+        "remove": "Remove question {number}",
+        "moveUp": "Move question {number} up",
+        "moveDown": "Move question {number} down",
+        "max": "That’s the most a job can have (10).",
+        "locked": "This job has applications, so its questions can’t be added, removed, reordered, retyped or made required or optional — the answers already sent must still match them. You can still correct their wording."
+      },
+      "archived": "This job is archived: it and its applications can no longer be changed. Copy it as a new draft to post it again.",
+      "unsaved": "Unsaved changes",
+      "noChanges": "No changes yet",
+      "cancel": "Cancel",
+      "saveDraft": "Save draft",
+      "publish": "Publish",
+      "save": "Save changes",
+      "errors": {
+        "tooLong": "That’s too long.",
+        "openings": "A whole number from 1 to 50.",
+        "description": "Write a description in English or Arabic.",
+        "deadlinePassed": "The deadline has passed. Pick today or a later day, or clear it.",
+        "saveFailed": "The job couldn’t be saved. Try again.",
+        "publishFailed": "The job was saved as a draft, but it couldn’t be published: {reason}",
+        "fixBelow": "Fix the fields marked in red first."
+      }
+    }
   }
 }

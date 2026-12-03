@@ -45,7 +45,12 @@ describe('i18n', () => {
     const forms = { zero: 'z', one: 'one {count}', two: 'two', few: '{count} few', many: '{count} many', other: '{count} other' };
     const en = createTranslator({ x: { n: { ...forms } } }, 'en');
     expect(en('x.n', { count: 1 })).toBe('one 1');
-    expect(en('x.n', { count: 0 })).toBe('0 other');
+    // 0 takes the message's own `zero` in English too ("No applications", not "0 applications").
+    expect(en('x.n', { count: 0 })).toBe('z');
+    expect(en('x.n', { count: '0' })).toBe('z');
+    // Without a `zero` form, 0 is the locale's rule as before.
+    const plain = createTranslator({ x: { n: { one: '{count} job', other: '{count} jobs' } } }, 'en');
+    expect(plain('x.n', { count: 0 })).toBe('0 jobs');
     expect(en('x.n', { count: '1,284' })).toBe('1,284 other');
     const ar = createTranslator({ x: { n: { ...forms } } }, 'ar');
     expect([0, 1, 2, 5, 11, 100].map((count) => ar('x.n', { count }))).toEqual([

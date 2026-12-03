@@ -116,6 +116,11 @@ export const SCREENS = {
   // The template editor (Settings → HR → Contract templates → New template / Edit).
   contractTemplateNew: screen('/settings/contract-templates/new', 'hr.contract_templates.manage'),
   contractTemplate: screen('/settings/contract-templates/:id', 'hr.contract_templates.manage'),
+  // Recruitment (§12, plan T10): the jobs list and the job form. The menu entry comes with T14.
+  recruitmentJobs: screen('/recruitment/jobs', 'recruitment.jobs.view'),
+  // Writing a job needs its view key too (the API's rule: every write needs the view covering the job).
+  recruitmentJobNew: screen('/recruitment/jobs/new', ['recruitment.jobs.view', 'recruitment.jobs.manage']),
+  recruitmentJobEdit: screen('/recruitment/jobs/:id/edit', ['recruitment.jobs.view', 'recruitment.jobs.manage']),
   activity: screen('/activity', 'core.audit.view'),
   users: screen('/users', 'core.users.view'),
   userNew: screen('/users/new', 'core.users.manage'),
