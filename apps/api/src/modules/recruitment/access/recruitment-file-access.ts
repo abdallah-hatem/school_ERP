@@ -23,6 +23,8 @@ export class RecruitmentFileAccess implements OnModuleInit {
       permission: 'recruitment.applications.view',
       canOpen: (user, url) => this.cvs.canOpen(user, url),
       onOpen: (_user, url) => this.cvs.recordOpened(url),
+      // Saved as `APP-0012.docx` / `.pdf`, never the random storage name.
+      downloadName: (url) => this.cvs.downloadName(url),
     });
   }
 }

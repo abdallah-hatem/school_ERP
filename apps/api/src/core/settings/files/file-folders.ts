@@ -40,6 +40,11 @@ export interface FileFolderAccess {
    * own, since the GET has none (list that file in docs/EVENTS.md then). No folder does this yet.
    */
   onOpen?(user: AuthUser, url: string): Promise<void>;
+  /**
+   * The name the file is saved as (`APP-0012.docx`), from its record — instead of its random storage
+   * name. Null or absent: the storage name.
+   */
+  downloadName?(url: string): Promise<string | null>;
 }
 
 @Injectable()
@@ -87,5 +92,11 @@ export class FileFolders {
         throw e;
       });
     }
+  }
+
+  /** The name `/files/<folder>/<name>` is saved as, when its folder's owner gives one (after `assertCanOpen`). */
+  async downloadNameOf(folder: string, name: string): Promise<string | null> {
+    const access = this.folders.get(folder);
+    return (await access?.downloadName?.(`/files/${folder}/${name}`)) ?? null;
   }
 }

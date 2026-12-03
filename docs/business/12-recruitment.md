@@ -63,6 +63,12 @@ will be built unless the owner or the school's HR changes them.
 - **GUESS** (enforced by the ERP, plan T4, 2026-12-03) — The form asks: full name, phone, email (all required), national ID (optional), a CV
   (**PDF or Word .docx, up to 5 MB**, required), the job's questions, an optional note, and a
   **consent** box linking to the privacy notice. Nothing is sent without the consent.
+- **DECIDED** (lead, 2026-12-03; enforced, plan T4) — A CV is judged by **what the file is**, not
+  its name. A Word file is refused when it could do anything on HR's computer: macros, embedded
+  objects or controls, or anything it would fetch from outside (a remote template, an external
+  picture or frame) — links in the text, such as LinkedIn or an email address, are fine. A file that
+  is damaged, oversized inside, or built to confuse a reader is refused too. A Word CV is always
+  downloaded (as `APP-0012.docx`), never opened in the browser.
 - **GUESS** — After sending, the applicant sees only a **confirmation on screen**: "we received your
   application; if you're shortlisted we'll contact you by phone or email". No account, no tracking
   page. **Emails to applicants are Planned** (they need email sending, not set up yet).
