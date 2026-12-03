@@ -946,6 +946,16 @@ phase live in `docs/build-log/`.
   The application shows its employee with active/inactive. Cold review: nothing blocking; its fixes
   (audit field label, an out-of-stage scope e2e, employee status) are in.
 
+- 2026-12-04 — Merged into `dev`: **#385 recruitment T7, retention and settings** — the nightly purge
+  (03:15 Cairo, under the lock): Rejected/Withdrawn applications wiped N months after the latest decision
+  (month ends clamped), each in its own transaction, CV removed after commit with a nightly retry; an
+  orphan-CV sweep (files over 24 h with no row) with a **safety valve** — it stops and fails the run when
+  no row knows any CV or it would delete more than 50 files or 10% of the folder (a restore out of step);
+  `job_runs.summary` for counts. Settings `GET`/`PUT /recruitment/settings`: a changed notice or retention
+  makes a new notice version, an identical save writes nothing. Delete now's CV removal now retries
+  instead of silently leaving the file. Cold review: nothing blocking; its fixes are in.
+- 2026-12-04 — **Wave 4 started:** T13 Settings → Recruitment (after T7).
+
 ## Next up
 
 - **Contracts round 3** (owner, 2026-11-24): fix the rest of the time-walk review's findings (B1 done in
