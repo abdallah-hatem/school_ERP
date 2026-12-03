@@ -158,15 +158,32 @@ export function decidedAtAfter(from: ApplicationStage, to: ApplicationStage, now
  */
 export function availableActions(row: PipelineRow & { deleted: boolean; jobArchived: boolean }): ApplicationActions {
   const decided = isDecisionLeft(row.stage);
-  if (row.deleted) return { moves: [], reject: false, withdraw: false, reopen: false, deleteNow: false };
-  if (row.jobArchived) return { moves: [], reject: false, withdraw: false, reopen: false, deleteNow: decided };
+  const none = { moves: [], reject: false, withdraw: false, reopen: false, createEmployee: false };
+  if (row.deleted) return { ...none, deleteNow: false };
+  if (row.jobArchived) return { ...none, deleteNow: decided };
   return {
     moves: MOVES[row.stage].filter((to) => !(row.stage === ApplicationStage.HIRED && to === ApplicationStage.OFFER && row.hasEmployee)),
     reject: canDecideFrom(row.stage),
     withdraw: canDecideFrom(row.stage),
     reopen: decided,
     deleteNow: decided,
+    createEmployee: createEmployeeOutcome(row).kind === 'apply',
   };
+}
+
+// ── Hired → employee (plan T6) ──────────────────────────────────────────────
+
+/**
+ * Whether an employee record may be created from the application now (spec → Hired → employee):
+ * already linked → 409 `APPLICATION_ALREADY_LINKED` (the second save; checked first, so a repeat
+ * always reads as that); not Hired → 409 `APPLICATION_NOT_HIRED`; else it may — always, with no
+ * waiting for a start day (G-2: the employee form's hire-date rule decides at save). The deleted and
+ * archived checks come before this (`PipelineService.lockForWrite`).
+ */
+export function createEmployeeOutcome(row: Pick<PipelineRow, 'stage' | 'hasEmployee'>): PipelineOutcome {
+  if (row.hasEmployee) return { kind: 'refuse', code: ErrorCode.APPLICATION_ALREADY_LINKED };
+  if (row.stage !== ApplicationStage.HIRED) return { kind: 'refuse', code: ErrorCode.APPLICATION_NOT_HIRED };
+  return APPLY;
 }
 
 // ── Bulk reject (G-5) ───────────────────────────────────────────────────────

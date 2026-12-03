@@ -3,6 +3,7 @@ import {
   availableActions,
   averageStars,
   canDecideFrom,
+  createEmployeeOutcome,
   decidedAtAfter,
   isOwnApplication,
   moveOutcome,
@@ -159,6 +160,7 @@ describe('the actions an application page offers', () => {
       withdraw: true,
       reopen: false,
       deleteNow: false,
+      createEmployee: false,
     });
     expect(availableActions({ ...row(S.REJECTED, { decidedFromStage: S.NEW }), ...base })).toEqual({
       moves: [],
@@ -166,6 +168,7 @@ describe('the actions an application page offers', () => {
       withdraw: false,
       reopen: true,
       deleteNow: true,
+      createEmployee: false,
     });
   });
 
@@ -174,8 +177,18 @@ describe('the actions an application page offers', () => {
     expect(availableActions({ ...row(S.HIRED), ...base }).moves).toEqual([S.OFFER]);
   });
 
+  it('G-2 — Create employee record: always on a Hired application until one exists; never elsewhere, on an archived job or a deleted one', () => {
+    expect(availableActions({ ...row(S.HIRED), ...base }).createEmployee).toBe(true);
+    expect(availableActions({ ...row(S.HIRED, { hasEmployee: true }), ...base }).createEmployee).toBe(false);
+    for (const stage of [S.NEW, S.SHORTLISTED, S.INTERVIEW, S.OFFER, S.REJECTED, S.WITHDRAWN]) {
+      expect(availableActions({ ...row(stage), ...base }).createEmployee).toBe(false);
+    }
+    expect(availableActions({ ...row(S.HIRED), deleted: false, jobArchived: true }).createEmployee).toBe(false);
+    expect(availableActions({ ...row(S.HIRED), deleted: true, jobArchived: false }).createEmployee).toBe(false);
+  });
+
   it('E29 — a deleted application offers nothing', () => {
-    const none = { moves: [], reject: false, withdraw: false, reopen: false, deleteNow: false };
+    const none = { moves: [], reject: false, withdraw: false, reopen: false, deleteNow: false, createEmployee: false };
     expect(availableActions({ ...row(S.REJECTED), deleted: true, jobArchived: false })).toEqual(none);
   });
 
@@ -186,8 +199,36 @@ describe('the actions an application page offers', () => {
       withdraw: false,
       reopen: false,
       deleteNow: true,
+      createEmployee: false,
     });
     expect(availableActions({ ...row(S.HIRED, { hasEmployee: true }), deleted: false, jobArchived: true }).deleteNow).toBe(false);
+  });
+});
+
+describe('hired → employee (plan T6)', () => {
+  it('a Hired application with no employee record may get one', () => {
+    expect(createEmployeeOutcome(row(S.HIRED))).toEqual(APPLY);
+  });
+
+  it('E33 — already linked → APPLICATION_ALREADY_LINKED (the second save), checked before the stage', () => {
+    expect(createEmployeeOutcome(row(S.HIRED, { hasEmployee: true }))).toEqual({
+      kind: 'refuse',
+      code: ErrorCode.APPLICATION_ALREADY_LINKED,
+    });
+  });
+
+  it('any stage but Hired → APPLICATION_NOT_HIRED', () => {
+    for (const stage of [S.NEW, S.SHORTLISTED, S.INTERVIEW, S.OFFER, S.REJECTED, S.WITHDRAWN]) {
+      expect(createEmployeeOutcome(row(stage))).toEqual({ kind: 'refuse', code: ErrorCode.APPLICATION_NOT_HIRED });
+    }
+  });
+
+  it('E35 — Back to offer once linked → APPLICATION_HAS_EMPLOYEE; before linking it moves', () => {
+    expect(moveOutcome(row(S.HIRED, { hasEmployee: true }), S.HIRED, S.OFFER)).toEqual({
+      kind: 'refuse',
+      code: ErrorCode.APPLICATION_HAS_EMPLOYEE,
+    });
+    expect(moveOutcome(row(S.HIRED), S.HIRED, S.OFFER)).toEqual(APPLY);
   });
 });
 

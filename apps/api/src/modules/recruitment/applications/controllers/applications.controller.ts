@@ -20,7 +20,9 @@ import {
 import { SchemaPipe } from '../../../../common/pipes/schema.pipe';
 import { Audited } from '../../../../core/audit';
 import { Permission } from '../../../../core/permissions';
+import { CreateEmployeeDto } from '../../../hr';
 import { ApplicationsService } from '../services/applications.service';
+import { HireService } from '../services/hire.service';
 import { PipelineService } from '../services/pipeline.service';
 
 /**
@@ -35,6 +37,7 @@ export class ApplicationsController {
   constructor(
     private readonly applications: ApplicationsService,
     private readonly pipeline: PipelineService,
+    private readonly hire: HireService,
   ) {}
 
   /** `?stage&search&page&limit` — one job's applications, with the count per stage. */
@@ -70,6 +73,29 @@ export class ApplicationsController {
   @Permission('recruitment.applications.view')
   get(@Param('id', ParseUUIDPipe) id: string) {
     return this.applications.get(id);
+  }
+
+  /**
+   * The Add employee form's pre-fill for a Hired application with no employee record yet (plan T6):
+   * name (in the field of its script), phone, email, national ID; the job's stage, department and job
+   * title while visible; the work system. Needs what creating it needs.
+   */
+  @Get('applications/:id/employee-draft')
+  @Permission('recruitment.applications.manage', 'hr.employees.create')
+  employeeDraft(@Param('id', ParseUUIDPipe) id: string) {
+    return this.hire.draft(id);
+  }
+
+  /**
+   * Create employee record (plan T6): HR's Add employee body and rules; the employee is created
+   * through HR's `EmployeesService` and linked, in one transaction. A second save → 409
+   * `APPLICATION_ALREADY_LINKED`.
+   */
+  @Audited('recruitment.application.employee_link')
+  @Post('applications/:id/employee')
+  @Permission('recruitment.applications.manage', 'hr.employees.create')
+  createEmployee(@Param('id', ParseUUIDPipe) id: string, @Body() dto: CreateEmployeeDto) {
+    return this.hire.createEmployee(id, dto);
   }
 
   /** A pipeline move with the stage the screen showed; the interview's date and place only to Interview. */

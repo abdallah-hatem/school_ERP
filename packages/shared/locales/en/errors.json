@@ -112,6 +112,7 @@
   "APPLICATIONS_NOT_REJECTABLE": "Nothing was rejected: some selected applications were hired, withdrawn or moved since the list loaded. Reload it and try again.",
   "APPLICATION_ALREADY_LINKED": "An employee record was already created from this application.",
   "APPLICATION_HAS_EMPLOYEE": "This applicant already has an employee record, so the application can’t go back to offer.",
+  "APPLICATION_NOT_HIRED": "An employee record can be created only from a hired application.",
   "APPLICATION_DELETED": "This application was deleted.",
   "OWN_APPLICATION": "You can’t act on your own application.",
   "AUDIT_NOT_RECORDED": "The change could not be recorded in the activity log, so it was not saved. Please try again.",
