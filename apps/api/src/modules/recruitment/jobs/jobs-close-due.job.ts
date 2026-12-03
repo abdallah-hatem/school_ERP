@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { AuditEntityType, JobClosedHow, JobStatus, schoolDayOf, type IsoDate } from '@school-erp/shared';
 import { toIsoDate } from '../../../common/utils/dates.util';
 import { AuditService } from '../../../core/audit';
-import { ScheduledJob, type JobHandler } from '../../../core/jobs';
+import { jobFailureText, ScheduledJob, type JobHandler } from '../../../core/jobs';
 import { NotificationsService } from '../../../core/notifications';
 import { AfterCommit } from '../../../database/transactions';
 import {
@@ -14,18 +14,6 @@ import {
 import { JobsRepository } from './repositories/jobs.repository';
 
 export const RECRUITMENT_CLOSE_DUE_JOB = 'recruitment.jobs.close_due';
-
-/**
- * One job's failure for the run's record: the error's kind, its code (Prisma's `P2002`…) and where
- * it was thrown — not its message, which may quote a value it saw (a title), and the record keeps
- * ids and codes only (Errors). The thrown error itself is the summary below, with no values either.
- */
-function failureText(e: unknown): string {
-  if (!(e instanceof Error)) return 'a non-Error value';
-  const code = (e as { code?: unknown }).code;
-  const frames = (e.stack ?? '').split('\n').filter((l) => l.trimStart().startsWith('at '));
-  return [`${e.name}${typeof code === 'string' ? ` (${code})` : ''}`, ...frames].join('\n');
-}
 
 /**
  * The nightly deadline close (§12, spec → F5, plan T3), at 00:05 school time (Africa/Cairo): every
@@ -71,7 +59,7 @@ export class JobsCloseDueJob implements JobHandler {
         if (await this.afterCommit.inTransaction(() => this.closeOne(id, today, now))) closed++;
       } catch (e) {
         failed.push(id);
-        stacks.push(`job ${id}: ${failureText(e)}`);
+        stacks.push(`job ${id}: ${jobFailureText(e)}`);
       }
     }
     if (closed) this.logger.log(`${closed} job(s) closed at their deadline (${today})`);

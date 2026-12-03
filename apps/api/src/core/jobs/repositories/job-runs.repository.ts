@@ -8,6 +8,8 @@ export interface NewJobRun {
   finishedAt: Date;
   status: JobRunStatus;
   error: string | null;
+  /** What the run did (counts and ids), when the job reported it. */
+  summary?: string | null;
 }
 
 /**

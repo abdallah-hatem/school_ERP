@@ -12,9 +12,12 @@ import { RecruitmentFileAccess } from './access/recruitment-file-access';
 import { RecruitmentNotificationScopes } from './access/recruitment-notification-scopes';
 import { ApplicationIntakeRepository } from './applications/repositories/application-intake.repository';
 import { ApplicationRecordsRepository } from './applications/repositories/application-records.repository';
+import { ApplicationsPurgeJob } from './applications/applications-purge.job';
 import { ApplicationsController } from './applications/controllers/applications.controller';
 import { ApplicationsRepository } from './applications/repositories/applications.repository';
+import { RetentionRepository } from './applications/repositories/retention.repository';
 import { ApplicationCvService } from './applications/services/application-cv.service';
+import { CvFileRemover } from './applications/services/cv-file-remover';
 import { ApplicationsService } from './applications/services/applications.service';
 import { HireService } from './applications/services/hire.service';
 import { PipelineService } from './applications/services/pipeline.service';
@@ -23,6 +26,9 @@ import { JobsController } from './jobs/controllers/jobs.controller';
 import { JobsCloseDueJob } from './jobs/jobs-close-due.job';
 import { JobsRepository } from './jobs/repositories/jobs.repository';
 import { JobsService } from './jobs/services/jobs.service';
+import { RecruitmentSettingsController } from './settings/recruitment-settings.controller';
+import { RecruitmentSettingsRepository } from './settings/recruitment-settings.repository';
+import { RecruitmentSettingsService } from './settings/recruitment-settings.service';
 import { ApplicationUploadGuard } from './website-api/application-upload.guard';
 import { WebsiteApiController } from './website-api/controllers/website-api.controller';
 import { WebsiteApiRepository } from './website-api/repositories/website-api.repository';
@@ -41,7 +47,7 @@ import { WebsiteLimitSettingsSource } from './website-api/website-limit-settings
  * pipeline (`ApplicationsService` reads, `PipelineService` writes); T6 hired → employee
  * (`HireService`: HR's `EmployeesService.create` under `PipelineService.lockForWrite`); T9 the
  * careers website's internal API (`website-api/`: `@ServiceKey` routes on the internal listener); T3
- * the deadline close. The rest join task by task (T7 retention and settings).
+ * the deadline close; T7 the nightly retention purge and Settings → Recruitment.
  */
 @Module({
   imports: [PermissionsModule, AuditModule, SettingsModule, NotificationsModule, WebsiteRateLimitModule, HrModule],
@@ -52,6 +58,8 @@ import { WebsiteLimitSettingsSource } from './website-api/website-limit-settings
     ApplicationsController,
     // the careers website's internal API (T9)
     WebsiteApiController,
+    // Settings → Recruitment (T7)
+    RecruitmentSettingsController,
   ],
   providers: [
     // who sees which jobs (§2): the job's stage; one's own application (G-6)
@@ -76,8 +84,16 @@ import { WebsiteLimitSettingsSource } from './website-api/website-limit-settings
     PipelineService,
     // hired → employee (T6): HR's exported EmployeesService, in the request's transaction
     HireService,
+    // deletes a deleted application's CV file, then its link (Delete now and the purge, T7)
+    CvFileRemover,
     // the nightly deadline close, 00:05 (T3)
     JobsCloseDueJob,
+    // the nightly retention purge, 03:15, and its orphan-CV sweep (T7)
+    RetentionRepository,
+    ApplicationsPurgeJob,
+    // Settings → Recruitment (T7)
+    RecruitmentSettingsRepository,
+    RecruitmentSettingsService,
     // the careers website's internal API (T9); the G-22 limits its rate-limit bucket reads
     WebsiteApiRepository,
     WebsiteApiService,
