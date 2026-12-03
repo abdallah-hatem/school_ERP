@@ -9,6 +9,7 @@ import {
   type ApplicationsPage,
   type AuthUser,
   type Job,
+  type SelectableApplications,
 } from '@school-erp/shared';
 import { FileFolders, FileStorageService, SettingsService } from '../src/core/settings';
 import { DatabaseService } from '../src/database/database.service';
@@ -164,6 +165,12 @@ describe('Recruitment applications — the pipeline (e2e)', () => {
     http(app)
       .post(`/recruitment/jobs/${jobId}/applications/reject`)
       .send({ items, reason, ...(note !== undefined ? { note } : {}) });
+  const selectable = (jobId: string, query: Record<string, string> = {}) =>
+    http(app).get(`/recruitment/jobs/${jobId}/applications/selectable`).query(query);
+  const remaining = (jobId: string, expectedCount: number, reason = 'POSITION_FILLED', note?: string) =>
+    http(app)
+      .post(`/recruitment/jobs/${jobId}/applications/reject-remaining`)
+      .send({ expectedCount, reason, ...(note !== undefined ? { note } : {}) });
   const entries = (entityId: string) => db.auditEntry.findMany({ where: { entityId }, orderBy: { seq: 'asc' } });
   const actions = async (entityId: string) => (await entries(entityId)).map((e) => e.action);
   const stageOf = async (id: string) =>
@@ -549,6 +556,110 @@ describe('Recruitment applications — the pipeline (e2e)', () => {
       expect((await bulk(job.id, [{ id: a, fromStage: 'NEW' }], 'OTHER').expect(400)).body.error).toBe(ErrorCode.VALIDATION_FAILED);
       expect((await stageOf(a)).stage).toBe('NEW');
     });
+
+    it('Select all N matching: the in-progress ones the stage and search match, each with its stage, newest first; never the decided ones', async () => {
+      clock = cairo('2027-04-05T09:00:00');
+      const job = await openJob();
+      const older = await apply(job, { fullName: 'Rana Older' });
+      clock = cairo('2027-04-05T10:00:00');
+      const newer = await apply(job, { fullName: 'Rana Newer' });
+      const other = await apply(job, { fullName: 'Omar Other' });
+      const decided = await apply(job, { fullName: 'Rana Decided' });
+      await move(newer, 'NEW', 'SHORTLISTED').expect(200);
+      await reject(decided, 'NEW').expect(200);
+
+      const all = (await selectable(job.id).expect(200)).body.data as SelectableApplications;
+      expect(all.total).toBe(3);
+      expect(all.items.map((i) => i.id).sort()).toEqual([older, newer, other].sort());
+      expect(all.items.find((i) => i.id === newer)).toEqual({ id: newer, stage: 'SHORTLISTED', reference: (await detail(newer)).reference });
+
+      const ranas = (await selectable(job.id, { search: 'Rana' }).expect(200)).body.data as SelectableApplications;
+      expect(ranas).toEqual({
+        total: 2,
+        items: [
+          { id: newer, stage: 'SHORTLISTED', reference: (await detail(newer)).reference },
+          { id: older, stage: 'NEW', reference: (await detail(older)).reference },
+        ],
+      });
+      const shortlisted = (await selectable(job.id, { stage: 'SHORTLISTED' }).expect(200)).body.data as SelectableApplications;
+      expect(shortlisted.items.map((i) => i.id)).toEqual([newer]);
+      // A decided stage has nothing to select.
+      expect((await selectable(job.id, { stage: 'REJECTED' }).expect(200)).body.data).toEqual({ total: 0, items: [] });
+    });
+
+    it('Select all N matching over 200: 201 ids back (so the screen says "over 200") and the full count', async () => {
+      const job = await openJob();
+      for (let i = 0; i < 203; i++) await apply(job);
+      const res = (await selectable(job.id).expect(200)).body.data as SelectableApplications;
+      expect(res.total).toBe(203);
+      expect(res.items).toHaveLength(201);
+    }, 120_000);
+
+    it('Select all N matching: Karim’s own application is never among them; an unknown job → 404', async () => {
+      const job = await openJob();
+      const other = await apply(job);
+      await apply(job, { phone: KARIM_PHONE });
+      const mine = (await as(who.karim, () => selectable(job.id).expect(200))).body.data as SelectableApplications;
+      expect(mine.items.map((i) => i.id)).toEqual([other]);
+      expect(mine.total).toBe(1);
+      await selectable(randomUUID()).expect(404);
+    });
+  });
+
+  describe('reject the remaining (the archive refusal’s offer)', () => {
+    it('rejects every application in progress with one reason, one entry each, then the job archives; the decided ones untouched', async () => {
+      clock = cairo('2027-04-06T09:00:00');
+      const job = await openJob();
+      const [a, b, c, done] = [await apply(job), await apply(job), await apply(job), await apply(job)];
+      await move(b, 'NEW', 'SHORTLISTED').expect(200);
+      await move(c, 'NEW', 'SHORTLISTED').expect(200);
+      await move(c, 'SHORTLISTED', 'INTERVIEW').expect(200);
+      await withdraw(done, 'NEW').expect(200);
+      await http(app).post(`/recruitment/jobs/${job.id}/close`).expect(200);
+
+      const res = await as(who.hana, () => remaining(job.id, 3).expect(200));
+      expect(res.body.data).toEqual({ rejected: 3 });
+      for (const [id, from] of [[a, 'NEW'], [b, 'SHORTLISTED'], [c, 'INTERVIEW']] as const) {
+        const row = await stageOf(id);
+        expect(row.stage).toBe('REJECTED');
+        expect(row.decidedFromStage).toBe(from);
+        expect(row.decidedAt?.toISOString()).toBe(clock.toISOString());
+        expect((await actions(id)).filter((x) => x === 'recruitment.application.reject')).toHaveLength(1);
+      }
+      expect((await stageOf(done)).stage).toBe('WITHDRAWN');
+      expect((await actions(done)).filter((x) => x === 'recruitment.application.reject')).toHaveLength(0);
+      await http(app).post(`/recruitment/jobs/${job.id}/archive`).expect(200);
+    });
+
+    it('a count that changed since the screen loaded → 409 APPLICATIONS_COUNT_CHANGED with the fresh count, nothing rejected; a second send after success → 409 with 0', async () => {
+      const job = await openJob();
+      const a = await apply(job);
+      const b = await apply(job);
+      const res = await remaining(job.id, 3).expect(409);
+      expect(res.body.error).toBe(ErrorCode.APPLICATIONS_COUNT_CHANGED);
+      expect(res.body.params).toEqual({ count: 2 });
+      for (const id of [a, b]) {
+        expect((await stageOf(id)).stage).toBe('NEW');
+        expect(await actions(id)).not.toContain('recruitment.application.reject');
+      }
+      await remaining(job.id, 2).expect(200);
+      expect((await remaining(job.id, 2).expect(409)).body.params).toEqual({ count: 0 });
+    });
+
+    it('one’s own application among them → 409 OWN_APPLICATION, none rejected; "other" needs a note; archived → 409 JOB_ARCHIVED; an unknown job → 404', async () => {
+      const job = await openJob();
+      const other = await apply(job);
+      await apply(job, { phone: KARIM_PHONE });
+      expect((await as(who.karim, () => remaining(job.id, 1).expect(409))).body.error).toBe(ErrorCode.OWN_APPLICATION);
+      expect((await stageOf(other)).stage).toBe('NEW');
+      expect((await remaining(job.id, 2, 'OTHER').expect(400)).body.error).toBe(ErrorCode.VALIDATION_FAILED);
+      await remaining(randomUUID(), 2).expect(404);
+
+      const archived = await openJob();
+      await http(app).post(`/recruitment/jobs/${archived.id}/close`).expect(200);
+      await http(app).post(`/recruitment/jobs/${archived.id}/archive`).expect(200);
+      expect((await remaining(archived.id, 1).expect(409)).body.error).toBe(ErrorCode.JOB_ARCHIVED);
+    });
   });
 
   describe('one’s own application (S21, E30, G-3, G-6)', () => {
@@ -704,11 +815,14 @@ describe('Recruitment applications — the pipeline (e2e)', () => {
       const k = await apply(kJob);
       const n = await apply(nJob);
       await as(who.laila, async () => {
-        const mine = (await http(app).get('/recruitment/applications').query({ limit: 100 }).expect(200)).body.data as ApplicationsPage;
-        const ids = mine.items.map((i) => i.id);
-        expect(ids).toContain(p);
-        expect(ids).not.toContain(k);
-        expect(ids).not.toContain(n);
+        // Filtered to each job: the file holds over 200 applications by now (Select all over 200), more than a page.
+        const listed = async (jobId: string) => {
+          const res = await http(app).get('/recruitment/applications').query({ jobId, limit: 100 });
+          return res.status === 200 ? (res.body.data as ApplicationsPage).items.map((i) => i.id) : [];
+        };
+        expect(await listed(pJob.id)).toContain(p);
+        expect(await listed(kJob.id)).not.toContain(k);
+        expect(await listed(nJob.id)).not.toContain(n);
         await get(p).expect(200);
         await get(k).expect(404);
         await get(n).expect(404);

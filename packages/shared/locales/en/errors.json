@@ -110,6 +110,14 @@
   "APPLICATION_STAGE_CHANGED": "{by} moved this to {stage}. Reload to see it.",
   "APPLICATION_MOVE_NOT_ALLOWED": "This application can’t be moved there from its stage.",
   "APPLICATIONS_NOT_REJECTABLE": "Nothing was rejected: some selected applications were hired, withdrawn or moved since the list loaded. Reload it and try again.",
+  "APPLICATIONS_COUNT_CHANGED": {
+    "zero": "Nothing was rejected: no application is in progress now. Reload to see the job.",
+    "one": "Nothing was rejected: {count} application is in progress now, not the number shown. Reload and try again.",
+    "two": "Nothing was rejected: {count} applications are in progress now, not the number shown. Reload and try again.",
+    "few": "Nothing was rejected: {count} applications are in progress now, not the number shown. Reload and try again.",
+    "many": "Nothing was rejected: {count} applications are in progress now, not the number shown. Reload and try again.",
+    "other": "Nothing was rejected: {count} applications are in progress now, not the number shown. Reload and try again."
+  },
   "APPLICATION_ALREADY_LINKED": "An employee record was already created from this application.",
   "APPLICATION_HAS_EMPLOYEE": "This applicant already has an employee record, so the application can’t go back to offer.",
   "APPLICATION_NOT_HIRED": "An employee record can be created only from a hired application.",

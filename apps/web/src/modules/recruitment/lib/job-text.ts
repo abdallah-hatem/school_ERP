@@ -51,7 +51,7 @@ export function deadlineState(
   return { kind: 'left', days, soon: days <= DEADLINE_SOON_DAYS };
 }
 
-export type JobActionId = 'edit' | 'publish' | 'close' | 'reopen' | 'archive' | 'copy' | 'delete';
+export type JobActionId = 'edit' | 'publish' | 'close' | 'reopen' | 'rejectRemaining' | 'archive' | 'copy' | 'delete';
 
 /** One action a job's row offers: absent when its status doesn't allow it; disabled with the reason when it can't run yet. */
 export interface JobAbility {
@@ -69,11 +69,14 @@ export interface JobAbility {
  * Copy; Closed — Edit, Reopen, Archive, Copy; Archived — Copy only (fully read-only, G-1).
  * None refuses on click: Publish waits, with what is missing, until the API says the draft is
  * `publishable` (every field publishing needs, a deadline not passed); Archive waits while
- * applications are in progress or a hire has no employee record (G-1).
+ * applications are in progress or a hire has no employee record (G-1). While applications are in
+ * progress a Closed job also offers **Reject the remaining N** (plan T11, spec → Status: the bulk
+ * reject dialog with "position filled", then archive) to whoever may also manage applications —
+ * greyed past 200, which one bulk reject can't take (G-5).
  */
 export function jobAbilities(
   job: Pick<JobListItem, 'status' | 'deadline' | 'applications' | 'publishable' | 'publishMissing' | 'hiredWithoutEmployee'>,
-  { manage, today }: { manage: boolean; today: IsoDate },
+  { manage, today, rejectApplications = false }: { manage: boolean; today: IsoDate; rejectApplications?: boolean },
 ): JobAbility[] {
   if (!manage) return [];
   switch (job.status) {
@@ -96,7 +99,11 @@ export function jobAbilities(
           : job.hiredWithoutEmployee > 0
             ? { key: 'recruitment.jobs.reasons.archiveHires', values: { count: job.hiredWithoutEmployee } }
             : undefined;
-      return [{ id: 'edit' }, { id: 'reopen' }, { id: 'archive', blocked }, { id: 'copy' }];
+      const remaining: JobAbility[] =
+        rejectApplications && inProgress > 0
+          ? [{ id: 'rejectRemaining' }]
+          : [];
+      return [{ id: 'edit' }, { id: 'reopen' }, ...remaining, { id: 'archive', blocked }, { id: 'copy' }];
     }
     case JobStatus.ARCHIVED:
       return [{ id: 'copy' }];

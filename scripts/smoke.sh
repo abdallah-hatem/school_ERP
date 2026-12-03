@@ -78,7 +78,8 @@ SEED_ADMIN_PASSWORD="$(openssl rand -hex 16)"
 export SEED_ADMIN_PASSWORD
 jwt_secret="$(openssl rand -hex 32)"
 # The website's service key for this run (≥ 32 bytes, ≥ 16 different characters): the API accepts
-# it on its internal listener, the website sends it (apps/website/src/lib/erp.ts).
+# it on its internal listener, the website sends it (apps/website/src/lib/erp.ts), and the web specs
+# submit applications with it (apps/web/e2e/support/recruitment-applications.ts).
 website_key="$(openssl rand -base64 48 | tr -d '\n/+=')"
 
 step "database ${db}"
@@ -170,6 +171,7 @@ report() {
 step "running the specs"
 set +e
 (cd "$root/apps/web" && BASE_URL="http://localhost:${web_port}" API_URL="http://localhost:${api_port}" \
+  INTERNAL_API_URL="http://127.0.0.1:${api_internal_port}" WEBSITE_SERVICE_KEY="$website_key" \
   pnpm exec playwright test "$@") >"$logs/playwright.log" 2>&1
 status=$?
 set -e
