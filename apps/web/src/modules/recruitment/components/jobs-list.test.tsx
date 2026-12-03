@@ -119,8 +119,8 @@ describe('Jobs list — the actions each status offers', () => {
     renderList([draft, open], sessionWithout('recruitment.jobs.manage'));
     expect(screen.queryByRole('link', { name: 'New job' })).toBeNull();
     expect(screen.queryAllByRole('button', { name: /^Actions for/ })).toHaveLength(0);
-    // The title is plain text: there is nothing to edit.
-    expect(screen.queryAllByRole('link', { name: 'Open job' })).toHaveLength(0);
+    // The title opens the job's page (to read it), never the form.
+    expect(screen.getAllByRole('link', { name: 'Open job' })[0]?.getAttribute('href')).toBe(`/en/recruitment/jobs/${open.id}`);
   });
 
   it('the filters show only to whoever may read their lists (a stage head has stages, not HR’s departments)', () => {

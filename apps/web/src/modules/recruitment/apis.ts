@@ -2,6 +2,14 @@
 
 import {
   PAGINATION,
+  type Application,
+  type ApplicationDeleteNowInput,
+  type ApplicationMoveInput,
+  type ApplicationRejectInput,
+  type ApplicationStage,
+  type ApplicationsPage,
+  type BulkRejectInput,
+  type BulkRejectResult,
   type Department,
   type Job,
   type JobEditInput,
@@ -15,7 +23,8 @@ import {
 } from '@school-erp/shared';
 import { apiFetch } from '@/lib/api';
 import { handleResponse } from '@/lib/handleResponse';
-import { JOBS_TAG, LISTS_TAGS } from './lib/cache-tags';
+import { APPLICATIONS_TAG, JOBS_TAG, LISTS_TAGS } from './lib/cache-tags';
+import type { ApplicationsQuery } from './lib/applications-query';
 import type { JobsListQuery } from './lib/list-query';
 
 /*
@@ -111,6 +120,133 @@ export async function REOPEN_JOB(id: Uuid, body: JobReopenInput) {
 /** `POST /recruitment/jobs/:id/archive` — Closed → Archived, refused while applications are in progress. */
 export async function ARCHIVE_JOB(id: Uuid) {
   const response = await apiFetch<Job>(`${jobPath(id)}/archive`, { method: 'POST', revalidateTags: [JOBS_TAG] });
+  return handleResponse({ response });
+}
+
+// ── Applications (plan T5's API) ────────────────────────────────────────────
+// Every application write changes its job's counts too: it expires both tags.
+
+const applicationPath = (id: Uuid) => `/recruitment/applications/${encodeURIComponent(id)}`;
+const APPLICATION_WRITE_TAGS = [APPLICATIONS_TAG, JOBS_TAG];
+
+/**
+ * `GET /recruitment/jobs/:id/applications?stage&search&page&limit` — one page of the job's
+ * applications (one's own left out, G-6) and the count per stage over the whole search.
+ */
+export async function GET_JOB_APPLICATIONS(jobId: Uuid, query: Partial<ApplicationsQuery> = {}) {
+  const response = await apiFetch<ApplicationsPage>(`${jobPath(jobId)}/applications`, {
+    method: 'GET',
+    params: {
+      stage: query.stage,
+      search: query.search || undefined,
+      page: n(query.page),
+      limit: n(query.limit),
+    },
+    next: { tags: [APPLICATIONS_TAG] },
+  });
+  return handleResponse({ response, showErrorToast: false });
+}
+
+/**
+ * The job's applications still in progress (new through offer), each with the stage it is in — what
+ * "Reject the remaining N" sends. One stage and one page at a time from the API (at most `max`).
+ */
+export async function GET_IN_PROGRESS_APPLICATIONS(jobId: Uuid, stages: readonly ApplicationStage[], max: number) {
+  const items: { id: Uuid; fromStage: ApplicationStage }[] = [];
+  for (const stage of stages) {
+    for (let page = 1; items.length <= max; page++) {
+      const res = await GET_JOB_APPLICATIONS(jobId, { stage, page, limit: PAGINATION.maxLimit });
+      if (!res.success || !res.data) return { success: false as const, items: [] };
+      for (const row of res.data.items) items.push({ id: row.id, fromStage: row.stage });
+      if (page * PAGINATION.maxLimit >= res.data.total) break;
+    }
+  }
+  return { success: true as const, items };
+}
+
+/** `GET /recruitment/applications/:id` — 404 outside the caller's reach and for their own (G-6). */
+export async function GET_APPLICATION(id: Uuid) {
+  const response = await apiFetch<Application>(applicationPath(id), { method: 'GET', next: { tags: [APPLICATIONS_TAG] } });
+  return handleResponse({ response, showErrorToast: false });
+}
+
+/** `POST /recruitment/applications/:id/move` — with the stage the screen showed; Interview may carry its date and place. */
+export async function MOVE_APPLICATION(id: Uuid, body: ApplicationMoveInput) {
+  const response = await apiFetch<Application>(`${applicationPath(id)}/move`, {
+    method: 'POST',
+    body: body as Record<string, unknown>,
+    revalidateTags: APPLICATION_WRITE_TAGS,
+  });
+  return handleResponse({ response });
+}
+
+/** `POST /recruitment/applications/:id/reject` — a reason (Other needs a note, G-7). */
+export async function REJECT_APPLICATION(id: Uuid, body: ApplicationRejectInput) {
+  const response = await apiFetch<Application>(`${applicationPath(id)}/reject`, {
+    method: 'POST',
+    body: body as Record<string, unknown>,
+    revalidateTags: APPLICATION_WRITE_TAGS,
+  });
+  return handleResponse({ response });
+}
+
+/** `POST /recruitment/applications/:id/withdraw` — the applicant said so (by phone, in person). */
+export async function WITHDRAW_APPLICATION(id: Uuid, fromStage: ApplicationStage) {
+  const response = await apiFetch<Application>(`${applicationPath(id)}/withdraw`, {
+    method: 'POST',
+    body: { fromStage },
+    revalidateTags: APPLICATION_WRITE_TAGS,
+  });
+  return handleResponse({ response });
+}
+
+/** `POST /recruitment/applications/:id/reopen` — back to the stage it left (G-8). */
+export async function REOPEN_APPLICATION(id: Uuid, fromStage: ApplicationStage) {
+  const response = await apiFetch<Application>(`${applicationPath(id)}/reopen`, {
+    method: 'POST',
+    body: { fromStage },
+    revalidateTags: APPLICATION_WRITE_TAGS,
+  });
+  return handleResponse({ response });
+}
+
+/** `POST /recruitment/applications/:id/notes` — append-only (no edit, no delete). */
+export async function ADD_APPLICATION_NOTE(id: Uuid, text: string) {
+  const response = await apiFetch<Application>(`${applicationPath(id)}/notes`, {
+    method: 'POST',
+    body: { text },
+    revalidateTags: [APPLICATIONS_TAG],
+  });
+  return handleResponse({ response });
+}
+
+/** `PUT /recruitment/applications/:id/rating` — one's own 1–5 stars, or null to clear them. */
+export async function RATE_APPLICATION(id: Uuid, stars: number | null) {
+  const response = await apiFetch<Application>(`${applicationPath(id)}/rating`, {
+    method: 'PUT',
+    body: { stars },
+    revalidateTags: [APPLICATIONS_TAG],
+  });
+  return handleResponse({ response });
+}
+
+/** `POST /recruitment/applications/:id/delete-now` — a rejected or withdrawn one, with the reason (G-23). */
+export async function DELETE_APPLICATION_NOW(id: Uuid, body: ApplicationDeleteNowInput) {
+  const response = await apiFetch<Application>(`${applicationPath(id)}/delete-now`, {
+    method: 'POST',
+    body: body as Record<string, unknown>,
+    revalidateTags: APPLICATION_WRITE_TAGS,
+  });
+  return handleResponse({ response });
+}
+
+/** `POST /recruitment/jobs/:id/applications/reject` — bulk (G-5): at most 200, all or nothing. */
+export async function BULK_REJECT_APPLICATIONS(jobId: Uuid, body: BulkRejectInput) {
+  const response = await apiFetch<BulkRejectResult>(`${jobPath(jobId)}/applications/reject`, {
+    method: 'POST',
+    body: body as Record<string, unknown>,
+    revalidateTags: APPLICATION_WRITE_TAGS,
+  });
   return handleResponse({ response });
 }
 

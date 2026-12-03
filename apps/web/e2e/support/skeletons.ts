@@ -4,6 +4,7 @@ import { AccountingPayrollStatus, monthOf, PAGINATION, PayrollStatus, PenaltySta
 import { join } from 'node:path';
 import { Api } from './api';
 import { penaltiesListPath } from './penalties';
+import { skeletonApplication } from './recruitment-applications';
 import { skeletonJobs } from './recruitment-jobs';
 import { SKELETON_SCREENS, type SkeletonScreenName } from './skeleton-screens';
 import { diff, tolerance, type MeasuredBlock } from './skeleton-diff';
@@ -293,7 +294,10 @@ async function readPaths(): Promise<Record<SkeletonScreenName, string | null>> {
     // A draft with no questions, kept for this check (Recruitment → Jobs, plan T10): the list has a
     // row to trace, and its form loads in the shape the skeleton draws.
     const jobs = await skeletonJobs(api);
-    const e = `/employees/${employee.id}`;
+    // An Open job with one New application, kept for this check (plan T11): its page's tabs and the
+    // application's page load in the shape their skeletons draw.
+    const applied = await skeletonApplication(api);
+    const e =`/employees/${employee.id}`;
     return {
       dashboard: '',
       employees: '/employees',
@@ -309,6 +313,11 @@ async function readPaths(): Promise<Record<SkeletonScreenName, string | null>> {
       'recruitment-job-new': '/recruitment/jobs/new',
       'recruitment-job-edit': `/recruitment/jobs/${jobs.draft.id}/edit`,
       'recruitment-job-edit-open': `/recruitment/jobs/${jobs.open.id}/edit`,
+      'recruitment-job': `/recruitment/jobs/${applied.job.id}`,
+      'recruitment-job-details': `/recruitment/jobs/${applied.job.id}/details`,
+      'recruitment-job-history': `/recruitment/jobs/${applied.job.id}/history`,
+      'recruitment-application': `/recruitment/applications/${applied.application.id}`,
+      'recruitment-application-history': `/recruitment/applications/${applied.application.id}/history`,
       // The newest month with penalties: the list opens on the current month, empty on its first
       // days (the phone pass records none) — an empty list is a state the skeleton can't know.
       penalties: await penaltiesListPath(api),

@@ -43,6 +43,10 @@ export const APPLICATION_LIST_SELECT = {
   decidedAt: true,
   deletedAt: true,
   employeeId: true,
+  // The CV on the list's rows too (attachments show on rows).
+  cvUrl: true,
+  cvMimeType: true,
+  cvSizeBytes: true,
   job: { select: JOB_REF_SELECT },
 } satisfies Prisma.RecruitmentApplicationSelect;
 
@@ -53,9 +57,6 @@ export const APPLICATION_SELECT = {
   ...APPLICATION_LIST_SELECT,
   nationalId: true,
   note: true,
-  cvUrl: true,
-  cvMimeType: true,
-  cvSizeBytes: true,
   language: true,
   consentAt: true,
   privacyNoticeVersion: true,

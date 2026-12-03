@@ -156,6 +156,11 @@ export interface ApplicationListItem {
   decidedAt: IsoDateTime | null;
   deletedAt: IsoDateTime | null;
   rating: ApplicationRatingSummary;
+  /**
+   * The CV's address (the sensitive files route: each opening recorded, saved as `APP-0012.pdf`),
+   * shown on the row as on the page; null once deleted.
+   */
+  cv: { url: string; mimeType: string | null; sizeBytes: number | null } | null;
 }
 
 /**
@@ -222,8 +227,6 @@ export interface Application extends ApplicationListItem {
   language: string;
   consentAt: IsoDateTime;
   privacyNoticeVersion: number;
-  /** The CV's address (opens through the sensitive files route, each opening recorded); null once deleted. */
-  cv: { url: string; mimeType: string | null; sizeBytes: number | null } | null;
   rejectionReason: RejectionReason | null;
   rejectionNote: string | null;
   interviewAt: IsoDateTime | null;

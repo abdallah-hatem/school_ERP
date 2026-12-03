@@ -43,6 +43,8 @@ function listItem(row: ApplicationListRow, stars: readonly number[]): Applicatio
     decidedAt: iso(row.decidedAt),
     deletedAt: iso(row.deletedAt),
     rating: { average: averageStars(stars), count: stars.length },
+    // A deleted application's CV opens for nobody, even while its file waits to be removed.
+    cv: row.cvUrl && !row.deletedAt ? { url: row.cvUrl, mimeType: row.cvMimeType, sizeBytes: row.cvSizeBytes } : null,
   };
 }
 
@@ -121,8 +123,6 @@ export class ApplicationsService {
       language: row.language,
       consentAt: row.consentAt.toISOString(),
       privacyNoticeVersion: row.privacyNoticeVersion,
-      // A deleted application's CV opens for nobody, even while its file waits to be removed.
-      cv: row.cvUrl && !row.deletedAt ? { url: row.cvUrl, mimeType: row.cvMimeType, sizeBytes: row.cvSizeBytes } : null,
       rejectionReason: row.rejectionReason,
       rejectionNote: row.rejectionNote,
       interviewAt: iso(row.interviewAt),

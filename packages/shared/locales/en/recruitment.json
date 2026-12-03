@@ -128,7 +128,15 @@
       "reopen": "Reopen",
       "archive": "Archive",
       "copy": "Copy as new draft",
-      "delete": "Delete draft"
+      "delete": "Delete draft",
+      "rejectRemaining": {
+        "zero": "Reject the remaining",
+        "one": "Reject the remaining {count}",
+        "two": "Reject the remaining {count}",
+        "few": "Reject the remaining {count}",
+        "many": "Reject the remaining {count}",
+        "other": "Reject the remaining {count}"
+      }
     },
     "reasons": {
       "publishMissing": "Still missing: {fields}. Edit it to fill them in.",
@@ -148,7 +156,8 @@
         "few": "{count} hires without an employee record — create them first",
         "many": "{count} hires without an employee record — create them first",
         "other": "{count} hires without an employee record — create them first"
-      }
+      },
+      "rejectRemainingTooMany": "More than 200 are still in progress — reject them from the Applications tab, up to 200 at a time."
     },
     "confirm": {
       "publishTitle": "Publish “{title}”?",
@@ -283,6 +292,396 @@
         "publishFailed": "The job was saved as a draft, but it couldn’t be published: {reason}",
         "fixBelow": "Fix the fields marked in red first."
       }
+    },
+    "rejectRemaining": {
+      "title": {
+        "zero": "Reject the remaining applications and archive “{title}”?",
+        "one": "Reject the remaining {count} and archive “{title}”?",
+        "two": "Reject the remaining {count} and archive “{title}”?",
+        "few": "Reject the remaining {count} and archive “{title}”?",
+        "many": "Reject the remaining {count} and archive “{title}”?",
+        "other": "Reject the remaining {count} and archive “{title}”?"
+      },
+      "body": "Every application still in progress (new, shortlisted, interview or offer) is rejected with the reason below, then the job is archived and becomes read-only. Applicants are never told the reason.",
+      "submit": "Reject and archive",
+      "loadFailed": "The applications in progress couldn’t be read. Try again.",
+      "archiveFailed": "The applications were rejected, but the job couldn’t be archived: {reason}",
+      "done": {
+        "zero": "“{title}” was archived.",
+        "one": "{count} rejected and “{title}” archived.",
+        "two": "{count} rejected and “{title}” archived.",
+        "few": "{count} rejected and “{title}” archived.",
+        "many": "{count} rejected and “{title}” archived.",
+        "other": "{count} rejected and “{title}” archived."
+      }
     }
+  },
+  "jobPage": {
+    "tabs": {
+      "label": "Job sections",
+      "applications": "Applications",
+      "details": "Details",
+      "history": "History"
+    },
+    "historyDescription": "Who created, edited, published, closed, reopened or archived this job, and when.",
+    "historyEmpty": "Nothing is recorded for this job yet.",
+    "edit": "Edit",
+    "actions": "Job actions",
+    "openingsFilled": {
+      "zero": "No openings",
+      "one": "The opening is filled",
+      "two": "All {count} openings are filled",
+      "few": "All {count} openings are filled",
+      "many": "All {count} openings are filled",
+      "other": "All {count} openings are filled"
+    },
+    "closeJob": "Close job",
+    "state": {
+      "draft": "Not on the careers website yet",
+      "openUntil": "Accepting applications until {date}",
+      "openEnded": "Accepting applications until it is closed",
+      "openPassed": "The deadline ({date}) has passed — it closes tonight",
+      "closed": "Closed on {when}",
+      "archived": "Archived on {when}"
+    },
+    "details": {
+      "job": "The job",
+      "texts": "Description and requirements",
+      "questions": "Questions for applicants",
+      "record": "Record",
+      "description": "Description",
+      "requirements": "Requirements",
+      "none": "—",
+      "noText": "Nothing written.",
+      "noQuestions": "No questions. Applicants send their details and CV only.",
+      "required": "Required",
+      "optional": "Optional",
+      "locked": "Locked: the job has applications",
+      "publishedAt": "Published",
+      "createdBy": "Created by",
+      "updatedBy": "Last edited by",
+      "lastStatusChange": "Last status change",
+      "byAt": "{name} · {when}",
+      "system": "System",
+      "publicId": "Website id",
+      "inEnglish": "In English",
+      "inArabic": "In Arabic"
+    }
+  },
+  "applications": {
+    "label": "Applications",
+    "stageTabs": {
+      "label": "Stages",
+      "all": "All"
+    },
+    "searchLabel": "Search applications",
+    "searchPlaceholder": "Reference, name, email or phone",
+    "count": {
+      "zero": "No applications",
+      "one": "{count} application",
+      "two": "{count} applications",
+      "few": "{count} applications",
+      "many": "{count} applications",
+      "other": "{count} applications"
+    },
+    "columns": {
+      "applicant": "Applicant",
+      "applied": "Applied",
+      "rating": "Rating",
+      "stage": "Stage",
+      "cv": "CV",
+      "selectAll": "Select every application in progress on this page",
+      "selectRow": "Select {reference}"
+    },
+    "appliedAgain": {
+      "zero": "Applied again",
+      "one": "Applied again on {date}",
+      "two": "Applied again {count} times, last on {date}",
+      "few": "Applied again {count} times, last on {date}",
+      "many": "Applied again {count} times, last on {date}",
+      "other": "Applied again {count} times, last on {date}"
+    },
+    "rating": {
+      "zero": "Not rated",
+      "one": "{average} from 1 rating",
+      "two": "{average} from {count} ratings",
+      "few": "{average} from {count} ratings",
+      "many": "{average} from {count} ratings",
+      "other": "{average} from {count} ratings"
+    },
+    "deleted": "Deleted",
+    "emptyTitle": "No applications yet",
+    "emptyBody": "Applications sent from the careers website show here.",
+    "emptyStageTitle": "None in this stage",
+    "emptyStageBody": "Pick another stage, or All.",
+    "noResultsTitle": "No applications match",
+    "noResultsBody": "Try another reference, name, email or phone.",
+    "clearSearch": "Clear the search",
+    "noAccess": "You can see this job, but not its applications.",
+    "bulk": {
+      "label": "Selected applications",
+      "selected": {
+        "zero": "Nothing selected",
+        "one": "{count} selected",
+        "two": "{count} selected",
+        "few": "{count} selected",
+        "many": "{count} selected",
+        "other": "{count} selected"
+      },
+      "acrossPages": "Ticks stay as you move between pages.",
+      "clear": "Clear selection",
+      "reject": "Reject selected",
+      "tooMany": "You selected {count}. Narrow the selection to 200 or fewer (search or pick a stage)."
+    }
+  },
+  "reject": {
+    "titleOne": "Reject {reference}?",
+    "titleMany": {
+      "zero": "Reject the selected applications?",
+      "one": "Reject 1 application?",
+      "two": "Reject {count} applications?",
+      "few": "Reject {count} applications?",
+      "many": "Reject {count} applications?",
+      "other": "Reject {count} applications?"
+    },
+    "body": "Pick one reason. The applicant is never told it.",
+    "bodyMany": "One reason for all of them. Applicants are never told it. If any of them was hired, withdrawn or moved since the list loaded, none is rejected.",
+    "reason": "Reason",
+    "reasonPlaceholder": "Choose a reason",
+    "note": "Note",
+    "noteHint": "Required with “Other”. Never shown to the applicant. No personal details.",
+    "noteRequired": "Write a note — it’s required with “Other”.",
+    "submit": "Reject",
+    "submitMany": {
+      "zero": "Reject",
+      "one": "Reject 1",
+      "two": "Reject {count}",
+      "few": "Reject {count}",
+      "many": "Reject {count}",
+      "other": "Reject {count}"
+    },
+    "refusedLabel": "Applications that changed",
+    "refused": {
+      "zero": "Nothing was rejected.",
+      "one": "Nothing was rejected: 1 selected application was hired, withdrawn or moved since the list loaded. Reload, then select again.",
+      "two": "Nothing was rejected: {count} selected applications were hired, withdrawn or moved since the list loaded. Reload, then select again.",
+      "few": "Nothing was rejected: {count} selected applications were hired, withdrawn or moved since the list loaded. Reload, then select again.",
+      "many": "Nothing was rejected: {count} selected applications were hired, withdrawn or moved since the list loaded. Reload, then select again.",
+      "other": "Nothing was rejected: {count} selected applications were hired, withdrawn or moved since the list loaded. Reload, then select again."
+    },
+    "done": "{reference} was rejected.",
+    "doneMany": {
+      "zero": "Nothing new was rejected.",
+      "one": "1 application rejected.",
+      "two": "{count} applications rejected.",
+      "few": "{count} applications rejected.",
+      "many": "{count} applications rejected.",
+      "other": "{count} applications rejected."
+    },
+    "skipped": {
+      "zero": "None was already rejected.",
+      "one": "1 was already rejected and left as it was.",
+      "two": "{count} were already rejected and left as they were.",
+      "few": "{count} were already rejected and left as they were.",
+      "many": "{count} were already rejected and left as they were.",
+      "other": "{count} were already rejected and left as they were."
+    }
+  },
+  "application": {
+    "tabs": {
+      "label": "Application sections",
+      "application": "Application",
+      "history": "History"
+    },
+    "historyDescription": "Every move, note, rating and CV opening — recorded under the reference, never the applicant’s name.",
+    "historyEmpty": "Nothing is recorded for this application yet.",
+    "appliedTo": "{reference} · applied to {job} on {date}",
+    "sections": {
+      "applicant": "Applicant",
+      "answers": "Answers",
+      "stage": "Stage",
+      "notes": "Notes",
+      "rating": "Rating",
+      "others": "Other applications by this applicant"
+    },
+    "fields": {
+      "email": "Email",
+      "phone": "Phone",
+      "nationalId": "National ID",
+      "note": "Their note",
+      "language": "Applied in",
+      "applied": "Applied",
+      "appliedAgain": "Applied again",
+      "consent": "Privacy notice",
+      "cv": "CV",
+      "none": "—"
+    },
+    "languages": {
+      "en": "English",
+      "ar": "Arabic"
+    },
+    "consentLine": "Agreed to version {version} on {when}",
+    "yes": "Yes",
+    "no": "No",
+    "noAnswer": "Not answered",
+    "noAnswers": "The job asked no questions.",
+    "cv": {
+      "open": "Open CV",
+      "download": "Download CV",
+      "openLabel": "Open the CV of {reference} (PDF)",
+      "downloadLabel": "Download the CV of {reference} (Word)",
+      "pdf": "PDF",
+      "docx": "Word",
+      "kb": "{size} KB",
+      "mb": "{size} MB",
+      "recorded": "Each opening is recorded in the History.",
+      "none": "No CV"
+    },
+    "stageLine": {
+      "byPerson": "{name} moved it here on {when}",
+      "at": "Moved here on {when}",
+      "received": "Received on {when}"
+    },
+    "interview": {
+      "title": "Interview",
+      "none": "No date or place set",
+      "place": "Place",
+      "edit": "Edit interview",
+      "titleMove": "Move {reference} to interview",
+      "titleEdit": "Interview for {reference}",
+      "body": "Optional: the date, time and place, shown on the application. Nobody is sent an invitation.",
+      "date": "Date",
+      "datePlaceholder": "No date",
+      "time": "Time",
+      "timePlaceholder": "Choose a time",
+      "timeHint": "School time.",
+      "placePlaceholder": "e.g. Room 12",
+      "dateNeedsTime": "Pick a time for this date.",
+      "timeNeedsDate": "Pick a date for this time.",
+      "unchanged": "Nothing changed yet.",
+      "save": "Save interview",
+      "move": "Move to interview"
+    },
+    "decided": {
+      "REJECTED": "Rejected on {date} · {reason}",
+      "WITHDRAWN": "Withdrawn on {date}",
+      "HIRED": "Hired on {date}",
+      "fromStage": "It left at {stage}",
+      "rejectionNote": "Note: {note}"
+    },
+    "employee": {
+      "linked": "Employee record created",
+      "notYet": "Hired — employee record not created yet"
+    },
+    "actions": {
+      "label": "Stage actions",
+      "forward": {
+        "SHORTLISTED": "Shortlist",
+        "INTERVIEW": "Move to interview",
+        "OFFER": "Make offer",
+        "HIRED": "Mark hired"
+      },
+      "back": {
+        "NEW": "Back to new",
+        "SHORTLISTED": "Back to shortlisted",
+        "INTERVIEW": "Back to interview",
+        "OFFER": "Back to offer"
+      },
+      "reject": "Reject",
+      "withdraw": "Mark withdrawn",
+      "reopen": "Reopen",
+      "deleteNow": "Delete now",
+      "readOnly": "You can read this application; moving it needs the manage permission."
+    },
+    "reasons": {
+      "archived": "The job is archived — its applications are read-only.",
+      "backToOfferEmployee": "Its employee record exists, so it can’t go back to offer.",
+      "rejectHired": "A hired application can’t be rejected — move it back to offer first.",
+      "rejectRejected": "Already rejected.",
+      "rejectWithdrawn": "Withdrawn — reopen it first.",
+      "withdrawHired": "A hired application can’t be marked withdrawn — move it back to offer first.",
+      "withdrawRejected": "Rejected — reopen it first.",
+      "withdrawWithdrawn": "Already withdrawn.",
+      "reopenNotDecided": "Only a rejected or withdrawn application can be reopened.",
+      "reopenNotNow": "It can’t be reopened now.",
+      "deleteNowNotDecided": "Only a rejected or withdrawn application can be deleted now."
+    },
+    "confirm": {
+      "withdrawTitle": "Mark {reference} withdrawn?",
+      "withdrawBody": "Record that the applicant withdrew (by phone or in person). You can reopen it later.",
+      "reopenTitle": "Reopen {reference}?",
+      "reopenBody": "It goes back to {stage}, the stage it left, and its deletion clock stops.",
+      "hiredTitle": "Mark {reference} hired?",
+      "hiredBody": "Then create the employee record from it. Until that record exists you can move it back to offer."
+    },
+    "deleteNow": {
+      "title": "Delete {reference} now?",
+      "body": "The name, contact details, CV, answers, notes and ratings are deleted for good. The reference, the stage it reached and the dates stay. This can’t be undone.",
+      "reason": "Reason",
+      "reasonPlaceholder": "Choose a reason",
+      "note": "Note",
+      "noteHint": "Required with “Other”. Kept on the deleted line — no personal details.",
+      "submit": "Delete now"
+    },
+    "deletedTitle": "Deleted application",
+    "deletedLine": {
+      "RETENTION_RULE": "{reference} — deleted under the retention rule on {date}",
+      "other": "{reference} — deleted on {date} — {reason}"
+    },
+    "deletedBody": "The name, contact details, CV, answers, notes and ratings are gone. The History still lists what happened.",
+    "done": {
+      "move": "{reference} moved to {stage}.",
+      "interview": "The interview for {reference} was saved.",
+      "withdraw": "{reference} was marked withdrawn.",
+      "reopen": "{reference} was reopened.",
+      "deleteNow": "{reference} was deleted.",
+      "note": "Note added.",
+      "rating": "Your rating was saved.",
+      "ratingCleared": "Your rating was cleared."
+    },
+    "stale": {
+      "byPerson": "{name} moved this application to {stage} on {when}, so that action no longer applies. Reload to see it.",
+      "generic": "This application is in {stage} since {when}, so that action no longer applies. Reload to see it.",
+      "changed": "This application changed since you opened it.",
+      "own": "This is your own application, so you can’t act on it."
+    },
+    "notes": {
+      "empty": "No notes yet.",
+      "label": "Add a note",
+      "placeholder": "What you learned — notes can’t be edited or deleted later.",
+      "submit": "Add note",
+      "by": "{name} · {when}",
+      "appendOnly": "Notes stay as written: they can’t be edited or deleted.",
+      "readOnly": "Adding notes needs the review permission.",
+      "tooLong": "Up to 2,000 characters."
+    },
+    "rating": {
+      "yours": "Your rating",
+      "star": {
+        "zero": "No stars",
+        "one": "{count} star",
+        "two": "{count} stars",
+        "few": "{count} stars",
+        "many": "{count} stars",
+        "other": "{count} stars"
+      },
+      "clear": "Clear my rating",
+      "average": "{average} average",
+      "count": {
+        "zero": "Nobody has rated it yet",
+        "one": "from 1 person",
+        "two": "from {count} people",
+        "few": "from {count} people",
+        "many": "from {count} people",
+        "other": "from {count} people"
+      },
+      "items": "Everyone’s ratings",
+      "readOnly": "Rating needs the review permission."
+    },
+    "others": {
+      "empty": "No other applications by this applicant.",
+      "line": "{job} · applied on {date}"
+    },
+    "unavailable": "Read-only: {reason}"
   }
 }

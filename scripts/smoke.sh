@@ -29,6 +29,9 @@ n="${SMOKE_DB:-18}"
 api_port="${SMOKE_API_PORT:-4180}"
 web_port="${SMOKE_WEB_PORT:-4181}"
 website_port="${SMOKE_WEBSITE_PORT:-4182}"
+# The API's internal listener (the website's `/internal/*` calls): the specs submit applications
+# through it, as the careers website does.
+internal_port="${SMOKE_INTERNAL_PORT:-4183}"
 db="school_erp_e2e_${n}"
 pg_server="${E2E_PG_URL:-postgresql://postgres:postgres@localhost:5442}"
 db_url="${pg_server}/${db}?schema=public"
@@ -65,9 +68,9 @@ for arg in "$@"; do
   if [[ "$arg" == --project=* ]]; then website_args+=("$arg"); else run_website=false; fi
 done
 
-for port in "$api_port" "$web_port" "$website_port"; do
+for port in "$api_port" "$web_port" "$website_port" "$internal_port"; do
   if lsof -ti "tcp:${port}" -sTCP:LISTEN >/dev/null 2>&1; then
-    echo "smoke: port ${port} is already in use — stop that server or set SMOKE_API_PORT / SMOKE_WEB_PORT / SMOKE_WEBSITE_PORT" >&2
+    echo "smoke: port ${port} is already in use — stop that server or set SMOKE_API_PORT / SMOKE_WEB_PORT / SMOKE_WEBSITE_PORT / SMOKE_INTERNAL_PORT" >&2
     exit 1
   fi
 done
@@ -75,6 +78,9 @@ done
 SEED_ADMIN_PASSWORD="$(openssl rand -hex 16)"
 export SEED_ADMIN_PASSWORD
 jwt_secret="$(openssl rand -hex 32)"
+# For this run only, never kept: the specs post applications with it (e2e/support/applications-api.ts).
+WEBSITE_SERVICE_KEY="$(openssl rand -base64 48)"
+export WEBSITE_SERVICE_KEY
 
 step "database ${db}"
 drop_sql="DROP DATABASE IF EXISTS ${db} WITH (FORCE)"
@@ -109,6 +115,8 @@ api_env=(
   CORS_ORIGIN="http://localhost:${web_port}"
   UPLOADS_DIR="$uploads"
   JWT_ACCESS_SECRET="$jwt_secret"
+  WEBSITE_SERVICE_KEY="$WEBSITE_SERVICE_KEY"
+  INTERNAL_PORT="$internal_port"
   COOKIE_SECURE=false
   # Every spec signs in through the API and the browser from 127.0.0.1, far quicker than a person:
   # limits nobody reaches here. The real values are tested in the API e2e (security.e2e-spec.ts).
@@ -159,7 +167,7 @@ report() {
 step "running the specs"
 set +e
 (cd "$root/apps/web" && BASE_URL="http://localhost:${web_port}" API_URL="http://localhost:${api_port}" \
-  pnpm exec playwright test "$@") >"$logs/playwright.log" 2>&1
+  INTERNAL_API_URL="http://127.0.0.1:${internal_port}" pnpm exec playwright test "$@") >"$logs/playwright.log" 2>&1
 status=$?
 set -e
 report "$status" "$logs/playwright.log"
