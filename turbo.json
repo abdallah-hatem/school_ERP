@@ -12,7 +12,7 @@
       "dependsOn": ["^build"],
       "cache": false,
       "persistent": true,
-      "passThroughEnv": ["WEB_PORT"]
+      "passThroughEnv": ["WEB_PORT", "WEBSITE_PORT"]
     },
     "test:e2e": {
       "dependsOn": ["^build"],

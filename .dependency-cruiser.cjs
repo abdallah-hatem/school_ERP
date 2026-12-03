@@ -10,6 +10,7 @@
  */
 const API = '^apps/api/src/';
 const WEB = '^apps/web/src/';
+const SITE = '^apps/website/src/';
 
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
@@ -98,6 +99,39 @@ module.exports = {
         path: `${WEB}modules/[^/]+/`,
         pathNot: [`${WEB}modules/$1/`, `${WEB}modules/[^/]+/index\\.tsx?$`],
       },
+    },
+
+    // ── website (the school's public website; docs/ARCHITECTURE.md → Public website) ──
+    {
+      name: 'website-shared-lib-not-to-modules',
+      severity: 'error',
+      comment: 'In apps/website, src/shared and src/lib never import src/modules.',
+      from: { path: `${SITE}(shared|lib)/` },
+      to: { path: `${SITE}modules/` },
+    },
+    {
+      name: 'website-module-front-door-only',
+      severity: 'error',
+      comment: 'A website module imports another only through its index.ts.',
+      from: { path: `${SITE}modules/([^/]+)/` },
+      to: {
+        path: `${SITE}modules/[^/]+/`,
+        pathNot: [`${SITE}modules/$1/`, `${SITE}modules/[^/]+/index\\.tsx?$`],
+      },
+    },
+    {
+      name: 'website-not-into-the-erp-apps',
+      severity: 'error',
+      comment: 'The website may import packages/shared, never apps/web or apps/api: it reaches the ERP over HTTP only.',
+      from: { path: '^apps/website/' },
+      to: { path: '^apps/(web|api)/' },
+    },
+    {
+      name: 'erp-apps-not-into-website',
+      severity: 'error',
+      comment: 'apps/web and apps/api never import the website.',
+      from: { path: '^apps/(web|api)/' },
+      to: { path: '^apps/website/' },
     },
 
     // ── packages/shared ─────────────────────────────────────────────────

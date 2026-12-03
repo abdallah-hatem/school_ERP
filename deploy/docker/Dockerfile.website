@@ -1,0 +1,56 @@
+# The public website image (docs/ARCHITECTURE.md → Public website): one image per version, run per
+# school beside its API, on the environment's internal Docker network.
+# Build from the repository root:  docker build -f deploy/docker/Dockerfile.website -t school-erp-website .
+# Self-hosted schools receive this built image, never the source: the run stage holds Next's
+# standalone server (compiled output and traced production dependencies) and the static files only.
+#
+# Error tracking (docs/ERROR_TRACKING.md): the browser's DSN is baked in at build time —
+# --build-arg NEXT_PUBLIC_SENTRY_DSN=… (the website's own GlitchTip project), NEXT_PUBLIC_SENTRY_ENVIRONMENT
+# and NEXT_PUBLIC_SENTRY_RELEASE=<git sha>; without them the browser bundle has no SDK at all. The
+# server reads SENTRY_DSN / SENTRY_ENVIRONMENT at run time (falling back to the built-in ones).
+
+# ── build ───────────────────────────────────────────────────────────────────────────────────────
+FROM node:22-bookworm-slim AS build
+ARG NEXT_PUBLIC_SENTRY_DSN=""
+ARG NEXT_PUBLIC_SENTRY_ENVIRONMENT=""
+ARG NEXT_PUBLIC_SENTRY_RELEASE=""
+ENV NEXT_TELEMETRY_DISABLED=1 \
+    NEXT_PUBLIC_SENTRY_DSN=${NEXT_PUBLIC_SENTRY_DSN} \
+    NEXT_PUBLIC_SENTRY_ENVIRONMENT=${NEXT_PUBLIC_SENTRY_ENVIRONMENT} \
+    NEXT_PUBLIC_SENTRY_RELEASE=${NEXT_PUBLIC_SENTRY_RELEASE}
+WORKDIR /repo
+RUN corepack enable
+COPY pnpm-lock.yaml pnpm-workspace.yaml package.json turbo.json ./
+COPY packages/shared/package.json packages/shared/
+COPY apps/api/package.json apps/api/
+COPY apps/web/package.json apps/web/
+COPY apps/website/package.json apps/website/
+RUN pnpm install --frozen-lockfile --filter website... --ignore-scripts
+COPY packages/shared packages/shared
+COPY apps/website apps/website
+RUN pnpm --filter @school-erp/shared build \
+  && cd apps/website && pnpm exec next build \
+  # The standalone server lives at .next/standalone/apps/website/server.js (traced from the repo
+  # root); its static files and public folder are copied in beside it, as Next documents.
+  && mkdir -p /final \
+  && cp -R .next/standalone/. /final/ \
+  && cp -R .next/static /final/apps/website/.next/static \
+  && if [ -d public ]; then cp -R public /final/apps/website/public; fi \
+  # No source maps in the image (none are made without an upload token; this keeps it so).
+  && find /final -name '*.map' -delete
+
+# ── run ─────────────────────────────────────────────────────────────────────────────────────────
+FROM node:22-bookworm-slim
+ARG NEXT_PUBLIC_SENTRY_RELEASE=""
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
+    # Listen on every interface inside the container (Traefik and Coolify reach it on the network).
+    HOSTNAME=0.0.0.0 \
+    PORT=3002 \
+    # The release every server error event is tagged with (docs/ERROR_TRACKING.md).
+    SENTRY_RELEASE=${NEXT_PUBLIC_SENTRY_RELEASE}
+WORKDIR /app
+COPY --from=build --chown=node:node /final ./
+USER node
+EXPOSE 3002
+CMD ["node", "apps/website/server.js"]

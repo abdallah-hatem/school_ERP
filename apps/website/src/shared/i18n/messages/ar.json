@@ -1,0 +1,25 @@
+{
+  "site": {
+    "skipToContent": "انتقل إلى المحتوى",
+    "homeLink": "{school}، صفحة الوظائف",
+    "logoAlt": "شعار {school}"
+  },
+  "language": {
+    "switchTo": "English",
+    "switchLabel": "Read this page in English"
+  },
+  "footer": {
+    "rights": "© {year} {school}"
+  },
+  "notFound": {
+    "title": "الصفحة غير موجودة",
+    "body": "هذه الصفحة غير موجودة. ربما الرابط غير صحيح، أو نُقلت الصفحة.",
+    "action": "عرض الوظائف المتاحة"
+  },
+  "error": {
+    "title": "حدث خطأ",
+    "body": "تعذّر تحميل هذه الصفحة. حاول مرة أخرى بعد قليل.",
+    "retry": "حاول مرة أخرى",
+    "code": "رقم المرجع"
+  }
+}
