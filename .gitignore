@@ -47,6 +47,7 @@ next-env.d.ts
 .vscode/*
 !.vscode/extensions.json
 apps/web/AGENTS.md
+apps/website/AGENTS.md
 
 # UI audit screenshots and the client's logo show client material: kept local.
 # design/mockups/*.html and BRIEF.md are shared (placeholder school name) and owned by the lead (CODEOWNERS).
@@ -59,3 +60,8 @@ design/mockups/screenshots/
 
 # Review screenshots taken by agents (never committed)
 design/screenshots-local/
+
+# public website smoke specs (pnpm smoke)
+apps/website/e2e/screenshots/
+apps/website/e2e/.results/
+apps/website/e2e/.report/

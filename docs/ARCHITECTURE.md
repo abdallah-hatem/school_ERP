@@ -504,9 +504,14 @@ website image keeps working during a rollout. Details: the spec → The internal
   off without a DSN); the ERP unreachable → a calm "careers unavailable" page (503), reported with
   codes only. `/health` (itself) and `/health/erp` (reaches the ERP) for Coolify and the uptime
   monitor.
-- **CI:** lint, typecheck and unit tests in the `checks` job; a website smoke leg against the API
-  with a test key and a seeded open job (no CSP violation, no third-party request, JSON-LD valid),
-  also run with GlitchTip down; the `changes` filter includes `apps/website/**`.
+- **CI:** lint, typecheck and unit tests in the `checks` job (turbo runs the website's like every
+  package's; `deps:check` cruises `apps/website/src`). The website's smoke specs (`apps/website/e2e`)
+  run inside the existing smoke jobs — `scripts/smoke.sh` builds the standalone server and runs them
+  after the ERP's specs, in the same project (`Smoke (desktop-en)`, `Smoke (phone-ar)` and their
+  GlitchTip-down legs) — so the required check names don't change. Today (T15): the careers page in
+  EN desktop and AR phone, no sideways scroll, no CSP violation, no console error, no cookie, no
+  request to another origin. From T16–T18: against the API with a test key and a seeded open job
+  (JSON-LD valid). Any change outside docs (so `apps/website/**` too) runs the full suite.
 
 ## Per-school differences
 
@@ -1475,11 +1480,11 @@ school-erp/
 ├── apps/
 │   ├── api/                          ← NestJS
 │   ├── web/                          ← Next.js (the ERP)
-│   └── website/                      ← Next.js (the school's public website; Planned, careers first)
+│   └── website/                      ← Next.js (the school's public website; careers first)
 ├── packages/
 │   └── shared/                       ← zod schemas, API types, keys, enums, locales, tokens
 ├── deploy/
-│   ├── docker/                       ← Dockerfile.api, Dockerfile.web, Dockerfile.website (Planned), production compose
+│   ├── docker/                       ← Dockerfile.api, Dockerfile.web, Dockerfile.website, production compose
 │   ├── schools/                      ← _template.env, <school-slug>.env (not in the image)
 │   └── scripts/                      ← new-school, deploy-school, deploy-all, backup-school
 ├── docs/
