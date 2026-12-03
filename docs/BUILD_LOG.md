@@ -870,6 +870,13 @@ phase live in `docs/build-log/`.
   review fixes in (the `/apiinternal` router gap and proxy-dependence closed by the separate listener;
   no log flooding). T9 must add the per-applicant rate-limit bucket.
 
+- 2026-12-04 — Merged into `dev`: **#361 recruitment T1, foundation** — the recruitment module (above
+  hr), its tables and migration (`20261203110000`, after #359's), six permissions with starting-role
+  grants (stage heads scoped to their stages), 20 audit actions, two notification kinds, settings
+  (retention 6 months, 60/3 submissions an hour), 17 error codes and the shared zod rules; the database
+  enforces duplicates, deadline-closing fields, hire links and decision dates. G-20 holds by
+  `ON DELETE RESTRICT`. Review fixes in. **Wave 1 complete** (#359, #360, #361); wave 2 next.
+
 ## Next up
 
 - **Contracts round 3** (owner, 2026-11-24): fix the rest of the time-walk review's findings (B1 done in
