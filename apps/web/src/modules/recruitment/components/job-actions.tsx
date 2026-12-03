@@ -1,8 +1,9 @@
 'use client';
 
-import { ErrorCode, type IsoDate, type JobListItem } from '@school-erp/shared';
+import { ErrorCode, RejectionReason, type IsoDate, type JobListItem } from '@school-erp/shared';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { handleResponse } from '@/lib/handleResponse';
 import { useCan } from '@/core/auth';
 import { callApi } from '@/lib/callApi';
 import type { ApiResult } from '@/lib/types';
@@ -10,6 +11,7 @@ import { RowActions, type RowAction } from '@/shared/components/data-table/row-a
 import { ConfirmDialog } from '@/shared/components/ui/confirm-dialog';
 import {
   ApproveIcon,
+  CancelledIcon,
   ContractEndIcon,
   CopyIcon,
   EditIcon,
@@ -18,10 +20,11 @@ import {
   RetireIcon,
   type AppIcon,
 } from '@/shared/components/ui/icons';
-import { formatDate } from '@/shared/lib/format';
+import { formatCount, formatDate } from '@/shared/lib/format';
 import { useTranslation } from '@/shared/providers/i18n-provider';
-import { ARCHIVE_JOB, CLOSE_JOB, COPY_JOB, DELETE_JOB, PUBLISH_JOB } from '../apis';
+import { ARCHIVE_JOB, CLOSE_JOB, COPY_JOB, DELETE_JOB, PUBLISH_JOB, REJECT_REMAINING_APPLICATIONS } from '../apis';
 import { blockedReason, isStale, jobAbilities, jobErrorText, jobTitle, type JobActionId } from '../lib/job-text';
+import { BulkRejectDialog } from './bulk-reject-dialog';
 import { ReopenJobDialog } from './reopen-job-dialog';
 
 type Confirmable = 'publish' | 'close' | 'archive' | 'delete';
@@ -31,6 +34,7 @@ const ICONS: Record<JobActionId, AppIcon> = {
   publish: ApproveIcon,
   close: ContractEndIcon,
   reopen: RestoreIcon,
+  rejectRemaining: CancelledIcon,
   archive: RetireIcon,
   copy: CopyIcon,
   delete: RemoveIcon,
@@ -51,6 +55,7 @@ export function JobActions({
   today,
   basePath,
   onStale,
+  label,
 }: {
   job: JobListItem;
   /** The school's today (`YYYY-MM-DD`, Cairo). */
@@ -58,6 +63,8 @@ export function JobActions({
   /** `/en/recruitment/jobs`. */
   basePath: string;
   onStale: (message: string) => void;
+  /** The ⋯'s accessible name; default "Actions for <title>" (a row's). */
+  label?: string;
 }) {
   const { t, has, locale } = useTranslation();
   const can = useCan();
@@ -65,10 +72,17 @@ export function JobActions({
   const [confirm, setConfirm] = useState<Confirmable | null>(null);
   const [reopening, setReopening] = useState(false);
   const [copying, setCopying] = useState(false);
+  // "Reject the remaining N": one call that rejects every application still in progress (if still N).
+  const [remainingOpen, setRemainingOpen] = useState(false);
+  const remainingStale = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const title = jobTitle(job, { t, locale });
   const editHref = `${basePath}/${job.id}/edit`;
-  const abilities = jobAbilities(job, { manage: can(['recruitment.jobs.view', 'recruitment.jobs.manage']), today });
+  const abilities = jobAbilities(job, {
+    manage: can(['recruitment.jobs.view', 'recruitment.jobs.manage']),
+    rejectApplications: can(['recruitment.applications.view', 'recruitment.applications.manage']),
+    today,
+  });
   if (abilities.length === 0) return null;
 
   /**
@@ -124,11 +138,27 @@ export function JobActions({
     }
   }
 
+  /** After the rejection: archive. A refusal now (a hire without its employee record) is said in the notice. */
+  async function archiveAfterReject(rejected: number) {
+    const res = await callApi(ARCHIVE_JOB(job.id) as Promise<ApiResult<unknown>>, { showErrorToast: false });
+    if (res.unauthorized) return;
+    if (res.success) {
+      await handleResponse({
+        response: res,
+        showSuccessToast: true,
+        successMessage: t('recruitment.jobs.rejectRemaining.done', { count: formatCount(rejected), title }),
+      });
+    } else {
+      onStale(t('recruitment.jobs.rejectRemaining.archiveFailed', { reason: jobErrorText(res, { t, has, locale }) }));
+    }
+    router.refresh();
+  }
+
   const actions: RowAction[] = abilities.map(({ id, blocked }) => ({
     id,
-    label: t(`recruitment.jobs.actions.${id}`),
+    label: id === 'rejectRemaining' ? t('recruitment.jobs.actions.rejectRemaining', { count: formatCount(job.applications.inProgress) }) : t(`recruitment.jobs.actions.${id}`),
     icon: ICONS[id],
-    destructive: id === 'delete' || id === 'archive',
+    destructive: id === 'delete' || id === 'archive' || id === 'rejectRemaining',
     disabledReason: blocked ? blockedReason(blocked, { t, locale }) : undefined,
     ...(id === 'edit'
       ? { href: editHref }
@@ -137,6 +167,7 @@ export function JobActions({
             setError(null);
             if (id === 'copy') void copy();
             else if (id === 'reopen') setReopening(true);
+            else if (id === 'rejectRemaining') setRemainingOpen(true);
             else setConfirm(id);
           },
         }),
@@ -152,7 +183,7 @@ export function JobActions({
 
   return (
     <>
-      <RowActions label={t('ui.table.actionsFor', { name: title })} actions={actions} busy={copying} />
+      <RowActions label={label ?? t('ui.table.actionsFor', { name: title })} actions={actions} busy={copying} />
       <ConfirmDialog
         open={confirm !== null}
         onOpenChange={(open) => {
@@ -178,6 +209,32 @@ export function JobActions({
         confirmLabel={confirm ? t(`recruitment.jobs.confirm.${confirm}`) : undefined}
         onConfirm={() => (confirm ? run(confirm) : false)}
       />
+      {remainingOpen ? (
+        <BulkRejectDialog
+          open
+          onOpenChange={(open) => {
+            if (open) return;
+            setRemainingOpen(false);
+            // The count changed (or the job did) since the page loaded: the notice offers Reload.
+            if (remainingStale.current) {
+              remainingStale.current = false;
+              onStale(t('recruitment.jobs.stale.generic'));
+            }
+          }}
+          jobId={job.id}
+          items={[]}
+          send={(body) => REJECT_REMAINING_APPLICATIONS(job.id, { ...body, expectedCount: job.applications.inProgress })}
+          defaultReason={RejectionReason.POSITION_FILLED}
+          title={t('recruitment.jobs.rejectRemaining.title', { count: formatCount(job.applications.inProgress), title })}
+          description={t('recruitment.jobs.rejectRemaining.body')}
+          submitLabel={t('recruitment.jobs.rejectRemaining.submit')}
+          successMessage={() => null}
+          onRefused={() => {
+            remainingStale.current = true;
+          }}
+          onDone={(result) => archiveAfterReject(result.rejected)}
+        />
+      ) : null}
       <ReopenJobDialog
         open={reopening}
         onOpenChange={setReopening}

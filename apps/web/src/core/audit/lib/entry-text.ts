@@ -503,6 +503,11 @@ export function recordHref(entry: Pick<AuditEntry, 'entityType' | 'entityId'>, l
       return settingsHref(locale, 'accounting');
     case 'notification_settings':
       return settingsHref(locale, 'notifications');
+    // Recruitment (plan T11): a job's page and an application's page.
+    case 'recruitment_job':
+      return `${base}/recruitment/jobs/${id}`;
+    case 'recruitment_application':
+      return `${base}/recruitment/applications/${id}`;
     default:
       return null;
   }

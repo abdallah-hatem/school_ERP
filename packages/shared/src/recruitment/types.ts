@@ -156,6 +156,11 @@ export interface ApplicationListItem {
   decidedAt: IsoDateTime | null;
   deletedAt: IsoDateTime | null;
   rating: ApplicationRatingSummary;
+  /**
+   * The CV's address (the sensitive files route: each opening recorded, saved as `APP-0012.pdf`),
+   * shown on the row as on the page; null once deleted.
+   */
+  cv: { url: string; mimeType: string | null; sizeBytes: number | null } | null;
 }
 
 /**
@@ -228,8 +233,6 @@ export interface Application extends ApplicationListItem {
   language: string;
   consentAt: IsoDateTime;
   privacyNoticeVersion: number;
-  /** The CV's address (opens through the sensitive files route, each opening recorded); null once deleted. */
-  cv: { url: string; mimeType: string | null; sizeBytes: number | null } | null;
   rejectionReason: RejectionReason | null;
   rejectionNote: string | null;
   interviewAt: IsoDateTime | null;
@@ -288,6 +291,27 @@ export interface EmployeeDraft {
 export interface BulkRejectResult {
   rejected: number;
   skipped: number;
+}
+
+/** One application "Select all N matching" ticks: its id, the stage the list showed, its reference. */
+export interface SelectableApplication {
+  id: Uuid;
+  stage: ApplicationStage;
+  reference: string;
+}
+
+/**
+ * `GET /recruitment/jobs/:id/applications/selectable`: how many in-progress applications match
+ * (`total`) and, newest first, at most `bulkRejectMax + 1` of them (`items`).
+ */
+export interface SelectableApplications {
+  total: number;
+  items: SelectableApplication[];
+}
+
+/** `POST /recruitment/jobs/:id/applications/reject-remaining` — how many were rejected. */
+export interface RejectRemainingResult {
+  rejected: number;
 }
 
 /**

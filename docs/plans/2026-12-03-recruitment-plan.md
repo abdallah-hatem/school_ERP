@@ -243,6 +243,7 @@ Every write endpoint and its action (spec → Audit). All `@Audited(...)` unless
 | `POST /recruitment/applications/:id/move` | `recruitment.application.move` |
 | `POST /recruitment/applications/:id/reject` · `/withdraw` · `/reopen` | `recruitment.application.reject` · `withdraw` · `reopen` |
 | `POST /recruitment/jobs/:id/applications/reject` (bulk) | `recruitment.application.reject` (one entry per application) |
+| `POST /recruitment/jobs/:id/applications/reject-remaining` (every one in progress, one transaction under the job lock; 409 `APPLICATIONS_COUNT_CHANGED` when the count isn't the one shown — T11 review, N2) | `recruitment.application.reject` (one entry per application) |
 | `POST /recruitment/applications/:id/notes` | `recruitment.application.note_add` |
 | `PUT /recruitment/applications/:id/rating` | `recruitment.application.rate` |
 | `POST /recruitment/applications/:id/employee` | `recruitment.application.employee_link` (+ HR's own `hr.employee.create`) |

@@ -1,13 +1,19 @@
-import { ErrorCode, schoolDayOf, type Uuid } from '@school-erp/shared';
-import { notFound } from 'next/navigation';
+import { ErrorCode, JobStatus, schoolDayOf, type Uuid } from '@school-erp/shared';
+import { notFound, redirect } from 'next/navigation';
 import { cache, type ReactNode } from 'react';
 import { JobStatusProvider } from './components/job-status-context';
 import { can, getSession } from '@/core/auth';
 import type { Locale } from '@/shared/lib/i18n';
-import { GET_DEPARTMENTS, GET_JOB, GET_JOBS, GET_STAGES } from './apis';
+import { GET_APPLICATION, GET_DEPARTMENTS, GET_JOB, GET_JOB_APPLICATIONS, GET_JOBS, GET_STAGES } from './apis';
+import { ApplicationShell, ApplicationView } from './components/application-page';
+import { ApplicationsTab } from './components/applications-tab';
+import { JobDetails } from './components/job-details';
+import { JobShell } from './components/job-page';
+import { parseApplicationsQuery } from './lib/applications-query';
 import { JobForm } from './components/job-form';
 import { JobsList } from './components/jobs-list';
 import { parseJobsQuery, type SearchParamsRecord } from './lib/list-query';
+import { orNotFound } from './lib/or-not-found';
 import { RecruitmentI18n } from './messages';
 
 /**
@@ -76,6 +82,86 @@ export async function EditJobScreen({ locale, id, searchParams }: { locale: Loca
   return (
     <RecruitmentI18n locale={locale}>
       <JobForm basePath={`/${locale}/recruitment/jobs`} job={res.data} today={schoolDayOf(new Date())} publishFailed={publishFailed} />
+    </RecruitmentI18n>
+  );
+}
+
+/**
+ * Server: a job's page around its tabs (plan T11) — the header, the job's actions and the tabs,
+ * drawn once by the route's layout. The tabs read the job from the same request's cache.
+ */
+export async function JobLayout({ locale, id, children }: { locale: Locale; id: Uuid; children: ReactNode }) {
+  const job = orNotFound(await loadJob(id), `job ${id}`);
+  return (
+    <RecruitmentI18n locale={locale}>
+      <JobShell job={job} basePath={`/${locale}/recruitment/jobs`} today={schoolDayOf(new Date())}>
+        {children}
+      </JobShell>
+    </RecruitmentI18n>
+  );
+}
+
+/**
+ * Server: the job's Applications tab for the URL's stage / search / page (the API pages, searches
+ * and counts; one's own application left out, G-6). Without `…applications.view` there is no such
+ * tab: the page opens on Details.
+ */
+export async function JobApplicationsScreen({ locale, id, searchParams }: { locale: Locale; id: Uuid; searchParams: SearchParamsRecord }) {
+  if (!can(await getSession(), 'recruitment.applications.view')) redirect(`/${locale}/recruitment/jobs/${id}/details`);
+  const query = parseApplicationsQuery(searchParams);
+  const [job, res] = await Promise.all([loadJob(id), GET_JOB_APPLICATIONS(id, query)]);
+  const page = res.success ? res.data : undefined;
+  return (
+    <RecruitmentI18n locale={locale}>
+      <ApplicationsTab
+        jobHref={`/${locale}/recruitment/jobs/${id}`}
+        applicationsHref={`/${locale}/recruitment/applications`}
+        jobId={id}
+        query={query}
+        rows={page?.items ?? []}
+        total={page?.total ?? 0}
+        counts={page?.counts}
+        archived={job.success ? job.data?.status === JobStatus.ARCHIVED : false}
+        error={!res.success}
+      />
+    </RecruitmentI18n>
+  );
+}
+
+/** Server: the job's Details tab — everything the job says, read only. */
+export async function JobDetailsScreen({ locale, id }: { locale: Locale; id: Uuid }) {
+  const job = orNotFound(await loadJob(id), `job ${id}`);
+  return (
+    <RecruitmentI18n locale={locale}>
+      <JobDetails job={job} />
+    </RecruitmentI18n>
+  );
+}
+
+/** The application for one request: the route's layout and its tab share a single GET. */
+const loadApplication = cache((id: Uuid) => GET_APPLICATION(id));
+
+/**
+ * Server: an application's page around its tabs. Outside the viewer's scope, gone, or their own
+ * application (404, or 409 `OWN_APPLICATION`) → not found.
+ */
+export async function ApplicationLayout({ locale, id, children }: { locale: Locale; id: Uuid; children: ReactNode }) {
+  const app = orNotFound(await loadApplication(id), `application ${id}`);
+  return (
+    <RecruitmentI18n locale={locale}>
+      <ApplicationShell app={app} recruitmentHref={`/${locale}/recruitment`}>
+        {children}
+      </ApplicationShell>
+    </RecruitmentI18n>
+  );
+}
+
+/** Server: the application tab — the applicant, answers, stage and its actions, notes, ratings. */
+export async function ApplicationScreen({ locale, id }: { locale: Locale; id: Uuid }) {
+  const app = orNotFound(await loadApplication(id), `application ${id}`);
+  return (
+    <RecruitmentI18n locale={locale}>
+      <ApplicationView app={app} recruitmentHref={`/${locale}/recruitment`} />
     </RecruitmentI18n>
   );
 }

@@ -262,6 +262,34 @@ export type BulkRejectInput = z.input<typeof bulkRejectSchema>;
 export type BulkRejectParsed = z.output<typeof bulkRejectSchema>;
 
 /**
+ * `GET /recruitment/jobs/:id/applications/selectable?stage&search` ("Select all N matching", G-5):
+ * the applications in progress the list's stage and search match, each with its stage, at most
+ * `bulkRejectMax + 1` of them (one more than a bulk reject takes, so the screen can say "over 200"),
+ * and how many match in all.
+ */
+export const selectableApplicationsQuerySchema = z.object({
+  stage: z.enum(APPLICATION_STAGES).optional(),
+  search: pageQuery.search,
+});
+export type SelectableApplicationsQuery = z.input<typeof selectableApplicationsQuerySchema>;
+export type SelectableApplicationsQueryParsed = z.output<typeof selectableApplicationsQuerySchema>;
+
+/**
+ * `POST /recruitment/jobs/:id/applications/reject-remaining` (the archive refusal's "Reject the
+ * remaining N"): every application of the job still in progress, with one reason, in one transaction.
+ * `expectedCount` is the N the screen showed: another count now is 409
+ * `APPLICATIONS_COUNT_CHANGED` with the fresh one, nothing rejected.
+ */
+export const rejectRemainingSchema = z
+  .object({
+    expectedCount: z.number().int().min(1),
+    ...rejectionFields,
+  })
+  .superRefine(noteRequiredWithOther);
+export type RejectRemainingInput = z.input<typeof rejectRemainingSchema>;
+export type RejectRemainingParsed = z.output<typeof rejectRemainingSchema>;
+
+/**
  * `POST /recruitment/applications/:id/employee-link` (G-24): link a Hired application to an
  * employee who is already in HR (a former employee, or one HR added by hand).
  */

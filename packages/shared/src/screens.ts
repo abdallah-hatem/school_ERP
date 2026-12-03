@@ -123,6 +123,14 @@ export const SCREENS = {
   // Writing a job needs its view key too (the API's rule: every write needs the view covering the job).
   recruitmentJobNew: screen('/recruitment/jobs/new', ['recruitment.jobs.view', 'recruitment.jobs.manage']),
   recruitmentJobEdit: screen('/recruitment/jobs/:id/edit', ['recruitment.jobs.view', 'recruitment.jobs.manage']),
+  // A job's page (plan T11): its layout guards the job; the Applications tab (the page itself)
+  // needs the applications' key too and otherwise opens on Details; History needs the log.
+  recruitmentJob: screen('/recruitment/jobs/:id', 'recruitment.jobs.view'),
+  recruitmentJobDetails: screen('/recruitment/jobs/:id/details', 'recruitment.jobs.view'),
+  recruitmentJobHistory: screen('/recruitment/jobs/:id/history', ['recruitment.jobs.view', 'core.audit.view']),
+  // One application (plan T11) and its History tab.
+  recruitmentApplication: screen('/recruitment/applications/:id', 'recruitment.applications.view'),
+  recruitmentApplicationHistory: screen('/recruitment/applications/:id/history', ['recruitment.applications.view', 'core.audit.view']),
   activity: screen('/activity', 'core.audit.view'),
   users: screen('/users', 'core.users.view'),
   userNew: screen('/users/new', 'core.users.manage'),

@@ -1,6 +1,6 @@
 'use client';
 
-import { JobStatus, type IsoDate, type JobListItem } from '@school-erp/shared';
+import type { IsoDate, JobListItem } from '@school-erp/shared';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { useCan } from '@/core/auth';
@@ -63,20 +63,15 @@ export function JobsTable({
       ),
       cell: (job) => {
         const title = jobTitle(job, { t, locale });
-        // The job page (its applications) comes with T11; until then the title opens the form.
-        const editable = manage && job.status !== JobStatus.ARCHIVED;
+        // The job's page (its applications, details and history), for everyone who sees the list.
         return (
           <span className="flex min-w-0 flex-col gap-0.5">
-            {editable ? (
-              <Link
-                href={`${basePath}/${job.id}/edit`}
-                className="tap-target cursor-pointer rounded-sm font-bold break-words decoration-2 underline-offset-3 hover:text-primary hover:underline"
-              >
-                {title}
-              </Link>
-            ) : (
-              <span className="font-bold break-words">{title}</span>
-            )}
+            <Link
+              href={`${basePath}/${job.id}`}
+              className="tap-target cursor-pointer rounded-sm font-bold break-words decoration-2 underline-offset-3 hover:text-primary hover:underline"
+            >
+              {title}
+            </Link>
             <span className="text-xs text-muted-foreground">{job.department ? localName(job.department, locale) : '—'}</span>
           </span>
         );

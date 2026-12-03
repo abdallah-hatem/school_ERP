@@ -80,6 +80,7 @@ import {
   UserCircleGearIcon as UserCircleGear,
   ShieldCheckIcon as ShieldCheck,
   ShieldStarIcon as ShieldStar,
+  StarIcon as Star,
   KeyIcon as Key,
   LockSimpleIcon as LockSimple,
   LockSimpleOpenIcon as LockSimpleOpen,
@@ -380,3 +381,6 @@ export const PageBreakIcon = duotone(Scissors, 'PageBreak');
 export const OptionalPhraseIcon = duotone(BracketsSquare, 'OptionalPhrase');
 export const ContractFieldIcon = duotone(BracketsCurly, 'ContractField');
 export const SaveIcon = duotone(FloppyDisk, 'Save');
+
+// Recruitment: an application's stars (filled for the chosen ones)
+export const RatingStarIcon = duotone(Star, 'RatingStar');
