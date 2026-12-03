@@ -315,6 +315,13 @@ export const ErrorCode = {
   APPLICATION_ALREADY_LINKED: 'APPLICATION_ALREADY_LINKED',
   /** Back to offer is refused once the employee record exists (edge case 14). */
   APPLICATION_HAS_EMPLOYEE: 'APPLICATION_HAS_EMPLOYEE',
+  /** An employee record is created only from a Hired application (plan T6). */
+  APPLICATION_NOT_HIRED: 'APPLICATION_NOT_HIRED',
+  /**
+   * Link an existing employee (G-24): that employee is already linked to another application. (Not
+   * `EMPLOYEE_ALREADY_LINKED`, which is a user account's link to an employee.)
+   */
+  EMPLOYEE_LINKED_TO_APPLICATION: 'EMPLOYEE_LINKED_TO_APPLICATION',
   /** The application was deleted (retention or Delete now): nothing more can be done with it. */
   APPLICATION_DELETED: 'APPLICATION_DELETED',
   /** Nobody acts on their own application (G-6). */

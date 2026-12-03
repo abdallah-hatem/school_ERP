@@ -4,6 +4,7 @@ import { AuditModule } from '../../core/audit';
 import { NotificationsModule } from '../../core/notifications';
 import { PermissionsModule } from '../../core/permissions';
 import { SettingsModule } from '../../core/settings';
+import { HrModule } from '../hr';
 import { RecruitmentAccessService } from './access/recruitment-access.service';
 import { RecruitmentAuditAccess } from './access/recruitment-audit-access';
 import { RecruitmentContactRepository } from './access/recruitment-contact.repository';
@@ -18,6 +19,7 @@ import { RetentionRepository } from './applications/repositories/retention.repos
 import { ApplicationCvService } from './applications/services/application-cv.service';
 import { CvFileRemover } from './applications/services/cv-file-remover';
 import { ApplicationsService } from './applications/services/applications.service';
+import { HireService } from './applications/services/hire.service';
 import { PipelineService } from './applications/services/pipeline.service';
 import { ApplicationIntakeService } from './applications/services/application-intake.service';
 import { JobsController } from './jobs/controllers/jobs.controller';
@@ -42,13 +44,13 @@ import { WebsiteLimitSettingsSource } from './website-api/website-limit-settings
  *
  * T1 (foundation) is the data model, keys, settings and words; T2 the job posts; T4 intake (no
  * endpoint of its own: the website's internal API calls `ApplicationIntakeService.submit`); T5 the
- * pipeline (`ApplicationsService` reads, `PipelineService` writes — T6 locks through
- * `PipelineService.lockForWrite`); T9 the careers website's internal API (`website-api/`:
- * `@ServiceKey` routes on the internal listener). The rest join task by task (T3 the deadline close,
- * T6 hired → employee). T7: the nightly retention purge and Settings → Recruitment.
+ * pipeline (`ApplicationsService` reads, `PipelineService` writes); T6 hired → employee
+ * (`HireService`: HR's `EmployeesService.create` under `PipelineService.lockForWrite`); T9 the
+ * careers website's internal API (`website-api/`: `@ServiceKey` routes on the internal listener); T3
+ * the deadline close; T7 the nightly retention purge and Settings → Recruitment.
  */
 @Module({
-  imports: [PermissionsModule, AuditModule, SettingsModule, NotificationsModule, WebsiteRateLimitModule],
+  imports: [PermissionsModule, AuditModule, SettingsModule, NotificationsModule, WebsiteRateLimitModule, HrModule],
   controllers: [
     // job posts (T2)
     JobsController,
@@ -80,6 +82,8 @@ import { WebsiteLimitSettingsSource } from './website-api/website-limit-settings
     ApplicationsRepository,
     ApplicationsService,
     PipelineService,
+    // hired → employee (T6): HR's exported EmployeesService, in the request's transaction
+    HireService,
     // deletes a deleted application's CV file, then its link (Delete now and the purge, T7)
     CvFileRemover,
     // the nightly deadline close, 00:05 (T3)

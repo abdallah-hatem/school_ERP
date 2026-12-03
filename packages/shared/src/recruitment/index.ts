@@ -5,6 +5,7 @@
  */
 export * from './constants';
 export * from './contact';
+export * from './hire';
 export * from './privacy-notice';
 export * from './schemas';
 export * from './types';

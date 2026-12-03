@@ -9,6 +9,7 @@ import {
   type ApplicationStage,
   type ApplicationStageCounts,
   type RejectionReason,
+  type WorkSystem,
 } from '@school-erp/shared';
 import { searchWhere } from '../../../../common/repositories/search';
 import type { DbAdapter, DbClient } from '../../../../database/transactions';
@@ -67,6 +68,8 @@ export const APPLICATION_SELECT = {
   deletionReason: true,
   deletionNote: true,
   stageChangedBy: { select: { name: true } },
+  // The employee created from it (plan T6) — HR's table, read only.
+  employee: { select: { id: true, code: true, nameEn: true, nameAr: true, status: true } },
   answers: {
     select: {
       questionId: true,
@@ -86,6 +89,14 @@ export const APPLICATION_SELECT = {
 } satisfies Prisma.RecruitmentApplicationSelect;
 
 export type ApplicationRow = Prisma.RecruitmentApplicationGetPayload<{ select: typeof APPLICATION_SELECT }>;
+
+/** A job's fields the employee pre-fill reads (plan T6). */
+export interface JobForEmployeeDraft {
+  employmentType: WorkSystem | null;
+  stage: { id: string; isActive: boolean } | null;
+  department: { id: string; isActive: boolean } | null;
+  jobTitle: { id: string; isActive: boolean } | null;
+}
 
 /** The fields a pipeline action writes (never the applicant's own, never the search columns). */
 export interface StageData {
@@ -285,6 +296,44 @@ export class ApplicationsRepository {
       where: { jobId, id: { in: [...ids] } },
       select: APPLICATION_LIST_SELECT,
     });
+  }
+
+  /**
+   * What the employee pre-fill takes from the job (plan T6): its stage, department and job title with
+   * whether each is still visible (core's and HR's lists, read only), and its employment type.
+   */
+  jobForEmployeeDraft(jobId: string): Promise<JobForEmployeeDraft | null> {
+    return this.db.recruitmentJob.findUnique({
+      where: { id: jobId },
+      select: {
+        employmentType: true,
+        stage: { select: { id: true, isActive: true } },
+        department: { select: { id: true, isActive: true } },
+        jobTitle: { select: { id: true, isActive: true } },
+      },
+    });
+  }
+
+  /**
+   * Links the employee to the application (plan T6; G-24). The caller holds the application's row
+   * lock and has checked it isn't linked yet. False when another application holds the employee —
+   * the unique index on `employee_id`, which also settles two links of one employee at once (the
+   * second waits for the first's commit, then fails here).
+   */
+  async linkEmployee(id: string, employeeId: string): Promise<boolean> {
+    try {
+      await this.db.recruitmentApplication.update({ where: { id }, data: { employeeId } });
+      return true;
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') return false;
+      throw e;
+    }
+  }
+
+  /** Whether another application is already linked to the employee (G-24; one application per employee). */
+  async isEmployeeLinked(employeeId: string): Promise<boolean> {
+    const row = await this.db.recruitmentApplication.findUnique({ where: { employeeId }, select: { id: true } });
+    return row !== null;
   }
 
   updateStage(id: string, data: StageData): Promise<ApplicationRow> {
