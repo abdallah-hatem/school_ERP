@@ -101,7 +101,8 @@ pnpm --filter api exec nest build >>"$logs/build.log" 2>&1 || fail "building the
 if $run_website; then
   # The standalone server, as in its Docker image (deploy/docker/Dockerfile.website), with its static files.
   site="$root/apps/website"
-  (cd "$site" && pnpm exec next build && ERP_SERVICE_KEY="$website_key" node scripts/check-client-bundle.mjs \
+  # Built with the key set, as a real build may be: the check then looks for the key itself too.
+  (cd "$site" && ERP_SERVICE_KEY="$website_key" pnpm exec next build && ERP_SERVICE_KEY="$website_key" node scripts/check-client-bundle.mjs \
     && rm -rf .next/standalone/apps/website/.next/static \
     && cp -R .next/static .next/standalone/apps/website/.next/static) >"$logs/website-build.log" 2>&1 \
     || fail "building the website" "$logs/website-build.log"

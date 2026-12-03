@@ -6,8 +6,11 @@ import {
   MINUTE_MS,
   retryAfterMinutes,
   SlidingWindows,
+  SUBMISSION_TOTAL_KEY,
   SubmissionLimiter,
   submissionsTotalFrom,
+  UPLOAD_SLOTS,
+  UploadSlots,
   VisitorLimiter,
 } from './rate-limit';
 import { normalizeIp, visitorIp, visitorKey } from './visitor-ip';
@@ -26,18 +29,29 @@ function clock(start = 1_700_000_000_000) {
 }
 
 describe('visitor IP', () => {
-  it('the last X-Forwarded-For hop (what the nearest proxy saw), never the ones the caller wrote', () => {
-    expect(visitorIp(new Headers({ 'x-forwarded-for': '6.6.6.6, 41.33.2.1' }), {})).toBe('41.33.2.1');
-    expect(visitorIp(new Headers({ 'x-forwarded-for': '::ffff:127.0.0.1' }), {})).toBe('127.0.0.1');
-    expect(visitorIp(new Headers(), {})).toBeNull();
-    expect(visitorIp(new Headers({ 'x-forwarded-for': 'evil' }), {})).toBeNull();
+  const PROXY = { TRUST_PROXY: '1' };
+
+  it('behind Traefik (TRUST_PROXY=1): the last X-Forwarded-For hop (what Traefik saw), never the ones the caller wrote', () => {
+    expect(visitorIp(new Headers({ 'x-forwarded-for': '6.6.6.6, 41.33.2.1' }), PROXY)).toBe('41.33.2.1');
+    expect(visitorIp(new Headers({ 'x-forwarded-for': '::ffff:127.0.0.1' }), PROXY)).toBe('127.0.0.1');
+    expect(visitorIp(new Headers(), PROXY)).toBeNull();
+    expect(visitorIp(new Headers({ 'x-forwarded-for': 'evil' }), PROXY)).toBeNull();
+  });
+
+  it('without TRUST_PROXY: X-Forwarded-For is ignored, the socket’s peer is used', () => {
+    const h = new Headers({ 'x-forwarded-for': '6.6.6.6', 'x-website-peer-ip': '::ffff:41.33.2.1' });
+    expect(visitorIp(h, {})).toBe('41.33.2.1');
+    expect(visitorIp(new Headers({ 'x-forwarded-for': '6.6.6.6' }), {})).toBeNull();
+    expect(visitorIp(h, { TRUST_PROXY: '0' })).toBe('41.33.2.1');
   });
 
   it('CF-Connecting-IP only behind Cloudflare (TRUST_CLOUDFLARE=1)', () => {
     const h = new Headers({ 'cf-connecting-ip': '41.33.2.1', 'x-forwarded-for': '172.70.1.1' });
-    expect(visitorIp(h, {})).toBe('172.70.1.1');
-    expect(visitorIp(h, { TRUST_CLOUDFLARE: '1' })).toBe('41.33.2.1');
-    expect(visitorIp(new Headers({ 'cf-connecting-ip': '1.1.1.1, 2.2.2.2', 'x-forwarded-for': '172.70.1.1' }), { TRUST_CLOUDFLARE: '1' })).toBe('172.70.1.1');
+    expect(visitorIp(h, PROXY)).toBe('172.70.1.1');
+    expect(visitorIp(h, { ...PROXY, TRUST_CLOUDFLARE: '1' })).toBe('41.33.2.1');
+    expect(
+      visitorIp(new Headers({ 'cf-connecting-ip': '1.1.1.1, 2.2.2.2', 'x-forwarded-for': '172.70.1.1' }), { ...PROXY, TRUST_CLOUDFLARE: '1' }),
+    ).toBe('172.70.1.1');
   });
 
   it('one address only: a list, a port, a zone id or a name is none', () => {
@@ -129,13 +143,39 @@ describe('submission limiter', () => {
     const b = l.admit('2.2.2.2', 'b@x.com', LIMITS);
     if (!('ticket' in a) || !('ticket' in b)) throw new Error('admitted');
     expect('retryAfterSeconds' in l.admit('3.3.3.3', 'c@x.com', LIMITS)).toBe(true);
-    l.settle(a.ticket, false); // a 404 / 409 / 400 / 413 / 5xx
+    l.settle(a.ticket, 'refused'); // a 404 / 409 / 400 / 413 / the ERP's 429
     expect(l.totalCount()).toBe(1);
     const c = l.admit('3.3.3.3', 'c@x.com', LIMITS);
     expect('ticket' in c).toBe(true);
-    if ('ticket' in c) l.settle(c.ticket, true);
-    l.settle(b.ticket, true);
+    if ('ticket' in c) l.settle(c.ticket, 'stored');
+    l.settle(b.ticket, 'stored');
     expect(l.totalCount()).toBe(2);
+  });
+
+  it('G-25: the ERP unavailable or busy gives back all three counts; the applicant’s own error keeps the per-IP ones', () => {
+    const l = new SubmissionLimiter(1000, clock().now);
+    const ip = '1.1.1.1';
+    const ipKey = (t: { keys: readonly string[] }) => t.keys[0] ?? '';
+    const emailKeyOf = (t: { keys: readonly string[] }) => t.keys[1] ?? '';
+    const a = l.admit(ip, 'a@x.com', LIMITS);
+    if (!('ticket' in a)) throw new Error('admitted');
+    expect(a.ticket.keys).toHaveLength(3);
+    l.settle(a.ticket, 'not-reached');
+    expect(l.countOf(ipKey(a.ticket))).toBe(0);
+    expect(l.countOf(emailKeyOf(a.ticket))).toBe(0);
+    expect(l.countOf(SUBMISSION_TOTAL_KEY)).toBe(0);
+    const b = l.admit(ip, 'a@x.com', LIMITS);
+    if (!('ticket' in b)) throw new Error('admitted');
+    l.settle(b.ticket, 'refused');
+    expect(l.countOf(ipKey(b.ticket))).toBe(1);
+    expect(l.countOf(emailKeyOf(b.ticket))).toBe(1);
+    expect(l.countOf(SUBMISSION_TOTAL_KEY)).toBe(0);
+    // An outage never uses up an applicant's three tries.
+    for (let i = 0; i < 10; i++) {
+      const t = l.admit(ip, 'c@x.com', LIMITS);
+      if (!('ticket' in t)) throw new Error(`refused on try ${i}`);
+      l.settle(t.ticket, 'not-reached');
+    }
   });
 
   it('one visitor over their own limit never causes a 429 for anyone else', () => {
@@ -169,6 +209,33 @@ describe('submission limiter', () => {
     expect(emailKey('Sara@X.com')).toMatch(/^[0-9a-f]{32}$/);
     expect(emailKey('Sara@X.com')).toBe(emailKey('sara@x.com'));
     expect(emailKey('')).toBeNull();
+  });
+});
+
+describe('upload slots', () => {
+  it('10 uploads in the process: the 11th is a 503 with Retry-After; one released makes room', () => {
+    const slots = new UploadSlots();
+    const taken = Array.from({ length: UPLOAD_SLOTS.total }, (_, i) => slots.take(`10.0.0.${i}`));
+    expect(taken.every((t) => t.ok)).toBe(true);
+    expect(slots.take('10.0.1.1')).toEqual({ ok: false, status: 503, retryAfterSeconds: UPLOAD_SLOTS.retryAfterSeconds });
+    const first = taken[0];
+    if (first?.ok) first.release();
+    expect(slots.take('10.0.1.1').ok).toBe(true);
+  });
+
+  it('2 per visitor (an IPv6 /64 as one): the 3rd is a 429; releasing twice gives back one', () => {
+    const slots = new UploadSlots();
+    const a = slots.take('2001:db8:1:2::1');
+    const b = slots.take('2001:db8:1:2::2');
+    expect(slots.take('2001:db8:1:2::3')).toMatchObject({ ok: false, status: 429 });
+    expect(slots.take('2001:db8:1:3::1').ok).toBe(true);
+    if (a.ok) {
+      a.release();
+      a.release();
+    }
+    expect(slots.size()).toBe(2);
+    expect(slots.take('2001:db8:1:2::3').ok).toBe(true);
+    expect(b.ok).toBe(true);
   });
 });
 

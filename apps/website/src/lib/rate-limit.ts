@@ -12,6 +12,10 @@ import { visitorKey } from './visitor-ip';
  * - Submissions: per IP and per IP + email from the school profile's settings (60 and 3 by
  *   default), and a total for everyone (`WEBSITE_SUBMISSIONS_TOTAL_PER_HOUR`, 300) that counts
  *   **stored applications only** — a submission keeps its place only when the ERP answered 201.
+ * - **The ERP's failure is not the applicant's** (G-25): when the ERP was unavailable or busy
+ *   (`ERP_UNAVAILABLE`, `SERVICE_BUSY`) all three counts are given back, so trying again costs the
+ *   applicant nothing. The applicant's own errors (400, 409, 413, and 404) still count per IP and
+ *   per IP + email.
  * - Checked in two phases, as the ERP does: before the body is read the per-IP and total windows are
  *   only looked at (`peek`); once the email is known every window is counted in **one all-or-none
  *   step** (`admit`) — a refusal uses up nothing, so one visitor over their limit never uses up the
@@ -140,7 +144,16 @@ export function submissionsTotalFrom(env: Record<string, string | undefined>): n
 /** A counted submission: settle it once the ERP has answered. */
 export interface SubmissionTicket {
   readonly at: number;
+  /** The windows it was counted in (per IP, per IP + email, total). */
+  readonly keys: readonly string[];
 }
+
+/**
+ * How a counted submission ended: `stored` (201) keeps every count; `refused` (the applicant's own
+ * error, or the ERP's rate limit) gives back the total only; `not-reached` (the ERP unavailable or
+ * busy, G-25) gives back all three.
+ */
+export type SubmissionOutcome = 'stored' | 'refused' | 'not-reached';
 
 export const SUBMISSION_TOTAL_KEY = 'submit:all';
 
@@ -190,12 +203,19 @@ export class SubmissionLimiter {
     const key = emailKey(email);
     const checks = [this.ip(visitor, limits), ...(key ? [this.email(visitor, key, limits)] : []), this.total()];
     const wait = this.windows.hit(checks, at);
-    return wait === null ? { ticket: { at } } : { retryAfterSeconds: wait };
+    return wait === null ? { ticket: { at, keys: checks.map((c) => c.key) } } : { retryAfterSeconds: wait };
   }
 
-  /** After the ERP's answer: only a stored application (201) keeps its place in the total. */
-  settle(ticket: SubmissionTicket, stored: boolean): void {
-    if (!stored) this.windows.refund(SUBMISSION_TOTAL_KEY, ticket.at);
+  /** After the ERP's answer (see `SubmissionOutcome`). */
+  settle(ticket: SubmissionTicket, outcome: SubmissionOutcome): void {
+    if (outcome === 'stored') return;
+    const keys = outcome === 'not-reached' ? ticket.keys : [SUBMISSION_TOTAL_KEY];
+    for (const key of keys) this.windows.refund(key, ticket.at);
+  }
+
+  /** A key's count now (tests). */
+  countOf(key: string): number {
+    return this.windows.count(key, this.now());
   }
 
   /** The total's count now (tests). */
@@ -229,4 +249,80 @@ export class VisitorLimiter {
     const key = `${this.name}:${visitor ? visitorKey(visitor) : 'unknown'}`;
     return this.windows.hit([{ key, limit: this.limit, windowMs: this.windowMs }], this.now());
   }
+}
+
+/**
+ * Process-wide and per-visitor limits on something held while it runs — the error tunnel's
+ * reports a minute (`windowMs`), checked together, all or none.
+ */
+export class VisitorAndTotalLimiter {
+  constructor(
+    private readonly name: string,
+    private readonly perVisitor: number,
+    private readonly total: number,
+    private readonly windowMs: number,
+    private readonly now: () => number = Date.now,
+    private readonly windows = new SlidingWindows(),
+  ) {}
+
+  hit(visitor: string | null): number | null {
+    return this.windows.hit(
+      [
+        { key: `${this.name}:${visitor ? visitorKey(visitor) : 'unknown'}`, limit: this.perVisitor, windowMs: this.windowMs },
+        { key: `${this.name}:all`, limit: this.total, windowMs: this.windowMs },
+      ],
+      this.now(),
+    );
+  }
+}
+
+/** Uploads held in memory at once: in the whole process, and per visitor (an IPv6 /64 as one). */
+export const UPLOAD_SLOTS = { total: 10, perVisitor: 2, retryAfterSeconds: 5 } as const;
+
+export type UploadSlot = { ok: true; release: () => void } | { ok: false; status: 503 | 429; retryAfterSeconds: number };
+
+/**
+ * Upload slots (each upload may hold 5 MB + 64 KB in memory until the ERP answers): at most 10 in
+ * the process — the 11th is a 503 `SERVICE_BUSY` with `Retry-After`, as the ERP answers — and 2 per
+ * visitor (a 429). Taken before the body is read, given back when the request ends.
+ */
+export class UploadSlots {
+  private inFlight = 0;
+  private readonly perVisitor = new Map<string, number>();
+
+  constructor(private readonly limits: { total: number; perVisitor: number; retryAfterSeconds: number } = UPLOAD_SLOTS) {}
+
+  take(visitor: string): UploadSlot {
+    const key = visitorKey(visitor);
+    const mine = this.perVisitor.get(key) ?? 0;
+    if (mine >= this.limits.perVisitor) return { ok: false, status: 429, retryAfterSeconds: this.limits.retryAfterSeconds };
+    if (this.inFlight >= this.limits.total) return { ok: false, status: 503, retryAfterSeconds: this.limits.retryAfterSeconds };
+    this.inFlight++;
+    this.perVisitor.set(key, mine + 1);
+    let released = false;
+    return {
+      ok: true,
+      release: () => {
+        if (released) return;
+        released = true;
+        this.inFlight--;
+        const left = (this.perVisitor.get(key) ?? 1) - 1;
+        if (left > 0) this.perVisitor.set(key, left);
+        else this.perVisitor.delete(key);
+      },
+    };
+  }
+
+  /** Uploads held now (tests). */
+  size(): number {
+    return this.inFlight;
+  }
+}
+
+let slots: UploadSlots | null = null;
+
+/** The process's upload slots. */
+export function uploadSlots(): UploadSlots {
+  slots ??= new UploadSlots();
+  return slots;
 }

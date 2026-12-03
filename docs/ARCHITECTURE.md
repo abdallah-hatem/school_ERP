@@ -524,7 +524,11 @@ later as more of its modules.
   (`apps/website/src/lib/rate-limit.ts`, `lib/submission.ts`): its own submissions total counts
   stored applications only (an answer of 201 from the ERP), it keys an IPv6 visitor by their /64,
   and it buffers a body only within the same caps (5 MB + 64 KB, `Content-Length` checked before
-  reading).
+  reading, the body read within 60 s). **At most 10 uploads held in memory** in the process — the
+  11th is a 503 `SERVICE_BUSY` with `Retry-After`, before a byte is read — and 2 per visitor (429).
+  **G-25 (lead, 2026-12-03):** when the ERP is unavailable or busy (`ERP_UNAVAILABLE`,
+  `SERVICE_BUSY`) all three counts are given back — an outage never uses up an applicant's tries;
+  the applicant's own errors (400, 409, 413) still count per IP and per IP + email.
 
 ### The internal port and the proxy
 
@@ -534,6 +538,12 @@ The separation is the app's (two listeners), not the proxy's. What the server se
   the API's public router targets `PORT` only.
 - **Never publish it**: no host port mapping for the API at all (Coolify's "Ports Exposes" only).
   The website reaches it by container name on the environment's Docker network.
+- **The website's port is never published either**: it is reached only through Traefik (Coolify's
+  "Ports Exposes" only, no host port mapping), so every connection it gets comes from Traefik, and
+  it runs with `TRUST_PROXY=1` — the visitor is the last `X-Forwarded-For` hop, the one Traefik
+  appends (`lib/visitor-ip.ts`). Without `TRUST_PROXY` (a website reached directly) it ignores
+  `X-Forwarded-For` and uses the socket's own peer. To be recorded in `docs/SERVER.md` when the
+  server is set up (T20), with the checks below.
 - **Checked on dev when T20 deploys the website**, from outside: `curl -i` on
   `https://dev.erp.<school-domain>/api/internal/website/v1/jobs`, the same with `/INTERNAL/`,
   `//internal/` and `/apiinternal/website/v1/jobs` → 404 each (no `SERVICE_KEY_INVALID` ever seen
@@ -563,6 +573,16 @@ answers are built key by key from the contract, from a `select` of only those co
   checks — and a body that grows past it stops being read there (413, connection closed); the CV is kept to one byte past 5 MB, so intake answers
   413 for it **in G-9's order** (after the job's 404 / 409); a JSON part over 64 KB, not JSON or
   missing is a 400 on `application` — also after the job's checks.
+- **The submission's id (G-26, lead 2026-12-03):** the website sends `Idempotency-Key: <UUID>`, made
+  once per form submit and the same on every retry of it. The ERP stores it with a new application
+  (`recruitment_applications.submission_id`, nullable, unique) and answers a repeat of the same key
+  with the same 201 — no second application, no CV kept, nothing audited — whether the first is
+  long stored or still being stored (the job's row lock orders the two; the unique index is the
+  last guard). So the website may retry a submission whose answer it never got (a timeout) and an
+  applicant's double click stores one application. Optional while T18 isn't built; anything but one
+  UUID → 400 `VALIDATION_FAILED` (`params.fields`: `Idempotency-Key`). The key is kept only on a new
+  application: a repeat of an "applied again" submission (G-6: the same email for the same job)
+  counts again.
 - **Audit:** `@Audited('recruitment.application.submit', 'recruitment.application.applied_again')`
   — a handler whose one write is one of several actions names them all; one must be recorded. **Never exposed:** notes, ratings, stages, applicant
 counts, internal ids, drafts, archived jobs, CVs, any applicant's data (no route reads an
@@ -595,14 +615,16 @@ website image keeps working during a rollout. Details: the spec → The internal
   server forwards them to GlitchTip (`lib/error-tunnel.ts`) — so `connect-src` stays `'self'` even
   in a build with a browser DSN, unlike `apps/web`. The tunnel forwards only envelopes naming the
   build's own DSN (host, key and project), only to the GlitchTip the server's env names
-  (`SENTRY_DSN`, else the browser's), at most 256 KB and 60 a minute per visitor.
+  (`SENTRY_DSN`, else the browser's, with `?sentry_key=<public key>`), at most 256 KB read within
+  10 s, 60 a minute per visitor and 300 a minute in all.
 - **Uploads:** the application form posts to a **Route Handler** (not a Server Action, whose body
   limit would apply to every action): same-origin only, `Content-Length` checked before the body is
   read (5 MB + 64 KB), then forwarded to the ERP. The website stores nothing on disk. The ERP checks
   the file again by its content and stores it in a sensitive folder (Files follow their record); no
   CV is ever served by the website or reachable from the internet.
 - **Abuse:** in-memory rate limits per client IP (`CF-Connecting-IP`, trusted only behind Cloudflare,
-  as for the API), per IP + email and in total; a honeypot field; a signed form token for the time
+  as for the API; else the last `X-Forwarded-For` hop with `TRUST_PROXY=1`, else the socket's
+  peer), per IP + email and in total; a honeypot field; a signed form token for the time
   check (`FORM_TOKEN_SECRET`, the website's own); optionally ALTCHA (self-hosted proof-of-work),
   switched by an ERP setting. One website process per school, like the API (a second replica would
   need a shared store).
@@ -611,11 +633,16 @@ website image keeps working during a rollout. Details: the spec → The internal
   none is per-person — the opposite of `apps/web`, where any request with a session is
   `no-store`); submissions are never cached. Through `unstable_cache`, not `fetch`'s own cache, which
   keys on the request's headers — `X-Applicant-Ip` would give every visitor their own entry; here the
-  visitor whose request misses is the one the ERP counts. A job's 404 is cached too. The school
-  profile also has its own 60 s memo in the process (`lib/school-profile.ts`), because the proxy
-  needs the default language on requests without one — scanners' included — and must not reach the
-  ERP for each; it serves the last profile through an outage (up to an hour) and waits 5 s between
-  failed attempts. Pages stay dynamic (the
+  visitor whose request misses is the one the ERP counts. A job's 404 is cached too; jobs paging
+  is clamped to the contract's range before it becomes a key. **No answer older than its limit:**
+  Next's data cache keeps serving an entry while its refresh fails (an ERP outage), for ever, so
+  every cached answer carries when the ERP gave it (`fetchedAt`), and one older than **10 minutes**
+  (jobs, a job page) or **an hour** (the school profile) is `ERP_UNAVAILABLE` — "careers
+  unavailable" rather than a job that closed during the outage. The school profile also has its own
+  60 s memo in the process (`lib/school-profile.ts`), because the proxy needs the default language
+  on requests without one — scanners' included — and must not reach the ERP for each; through an
+  outage it serves the last profile until an hour after the ERP last answered (not after the memo
+  last looked) and waits 5 s between failed attempts. Pages stay dynamic (the
   CSP nonce) and **Cloudflare caches only static files**, as for the ERP — the logo included, at a
   versioned address. A job edited in the ERP shows within a minute. A Cloudflare page cache would
   need a hash-based CSP; not before traffic asks for it.
@@ -626,15 +653,20 @@ website image keeps working during a rollout. Details: the spec → The internal
 - **The ERP client (built in T16):** `apps/website/src/lib/erp.ts`, `server-only`, the one file
   that reads `ERP_INTERNAL_URL` and `ERP_SERVICE_KEY` or calls the ERP (a guard test fails on any
   other; `scripts/check-client-bundle.mjs` fails a build whose browser files name either, or contain
-  the key). It sends `X-Applicant-Ip` on every call a visitor causes — the visitor's IP is
+  the key — the build runs with a throwaway key and is checked for it, in the static files and the
+  prerendered pages). It sends `X-Applicant-Ip` on every call a visitor causes — the visitor's IP is
   `CF-Connecting-IP` when `TRUST_CLOUDFLARE=1` (set where Cloudflare proxies the site), else the last
-  `X-Forwarded-For` hop (`lib/visitor-ip.ts`) — and none on its own reads (`/health/erp`). Every
-  answer is validated with the shared strict zod; reads time out after 8 s, a submission after
-  60 s. Errors come back as `ErpError` with the contract's code (404 `JOB_NOT_FOUND` / `NOT_FOUND`,
+  `X-Forwarded-For` hop when `TRUST_PROXY=1` (every deployed environment: only Traefik reaches the
+  website), else the socket's own peer, stamped by the server on every request (`lib/visitor-ip.ts`,
+  `lib/socket-peer.ts`) — and none on its own reads (`/health/erp`). Every answer is validated with
+  the shared strict zod; reads time out after 8 s, a submission after **75 s** (the ERP's 60 s
+  request limit plus room for its answer). Every submission carries its `Idempotency-Key`
+  (G-26). Errors come back as `ErpError` with the contract's code (404 `JOB_NOT_FOUND` / `NOT_FOUND`,
   409, 400, 413, 429 and 503 `SERVICE_BUSY` with their seconds), or `ERP_UNAVAILABLE` for not
   configured, a timeout, a network failure, a bad answer (E53), the key refused or any other answer
-  — logged and reported with codes only. A submission is retried once on `SERVICE_BUSY` (the body
-  is held in memory within the cap for that). Without `ERP_INTERNAL_URL` the website runs on
+  — logged and reported once with codes only (`onRequestError` skips an `ErpError`). A submission
+  is retried once on `SERVICE_BUSY` (the body is held in memory within the cap for that; the same
+  id, so it is stored once at most). Without `ERP_INTERNAL_URL` the website runs on
   placeholder school details (development only); `/health/erp` then answers 503.
 - **The logo** is served at `/school-logo-<version>.png` (`lib/school-logo.ts`): the bytes from
   `GET /school/logo`, only under the version the ERP says they are, `immutable`; a version the

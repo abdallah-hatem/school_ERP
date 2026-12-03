@@ -15,7 +15,7 @@ import { ApplicationIntakeService } from '../../applications/services/applicatio
 import { JobsService } from '../../jobs/services/jobs.service';
 import type { ApplicationUpload } from '../application-upload';
 import { WebsiteApiRepository } from '../repositories/website-api.repository';
-import { jobDetail, jobSummary, schoolProfile } from '../website-api.pure';
+import { jobDetail, jobSummary, parseSubmissionId, schoolProfile } from '../website-api.pure';
 import { logoAsPng } from '../website-logo';
 
 /** The settings `GET /school` reads, in one query. */
@@ -142,7 +142,11 @@ export class WebsiteApiService {
    * missing, not JSON or too large is refused as `application` — after the same job checks, so it
    * can't be told apart from any other invalid field.
    */
-  async submit(publicId: string, upload: ApplicationUpload): Promise<ApplicationReceived> {
+  async submit(publicId: string, upload: ApplicationUpload, submissionIdHeader?: string | string[]): Promise<ApplicationReceived> {
+    const submissionId = parseSubmissionId(submissionIdHeader);
+    if (submissionId === false) {
+      throw CodedException.withParams(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_FAILED, { fields: 'Idempotency-Key' });
+    }
     if (upload.applicationProblem) {
       const detail = await this.visibleJob(publicId);
       if (!detail) throw jobNotFound();
@@ -151,7 +155,7 @@ export class WebsiteApiService {
         fields: upload.cv ? 'application' : 'application,cv',
       });
     }
-    return this.intake.submit({ publicId, application: upload.application, cv: upload.cv });
+    return this.intake.submit({ publicId, application: upload.application, cv: upload.cv, submissionId });
   }
 
   /** The job's page as the website may see it now, or null (unknown, draft, archived, closed > 30 days). */

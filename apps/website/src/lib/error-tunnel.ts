@@ -1,6 +1,6 @@
 import 'server-only';
 import { readWithin } from './body';
-import { MINUTE_MS, VisitorLimiter } from './rate-limit';
+import { MINUTE_MS, VisitorAndTotalLimiter } from './rate-limit';
 import { visitorIp } from './visitor-ip';
 
 /*
@@ -15,14 +15,19 @@ import { visitorIp } from './visitor-ip';
  *   is never a way to post to another server or project;
  * - the target comes from the server's env, never from the request: the server's DSN
  *   (`SENTRY_DSN`, which may be GlitchTip's internal address) or else the browser's;
- * - at most 256 KB (declared and as read), no compressed bodies, 60 reports a minute per visitor,
- *   5 s to forward; nothing from the visitor's request but the envelope is sent on.
+ * - at most 256 KB (declared and as read, within 10 s), no compressed bodies, 60 reports a minute
+ *   per visitor and 300 a minute in all (both checked together: a crowd of addresses can't flood
+ *   GlitchTip), 5 s to forward; nothing from the visitor's request but the envelope is sent on;
+ * - the upstream address carries `?sentry_key=<public key>` (the way Sentry's own tunnel examples
+ *   post), so GlitchTip authenticates the report even without the envelope's DSN header.
  * Without a browser DSN there is nothing to tunnel: 404.
  */
 
 export const ERROR_TUNNEL_MAX_BYTES = 256 * 1024;
 export const ERROR_TUNNEL_TIMEOUT_MS = 5_000;
+export const ERROR_TUNNEL_READ_TIMEOUT_MS = 10_000;
 export const ERROR_TUNNEL_PER_MINUTE = 60;
+export const ERROR_TUNNEL_TOTAL_PER_MINUTE = 300;
 
 export interface DsnParts {
   origin: string;
@@ -65,7 +70,8 @@ export function tunnelConfigFrom(env: Record<string, string | undefined>): Tunne
   const allowed = parseDsn(env.NEXT_PUBLIC_SENTRY_DSN);
   if (!allowed) return null;
   const target = parseDsn(env.SENTRY_DSN) ?? allowed;
-  return { allowed, upstream: `${target.origin}${target.pathPrefix}/api/${allowed.projectId}/envelope/` };
+  const upstream = `${target.origin}${target.pathPrefix}/api/${allowed.projectId}/envelope/`;
+  return { allowed, upstream: `${upstream}?sentry_key=${encodeURIComponent(allowed.publicKey)}` };
 }
 
 /** Whether an envelope's first line names exactly the allowed DSN. */
@@ -92,7 +98,7 @@ export function envelopeNamesDsn(envelope: Uint8Array, allowed: DsnParts): boole
 export interface TunnelDeps {
   config: TunnelConfig | null;
   fetch: typeof fetch;
-  limiter: Pick<VisitorLimiter, 'hit'>;
+  limiter: Pick<VisitorAndTotalLimiter, 'hit'>;
 }
 
 const answer = (status: number) => new Response(null, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -107,8 +113,9 @@ export async function forwardErrorReport(req: Request, deps: TunnelDeps): Promis
   const declared = req.headers.get('content-length');
   if (declared !== null && !(Number(declared) <= ERROR_TUNNEL_MAX_BYTES)) return answer(413);
 
-  const envelope = await readWithin(req.body, ERROR_TUNNEL_MAX_BYTES);
-  if (!envelope) return answer(413);
+  const read = await readWithin(req.body, ERROR_TUNNEL_MAX_BYTES, ERROR_TUNNEL_READ_TIMEOUT_MS);
+  if (!read.ok) return answer(read.reason === 'too-large' ? 413 : 408);
+  const envelope = read.bytes;
   if (!envelopeNamesDsn(envelope, config.allowed)) return answer(403);
 
   try {
@@ -136,7 +143,7 @@ export function errorTunnel(req: Request): Promise<Response> {
     // Named one by one: the build inlines `process.env.NEXT_PUBLIC_…` only where it is written out.
     config: tunnelConfigFrom({ NEXT_PUBLIC_SENTRY_DSN: process.env.NEXT_PUBLIC_SENTRY_DSN, SENTRY_DSN: process.env.SENTRY_DSN }),
     fetch: (input, init) => fetch(input, init),
-    limiter: new VisitorLimiter('error-reports', ERROR_TUNNEL_PER_MINUTE, MINUTE_MS),
+    limiter: new VisitorAndTotalLimiter('error-reports', ERROR_TUNNEL_PER_MINUTE, ERROR_TUNNEL_TOTAL_PER_MINUTE, MINUTE_MS),
   };
   return forwardErrorReport(req, deps);
 }

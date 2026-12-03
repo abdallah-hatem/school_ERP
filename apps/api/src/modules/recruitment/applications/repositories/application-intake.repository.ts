@@ -22,6 +22,8 @@ export interface NewApplicationData {
   consentAt: Date;
   privacyNoticeVersion: number;
   appliedAt: Date;
+  /** The website's submission id (G-26), or null. */
+  submissionId: string | null;
 }
 
 /** A live application the new submission repeats: the one that gets "applied again". */
@@ -65,6 +67,11 @@ export class ApplicationIntakeRepository {
       LIMIT 1
       FOR UPDATE`;
     return row ? { id: row.id, reference: row.reference, appliedAgainCount: row.applied_again_count } : null;
+  }
+
+  /** The application a submission id already stored (G-26), deleted or not, or null. */
+  async findBySubmissionId(submissionId: string): Promise<{ id: string; reference: string } | null> {
+    return this.db.recruitmentApplication.findUnique({ where: { submissionId }, select: { id: true, reference: true } });
   }
 
   /** "Applied again": the count and its date, nothing else (its CV, answers, stage and decided at stay, G-8). */

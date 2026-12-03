@@ -29,9 +29,11 @@ RUN pnpm install --frozen-lockfile --filter website... --ignore-scripts
 COPY packages/shared packages/shared
 COPY apps/website apps/website
 RUN pnpm --filter @school-erp/shared build \
-  && cd apps/website && pnpm exec next build \
-  # Fails the image when the ERP's key or address names reach a browser file.
-  && node scripts/check-client-bundle.mjs \
+  # Built with a random throwaway key (never a real one) and checked for it: fails the image when a
+  # key read at build time, or the ERP's key or address names, reach a browser file.
+  && probe="$(node -e "process.stdout.write(require('node:crypto').randomBytes(24).toString('hex'))")" \
+  && cd apps/website && ERP_SERVICE_KEY="$probe" pnpm exec next build \
+  && ERP_SERVICE_KEY="$probe" node scripts/check-client-bundle.mjs \
   # The standalone server lives at .next/standalone/apps/website/server.js (traced from the repo
   # root); its static files and public folder are copied in beside it, as Next documents.
   && mkdir -p /final \

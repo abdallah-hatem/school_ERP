@@ -10,6 +10,7 @@ import {
   PROFILE_FRESH_MS,
   PROFILE_RETRY_AFTER_FAILURE_MS,
   PROFILE_STALE_MAX_MS,
+  type LoadedProfile,
   type SchoolProfile,
 } from './school-profile';
 
@@ -75,7 +76,7 @@ describe('school profile: the cache', () => {
 
   it('one ERP call per minute, however many requests', async () => {
     const c = clock();
-    const load = vi.fn(async () => profile('A'));
+    const load = vi.fn(async () => ({ profile: profile('A'), fetchedAt: c.now() }));
     const get = createSchoolProfileCache(load, c.now);
     for (let i = 0; i < 50; i++) await get('1.2.3.4');
     expect(load).toHaveBeenCalledTimes(1);
@@ -88,11 +89,12 @@ describe('school profile: the cache', () => {
   });
 
   it('single-flight: concurrent requests share one call; the visitor who missed is the one sent', async () => {
-    let release!: (p: SchoolProfile) => void;
-    const load = vi.fn(() => new Promise<SchoolProfile>((r) => (release = r)));
-    const get = createSchoolProfileCache(load, clock().now);
+    let release!: (p: LoadedProfile) => void;
+    const load = vi.fn(() => new Promise<LoadedProfile>((r) => (release = r)));
+    const c = clock();
+    const get = createSchoolProfileCache(load, c.now);
     const all = Promise.all([get('1.1.1.1'), get('2.2.2.2'), get('3.3.3.3')]);
-    release(profile('A'));
+    release({ profile: profile('A'), fetchedAt: c.now() });
     expect((await all).map((p) => p.name.en)).toEqual(['A', 'A', 'A']);
     expect(load).toHaveBeenCalledTimes(1);
     expect(load).toHaveBeenCalledWith('1.1.1.1');
@@ -100,7 +102,10 @@ describe('school profile: the cache', () => {
 
   it('a failure with a recent profile: the last profile is served (up to an hour)', async () => {
     const c = clock();
-    const load = vi.fn<(ip: string | null) => Promise<SchoolProfile>>().mockResolvedValueOnce(profile('A')).mockRejectedValue(down());
+    const load = vi
+      .fn<(ip: string | null) => Promise<LoadedProfile>>()
+      .mockResolvedValueOnce({ profile: profile('A'), fetchedAt: c.now() })
+      .mockRejectedValue(down());
     const get = createSchoolProfileCache(load, c.now);
     await get();
     c.advance(PROFILE_FRESH_MS + 1);
@@ -109,15 +114,39 @@ describe('school profile: the cache', () => {
     await expect(get()).rejects.toMatchObject({ code: 'ERP_UNAVAILABLE' });
   });
 
+  it('the hour counts from when the ERP answered, not from when the data cache handed the answer over', async () => {
+    const c = clock();
+    const erpAnsweredAt = c.now();
+    c.advance(PROFILE_STALE_MAX_MS - 10_000);
+    // The data cache serves a 59-minute-old answer (its refresh failing), then the ERP stays down.
+    const load = vi
+      .fn<(ip: string | null) => Promise<LoadedProfile>>()
+      .mockResolvedValueOnce({ profile: profile('A'), fetchedAt: erpAnsweredAt })
+      .mockRejectedValue(down());
+    const get = createSchoolProfileCache(load, c.now);
+    expect((await get()).name.en).toBe('A');
+    c.advance(10_000);
+    await expect(get()).rejects.toMatchObject({ code: 'ERP_UNAVAILABLE' });
+  });
+
+  it('a fresh memo of an answer over an hour old is not served', async () => {
+    const c = clock();
+    const load = vi.fn(async () => ({ profile: profile('A'), fetchedAt: c.now() - PROFILE_STALE_MAX_MS }));
+    const get = createSchoolProfileCache(load, c.now);
+    await get();
+    await get();
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
   it('after a failure the ERP isn’t asked again for 5 s (no request waits on a dead ERP)', async () => {
     const c = clock();
-    const load = vi.fn<(ip: string | null) => Promise<SchoolProfile>>().mockRejectedValue(down());
+    const load = vi.fn<(ip: string | null) => Promise<LoadedProfile>>().mockRejectedValue(down());
     const get = createSchoolProfileCache(load, c.now);
     await expect(get()).rejects.toMatchObject({ code: 'ERP_UNAVAILABLE' });
     await expect(get()).rejects.toMatchObject({ code: 'ERP_UNAVAILABLE' });
     expect(load).toHaveBeenCalledTimes(1);
     c.advance(PROFILE_RETRY_AFTER_FAILURE_MS);
-    load.mockResolvedValueOnce(profile('B'));
+    load.mockResolvedValueOnce({ profile: profile('B'), fetchedAt: c.now() });
     expect((await get()).name.en).toBe('B');
     expect(load).toHaveBeenCalledTimes(2);
   });

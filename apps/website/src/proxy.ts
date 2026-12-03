@@ -45,5 +45,5 @@ export const config = {
   // `/health`, `/health/erp`, the error-report tunnel (`/error-reports`), the logo
   // (`/school-logo-<version>.png`) and the debug routes. Any other address comes through, so its
   // 404 is the language's not-found page under the nonce CSP.
-  matcher: ['/((?!_next/|favicon\\.ico$|icon\\.svg$|health$|health/erp$|error-reports$|school-logo[-/]|debug/errors/).*)'],
+  matcher: ['/((?!_next/|favicon\\.ico$|icon\\.svg$|health$|health/erp$|error-reports$|school-logo-[^/]+\\.png$|school-logo/[^/]+$|debug/errors/[^/]+$).*)'],
 };

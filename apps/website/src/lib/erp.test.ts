@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   createErpClient,
+  ERP_CACHE_SECONDS,
   ERP_CACHE_TAGS,
+  ERP_LOGO_MAX_BYTES,
+  ERP_MAX_AGE_MS,
   ERP_READ_TIMEOUT_MS,
   ERP_SUBMIT_TIMEOUT_MS,
   erpConfigFrom,
@@ -15,7 +18,8 @@ import {
 /*
  * The ERP client (`lib/erp.ts`): every answer validated with the shared strict zod (an extra key
  * fails closed), each contract error mapped, the timeouts, the data cache's keys and tags, the key
- * and `X-Applicant-Ip` on the wire, the submission `no-store` with one retry on SERVICE_BUSY.
+ * and `X-Applicant-Ip` on the wire, the submission `no-store` with its id and one retry on
+ * SERVICE_BUSY, and no cached answer served past its age limit through an outage.
  */
 
 const KEY = 'k'.repeat(16) + 'abcdefghijklmnopqrstuvwxyz012345';
@@ -72,6 +76,36 @@ function memoryCache() {
   return { runner, tags, entries };
 }
 
+/**
+ * A stand-in for Next 16's `unstable_cache` as it behaves through an outage: a miss loads (its error
+ * thrown, nothing kept); an entry past `revalidate` is served as is while a refresh runs in the
+ * background — a refresh that fails is swallowed and the old entry stays, for ever.
+ */
+function next16Cache(now: () => number) {
+  const entries = new Map<string, { value: unknown; storedAt: number }>();
+  let refreshes = 0;
+  const runner: CacheRunner = async (key, _tags, load) => {
+    const k = key.join('|');
+    const entry = entries.get(k);
+    if (!entry) {
+      const value = await load();
+      entries.set(k, { value, storedAt: now() });
+      return value;
+    }
+    if (now() - entry.storedAt >= ERP_CACHE_SECONDS * 1000) {
+      refreshes++;
+      void load()
+        .then((value) => entries.set(k, { value, storedAt: now() }))
+        .catch(() => undefined);
+    }
+    return entry.value as never;
+  };
+  return { runner, entries, refreshes: () => refreshes };
+}
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+const SUBMISSION_ID = '6f1c1b1e-7c39-4c55-9d43-0b8b8a3c6d10';
+
 function setup(answer: (url: string, init: RequestInit) => Response | Promise<Response>, overrides: Partial<ErpDeps> = {}) {
   const calls: { url: string; init: RequestInit }[] = [];
   const problems: ErpProblem[] = [];
@@ -88,6 +122,7 @@ function setup(answer: (url: string, init: RequestInit) => Response | Promise<Re
     cache: cache.runner,
     report: (p) => problems.push(p),
     sleep,
+    now: Date.now,
     ...overrides,
   });
   const header = (i: number, name: string) => new Headers(calls[i]?.init.headers).get(name);
@@ -298,10 +333,101 @@ describe('erp: the data cache (GETs, 60 s, tags)', () => {
     expect(calls).toHaveLength(2);
   });
 
+  it('jobs paging is clamped to the contract’s range before it becomes a cache key', async () => {
+    const { client, calls, cache } = setup(() => ok({ items: [], total: 0, page: 1, limit: 50 }));
+    await client.jobs({ page: 0, limit: 500 }, null);
+    await client.jobs({ page: -7, limit: 51 }, null);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toBe('http://api:4100/internal/website/v1/jobs?page=1&limit=50');
+    await client.jobs({ page: 99_999, limit: 0 }, null).catch(() => undefined);
+    await client.jobs({ page: Number.NaN, limit: Number.NaN }, null).catch(() => undefined);
+    expect([...cache.entries.keys()]).toEqual(['erp|jobs|1|50', 'erp|jobs|1000|1', 'erp|jobs|1|20']);
+  });
+
   it('the health check and the logo skip the cache', async () => {
     const { client, cache } = setup(() => ok(SCHOOL));
     await client.ping();
     expect(cache.entries.size).toBe(0);
+  });
+});
+
+describe('erp: an outage behind Next 16’s data cache (stale served, refresh errors swallowed)', () => {
+  const JOBS_PAGE = { items: [JOB_SUMMARY], total: 1, page: 1, limit: 20 };
+
+  function outage() {
+    let t = 1_700_000_000_000;
+    let up = true;
+    const cache = next16Cache(() => t);
+    const answers = (url: string) => {
+      if (!up) throw new TypeError('fetch failed');
+      return url.endsWith('/school') ? ok(SCHOOL) : url.includes('/jobs?') ? ok(JOBS_PAGE) : ok(JOB);
+    };
+    const s = setup(answers, { cache: cache.runner, now: () => t });
+    return { ...s, cache, advance: (ms: number) => (t += ms), down: () => (up = false), back: () => (up = true) };
+  }
+
+  it('the limits: an hour for the school profile, 10 minutes for jobs and job pages', () => {
+    expect(ERP_MAX_AGE_MS).toEqual({ school: 60 * 60_000, jobs: 10 * 60_000 });
+  });
+
+  it('jobs and a job page: served stale up to 10 minutes after the ERP last answered, then ERP_UNAVAILABLE (stale)', async () => {
+    const o = outage();
+    await o.client.jobs({}, null);
+    await o.client.job('ab12cd34', null);
+    o.down();
+    o.advance(ERP_MAX_AGE_MS.jobs);
+    expect((await o.client.jobs({}, null)).items).toHaveLength(1);
+    expect((await o.client.job('ab12cd34', null)).publicId).toBe('ab12cd34');
+    await flush();
+    expect(o.cache.refreshes()).toBeGreaterThan(0);
+    o.advance(1);
+    await expect(o.client.jobs({}, null)).rejects.toMatchObject({ code: 'ERP_UNAVAILABLE', details: { reason: 'stale' } });
+    await expect(o.client.job('ab12cd34', null)).rejects.toMatchObject({ code: 'ERP_UNAVAILABLE', details: { reason: 'stale' } });
+    expect(o.problems).toContainEqual({ reason: 'stale', route: 'GET /jobs' });
+    expect(o.problems).toContainEqual({ reason: 'stale', route: 'GET /jobs/:publicId' });
+  });
+
+  it('a cached job 404 ages the same way (a job opened during the outage isn’t hidden for ever)', async () => {
+    let t = 1_700_000_000_000;
+    let up = true;
+    const cache = next16Cache(() => t);
+    const { client } = setup(
+      () => {
+        if (!up) throw new TypeError('fetch failed');
+        return err(404, 'JOB_NOT_FOUND');
+      },
+      { cache: cache.runner, now: () => t },
+    );
+    await expect(client.job('ab12cd34', null)).rejects.toMatchObject({ code: 'JOB_NOT_FOUND' });
+    up = false;
+    t += ERP_MAX_AGE_MS.jobs + 1;
+    await expect(client.job('ab12cd34', null)).rejects.toMatchObject({ code: 'ERP_UNAVAILABLE', details: { reason: 'stale' } });
+  });
+
+  it('the school profile: served up to an hour after the ERP last answered, then ERP_UNAVAILABLE (stale)', async () => {
+    const o = outage();
+    const first = await o.client.schoolWithTime(null);
+    o.down();
+    o.advance(ERP_MAX_AGE_MS.school);
+    const stale = await o.client.schoolWithTime(null);
+    expect(stale.profile).toEqual(SCHOOL);
+    expect(stale.fetchedAt).toBe(first.fetchedAt);
+    await flush();
+    o.advance(1);
+    await expect(o.client.school(null)).rejects.toMatchObject({ code: 'ERP_UNAVAILABLE', details: { reason: 'stale' } });
+  });
+
+  it('when the ERP answers again, the refresh replaces the old answer and the age starts over', async () => {
+    const o = outage();
+    await o.client.jobs({}, null);
+    o.down();
+    o.advance(ERP_MAX_AGE_MS.jobs + 1);
+    await expect(o.client.jobs({}, null)).rejects.toMatchObject({ code: 'ERP_UNAVAILABLE' });
+    await flush();
+    o.back();
+    await expect(o.client.jobs({}, null)).rejects.toMatchObject({ code: 'ERP_UNAVAILABLE' });
+    await flush();
+    expect((await o.client.jobs({}, null)).items).toHaveLength(1);
   });
 });
 
@@ -330,13 +456,52 @@ describe('erp: the logo', () => {
     ];
     for (const res of bad) await expect(setup(() => res).client.logo(null)).rejects.toMatchObject({ code: 'ERP_UNAVAILABLE' });
   });
+
+  it('read within 4 MB whatever the length says: a body that grows past it stops being read', async () => {
+    let pulled = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      start(c) {
+        c.enqueue(PNG);
+      },
+      pull(c) {
+        pulled++;
+        if (pulled > 100) c.close();
+        else c.enqueue(new Uint8Array(1024 * 1024));
+      },
+    });
+    const res = new Response(stream, { status: 200, headers: { 'content-type': 'image/png', 'x-logo-version': 'v1' } });
+    const { client, problems } = setup(() => res);
+    await expect(client.logo(null)).rejects.toMatchObject({ code: 'ERP_UNAVAILABLE', details: { reason: 'bad-answer' } });
+    expect(pulled).toBeLessThanOrEqual(Math.ceil(ERP_LOGO_MAX_BYTES / (1024 * 1024)) + 2);
+    expect(problems).toEqual([{ reason: 'bad-answer', route: 'GET /school/logo', upstreamStatus: 200 }]);
+  });
+
+  it('a logo that stalls is given up on within the read timeout', async () => {
+    const real = AbortSignal.timeout.bind(AbortSignal);
+    let n = 0;
+    // The first timeout is the request's; the second, the body read's — already run out.
+    const spy = vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => (++n === 2 ? AbortSignal.abort() : real(ms)));
+    const stalled = new ReadableStream<Uint8Array>({ pull: () => new Promise(() => undefined) });
+    const res = new Response(stalled, { status: 200, headers: { 'content-type': 'image/png', 'x-logo-version': 'v1' } });
+    const { client, problems } = setup(() => res);
+    await expect(client.logo(null)).rejects.toMatchObject({ code: 'ERP_UNAVAILABLE', details: { reason: 'timeout' } });
+    expect(spy).toHaveBeenNthCalledWith(2, ERP_READ_TIMEOUT_MS);
+    expect(problems).toEqual([{ reason: 'timeout', route: 'GET /school/logo' }]);
+    spy.mockRestore();
+  });
 });
 
 describe('erp: the submission', () => {
   const body = new TextEncoder().encode('--b\r\n...\r\n--b--\r\n');
-  const input = { publicId: 'ab12cd34', body, contentType: 'multipart/form-data; boundary=b', applicantIp: '41.33.2.1' };
+  const input = {
+    publicId: 'ab12cd34',
+    body,
+    contentType: 'multipart/form-data; boundary=b',
+    applicantIp: '41.33.2.1',
+    submissionId: SUBMISSION_ID,
+  };
 
-  it('POSTs the bytes as sent, with the content type, the key and `X-Applicant-Ip`, `no-store`, a 60 s timeout', async () => {
+  it('POSTs the bytes as sent, with the content type, the key, `X-Applicant-Ip` and `Idempotency-Key`, `no-store`, a 75 s timeout', async () => {
     const spy = vi.spyOn(AbortSignal, 'timeout');
     const { client, calls, header, cache } = setup(() => ok({ received: true }, 201));
     expect(await client.submitApplication(input)).toEqual({ received: true });
@@ -347,6 +512,8 @@ describe('erp: the submission', () => {
     expect(header(0, 'content-type')).toBe('multipart/form-data; boundary=b');
     expect(header(0, 'x-applicant-ip')).toBe('41.33.2.1');
     expect(header(0, 'authorization')).toBe(`Service ${KEY}`);
+    expect(header(0, 'idempotency-key')).toBe(SUBMISSION_ID);
+    expect(ERP_SUBMIT_TIMEOUT_MS).toBe(75_000);
     expect(spy).toHaveBeenCalledWith(ERP_SUBMIT_TIMEOUT_MS);
     expect(cache.entries.size).toBe(0);
     spy.mockRestore();
@@ -358,6 +525,8 @@ describe('erp: the submission', () => {
     expect(await once.client.submitApplication(input)).toEqual({ received: true });
     expect(once.sleep).toHaveBeenCalledWith(5000);
     expect(once.calls).toHaveLength(2);
+    // The retry is the same submission: the same id, so the ERP stores it once at most.
+    expect(once.header(1, 'idempotency-key')).toBe(SUBMISSION_ID);
 
     const twice = setup(() => err(503, 'SERVICE_BUSY', undefined, { 'Retry-After': '5' }));
     await expect(twice.client.submitApplication(input)).rejects.toMatchObject({ code: 'SERVICE_BUSY', details: { retryAfterSeconds: 5 } });
@@ -389,6 +558,14 @@ describe('erp: the submission', () => {
       code: 'FILE_TOO_LARGE',
     });
     await expect(client.submitApplication({ ...input, publicId: '../x' })).rejects.toMatchObject({ code: 'JOB_NOT_FOUND' });
+    expect(calls).toHaveLength(0);
+  });
+
+  it('a submission id that isn’t a UUID is a programming error, never sent', async () => {
+    const { client, calls } = setup(() => ok({ received: true }, 201));
+    for (const submissionId of ['', 'abc', `${SUBMISSION_ID}x`]) {
+      await expect(client.submitApplication({ ...input, submissionId })).rejects.toThrow('submissionId must be a UUID');
+    }
     expect(calls).toHaveLength(0);
   });
 });

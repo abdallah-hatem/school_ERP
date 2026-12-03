@@ -1542,6 +1542,9 @@ model RecruitmentApplication {
   /// Later submissions with the same email or phone to the same job (changes nothing else, G-8).
   appliedAgainCount    Int                          @default(0) @map("applied_again_count")
   appliedAgainAt       DateTime?                    @map("applied_again_at")
+  /// The website's id for the form submission that stored it (`Idempotency-Key`, G-26): a repeat of
+  /// the same submission (a retry after a lost answer) answers 201 without storing again.
+  submissionId         String?                      @unique @map("submission_id") @db.Uuid
   /// The employee created from it (hired only); at most one.
   employeeId           String?                      @unique @map("employee_id") @db.Uuid
   /// When it last reached HIRED, REJECTED or WITHDRAWN; leaving a decision clears it. Retention counts from it.

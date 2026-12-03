@@ -520,7 +520,10 @@ state: the job is Open again (and `closedAt` cleared); a later close starts a ne
 
 `multipart/form-data`, two parts in this order: `application` (JSON, ≤ 64 KB) then `cv` (the file).
 Header `X-Applicant-Ip` (the website's view of the client IP; used for the ERP's rate limit only,
-never stored).
+never stored). Header `Idempotency-Key` (G-26): a UUID the website makes once per form submit and
+sends on every retry of it; stored with a new application (`submission_id`, unique), and a repeat of
+the same key gets the same 201 without a second application. Optional until the website sends it
+(T18); anything but one UUID → 400 `VALIDATION_FAILED` (`params.fields`: `Idempotency-Key`).
 
 ```ts
 type ApplicationSubmit = {
@@ -538,7 +541,7 @@ job (404, then 409); the fields, notice version and CV (400 / 413); then the dup
 
 | Answer | When |
 |---|---|
-| 201 `{ received: true }` | Stored, or a duplicate (Duplicates above) — byte-for-byte the same answer |
+| 201 `{ received: true }` | Stored, or a duplicate (Duplicates above), or a repeat of an `Idempotency-Key` already stored (G-26) — byte-for-byte the same answer |
 | 404 `JOB_NOT_FOUND` | As for GET |
 | 409 `JOB_CLOSED` | Closed, or past the deadline on the school clock, at the moment of saving |
 | 400 `VALIDATION_FAILED` (`params.fields`) | A field breaks its rule; a required answer missing; an answer to a question not on the job; `consent` not true |
@@ -826,6 +829,8 @@ decided each, and the rules above now say so (each marked with its G-number):
 | G-21 | "Own stage" includes the stage head's other stages |
 | G-22 | 60 submissions per hour per IP, 3 per IP + email — both settings |
 | G-23 | Delete now's reason: applicant's request · entered by mistake · other (note required); shown on the deleted line |
+| G-25 | The website's submission limits when the ERP doesn't take the submission: on `ERP_UNAVAILABLE` (down, slow, a bad answer) or `SERVICE_BUSY`, **all three counts are given back** (per IP, per IP + email, total) — an outage never uses up an applicant's tries. The applicant's own errors (400, 409, 413) still count per IP and per IP + email; only a 201 keeps the total (T16 follow-up) |
+| G-26 | A double send stores one application: every submission carries `Idempotency-Key` (a UUID per form submit, the same on the website's retries); the ERP stores it in a nullable unique column and answers a repeat with the same 201, nothing stored or audited again. The website waits up to 75 s for a submission (the ERP's 60 s request limit plus its answer) (T16 follow-up) |
 
 The error code for a closed job is now `JOB_CLOSED` (was `JOB_NOT_ACCEPTING` in the first draft).
 

@@ -7,11 +7,19 @@ import { isIP } from 'node:net';
  *
  * - Behind Cloudflare (`TRUST_CLOUDFLARE=1`, set on the environments Cloudflare proxies):
  *   `CF-Connecting-IP`, the address Cloudflare saw. Never believed otherwise — anyone can write it.
- * - Otherwise the last `X-Forwarded-For` hop: the address of whoever opened the connection to the
- *   nearest proxy (Traefik appends it; Next's own server sets it to the socket's peer when no proxy
- *   did). Earlier hops are the caller's own words and are never read.
+ * - Behind Traefik (`TRUST_PROXY=1`, set on every deployed environment — the website's port is
+ *   never published, so every connection comes from Traefik): the last `X-Forwarded-For` hop, the
+ *   address that opened the connection to Traefik (Traefik appends it). Earlier hops are the
+ *   caller's own words and are never read.
+ * - Otherwise (`TRUST_PROXY` unset: a website reached directly) `X-Forwarded-For` is ignored
+ *   altogether — the caller could write any hop, and Next fills that header with the socket's
+ *   address only when the caller sent none — and the socket's own peer is used, stamped on every
+ *   request by `lib/socket-peer.ts` (`SOCKET_PEER_HEADER`, overwritten whatever the caller sent).
  * Not one valid address → null: the ERP then counts the read as the website's own.
  */
+
+/** The connection's peer address, set by the server on every request (`lib/socket-peer.ts`). */
+export const SOCKET_PEER_HEADER = 'x-website-peer-ip';
 
 const MAX_IP_LENGTH = 45;
 
@@ -33,8 +41,11 @@ export function visitorIp(
     const cf = normalizeIp(headers.get('cf-connecting-ip'));
     if (cf) return cf;
   }
-  const hops = headers.get('x-forwarded-for')?.split(',') ?? [];
-  return normalizeIp(hops[hops.length - 1]);
+  if (env.TRUST_PROXY === '1') {
+    const hops = headers.get('x-forwarded-for')?.split(',') ?? [];
+    return normalizeIp(hops[hops.length - 1]);
+  }
+  return normalizeIp(headers.get(SOCKET_PEER_HEADER));
 }
 
 /** An IPv6 address's eight groups (a valid address only). */

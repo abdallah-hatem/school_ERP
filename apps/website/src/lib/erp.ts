@@ -2,9 +2,11 @@ import 'server-only';
 import { unstable_cache } from 'next/cache';
 import {
   APPLICANT_IP_HEADER,
+  SUBMISSION_ID_HEADER,
   WEBSITE_API_BASE,
   WEBSITE_API_ERROR_CODES,
   WEBSITE_APPLICATION_UPLOAD,
+  WEBSITE_JOBS_PAGE,
   WEBSITE_LOGO_VERSION_HEADER,
   websiteApiErrorSchema,
   websiteApiSuccessSchema,
@@ -12,11 +14,13 @@ import {
   websiteJobDetailSchema,
   websiteJobsPageSchema,
   websiteSchoolProfileSchema,
+  websiteSubmissionIdSchema,
   type WebsiteApiErrorCode,
   type WebsiteJobDetail,
   type WebsiteJobsPage,
   type WebsiteSchoolProfile,
 } from '@school-erp/shared';
+import { readWithin } from './body';
 import { captureServerMessage } from './error-tracking';
 
 /*
@@ -33,14 +37,22 @@ import { captureServerMessage } from './error-tracking';
  *   none on the website's own reads (`/health/erp`), which the ERP counts as the website's.
  * - **Every answer validated** with the shared, strict zod: a key the contract doesn't name, a wrong
  *   type, a broken envelope → "ERP unavailable" (E53), reported with codes only.
- * - **Timeouts:** 8 s for a read (E52: slower is "careers unavailable"), 60 s for a submission (the
- *   ERP's own request limit).
+ * - **Timeouts:** 8 s for a read (E52: slower is "careers unavailable"), 75 s for a submission (the
+ *   ERP's own 60 s request limit plus room for its answer, so the website never gives up on a
+ *   submission the ERP is still storing).
+ * - **Submission id:** every submission carries `Idempotency-Key` (a UUID made once per form submit,
+ *   G-26); the ERP stores it with the application and answers the same 201 to a repeat, so a retry
+ *   — the busy retry here, or a timeout's — stores one application at most.
  * - **Cache:** the GETs go through Next's data cache for 60 s with tags (`ERP_CACHE_TAGS`) — the
  *   same answer for every visitor, as none is per person. `unstable_cache` rather than `fetch`'s own
  *   cache: that one keys on the request's headers, so `X-Applicant-Ip` would give every visitor
  *   their own entry; here the visitor whose request misses is the one the ERP counts. A job's 404 is
  *   cached too, so a scanner repeating an address doesn't reach the ERP each time. The submission
- *   is `no-store`.
+ *   is `no-store`. Paging is clamped to the contract's range before it becomes a cache key.
+ * - **No answer older than its limit:** Next's data cache keeps serving the last answer while its
+ *   refresh fails (an ERP outage), so every cached answer carries when the ERP gave it
+ *   (`fetchedAt`); one older than `ERP_MAX_AGE_MS` (1 h for the school profile, 10 min for jobs)
+ *   is `ERP_UNAVAILABLE` (`stale`) — a closed job never stays listed through an outage.
  * - **Errors** become an `ErpError` with the contract's code (404 / 409 / 400 / 413 / 429 / 503
  *   `SERVICE_BUSY` with its `Retry-After`), or `ERP_UNAVAILABLE` (not configured, timeout, network,
  *   a bad answer, the key refused, any other answer) — which pages show as "careers unavailable".
@@ -48,10 +60,12 @@ import { captureServerMessage } from './error-tracking';
 
 /** A read slower than this is "careers unavailable" (E52). */
 export const ERP_READ_TIMEOUT_MS = 8_000;
-/** A submission's whole request, upload included (the ERP's `INTERNAL_REQUEST_TIMEOUT_MS`). */
-export const ERP_SUBMIT_TIMEOUT_MS = 60_000;
+/** A submission's whole request, upload included: the ERP's 60 s `INTERNAL_REQUEST_TIMEOUT_MS` + 15 s. */
+export const ERP_SUBMIT_TIMEOUT_MS = 75_000;
 /** How long a GET's answer is kept (seconds). */
 export const ERP_CACHE_SECONDS = 60;
+/** The oldest cached answer served while the ERP doesn't answer (since the ERP gave it). */
+export const ERP_MAX_AGE_MS = { school: 60 * 60_000, jobs: 10 * 60_000 } as const;
 /** The longest wait the website accepts before retrying a `SERVICE_BUSY` submission once. */
 export const ERP_BUSY_RETRY_MAX_SECONDS = 5;
 /** A logo larger than this is a bad answer (the ERP sends a PNG of at most 1024 px). */
@@ -72,7 +86,14 @@ const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 // ── Errors ──────────────────────────────────────────────────────────────────
 
 /** Why the ERP counts as unavailable (logged and reported; never shown). */
-export type ErpUnavailableReason = 'not-configured' | 'timeout' | 'network' | 'bad-answer' | 'key-rejected' | 'server-error';
+export type ErpUnavailableReason =
+  | 'not-configured'
+  | 'timeout'
+  | 'network'
+  | 'bad-answer'
+  | 'key-rejected'
+  | 'server-error'
+  | 'stale';
 
 /** What a caller sees: one of the contract's answers, or the ERP unavailable. */
 export type ErpErrorCode = Exclude<WebsiteApiErrorCode, 'SERVICE_KEY_INVALID'> | 'ERP_UNAVAILABLE';
@@ -188,10 +209,15 @@ export interface ErpDeps {
   cache: CacheRunner;
   report: (problem: ErpProblem) => void;
   sleep: (ms: number) => Promise<void>;
+  /** The clock (ms), for an answer's age. */
+  now: () => number;
 }
 
 /** A cached outcome: an answer, or the ERP's definitive "no such thing" (cached like an answer). */
-type Outcome<T> = { ok: true; data: T } | { ok: false; code: 'JOB_NOT_FOUND' | 'NOT_FOUND' };
+type Outcome<T> = ({ ok: true; data: T } | { ok: false; code: 'JOB_NOT_FOUND' | 'NOT_FOUND' }) & {
+  /** When the ERP gave it (ms). */
+  fetchedAt: number;
+};
 
 interface Validator<T> {
   safeParse(value: unknown): { success: true; data: T } | { success: false };
@@ -205,6 +231,8 @@ export interface ApplicationUploadInput {
   contentType: string;
   /** Required on a submission (the ERP refuses one without). */
   applicantIp: string;
+  /** The submission's id (a UUID, `Idempotency-Key`): the same on every retry of one form submit. */
+  submissionId: string;
 }
 
 export interface ErpLogo {
@@ -215,6 +243,8 @@ export interface ErpLogo {
 export interface ErpClient {
   /** `GET /school` (cached). */
   school(applicantIp: string | null): Promise<WebsiteSchoolProfile>;
+  /** `school` with when the ERP gave the answer (ms) — the proxy's memo ages by it. */
+  schoolWithTime(applicantIp: string | null): Promise<{ profile: WebsiteSchoolProfile; fetchedAt: number }>;
   /** `GET /jobs?page&limit` (cached). */
   jobs(query: { page?: number; limit?: number }, applicantIp: string | null): Promise<WebsiteJobsPage>;
   /** `GET /jobs/:publicId` (cached; its 404 too). */
@@ -238,7 +268,15 @@ export function createErpClient(deps: ErpDeps): ErpClient {
   async function send(
     route: string,
     path: string,
-    init: { method: 'GET' | 'POST'; applicantIp: string | null; timeoutMs: number; accept: string; body?: Uint8Array; contentType?: string },
+    init: {
+      method: 'GET' | 'POST';
+      applicantIp: string | null;
+      timeoutMs: number;
+      accept: string;
+      body?: Uint8Array;
+      contentType?: string;
+      submissionId?: string;
+    },
   ): Promise<Response> {
     const config = configOrFail(route);
     const headers: Record<string, string> = {
@@ -247,6 +285,7 @@ export function createErpClient(deps: ErpDeps): ErpClient {
     };
     if (init.applicantIp) headers[APPLICANT_IP_HEADER] = init.applicantIp;
     if (init.contentType) headers['Content-Type'] = init.contentType;
+    if (init.submissionId) headers[SUBMISSION_ID_HEADER] = init.submissionId;
     try {
       return await deps.fetch(`${config.baseUrl}${WEBSITE_API_BASE}${path}`, {
         method: init.method,
@@ -284,7 +323,7 @@ export function createErpClient(deps: ErpDeps): ErpClient {
     const res = await send(route, path, { method: 'GET', applicantIp, timeoutMs: ERP_READ_TIMEOUT_MS, accept: 'application/json' });
     if (!res.ok) {
       const error = await failure(route, res);
-      if (notFound && error.code === notFound) return { ok: false, code: notFound };
+      if (notFound && error.code === notFound) return { ok: false, code: notFound, fetchedAt: deps.now() };
       throw error;
     }
     const body: unknown = await res.json().catch(() => undefined);
@@ -293,31 +332,47 @@ export function createErpClient(deps: ErpDeps): ErpClient {
       deps.report({ reason: 'bad-answer', route, upstreamStatus: res.status });
       throw unavailable('bad-answer', res.status);
     }
-    return { ok: true, data: (parsed.data as unknown as { data: T }).data };
+    return { ok: true, data: (parsed.data as unknown as { data: T }).data, fetchedAt: deps.now() };
   }
 
-  const unwrap = <T>(outcome: Outcome<T>): T => {
+  /** The outcome's data or its 404 — or `ERP_UNAVAILABLE` (`stale`) once it is older than `maxAgeMs`. */
+  const unwrap = <T>(route: string, outcome: Outcome<T>, maxAgeMs: number): T => {
+    if (deps.now() - outcome.fetchedAt > maxAgeMs) {
+      deps.report({ reason: 'stale', route });
+      throw unavailable('stale');
+    }
     if (outcome.ok) return outcome.data;
     throw new ErpError(outcome.code, 404, { upstreamStatus: 404 });
   };
 
+  const clamp = (value: number | undefined, fallback: number, max: number): number => {
+    const n = Math.trunc(value ?? fallback);
+    return Number.isFinite(n) ? Math.min(Math.max(n, 1), max) : fallback;
+  };
+
+  const schoolWithTime: ErpClient['schoolWithTime'] = async (applicantIp) => {
+    const route = 'GET /school';
+    const outcome = await deps.cache(['erp', 'school'], [ERP_CACHE_TAGS.all, ERP_CACHE_TAGS.school], () =>
+      getJson(route, '/school', websiteSchoolProfileSchema, applicantIp),
+    );
+    return { profile: unwrap(route, outcome, ERP_MAX_AGE_MS.school), fetchedAt: outcome.fetchedAt };
+  };
+
   return {
     async school(applicantIp) {
-      const route = 'GET /school';
-      const outcome = await deps.cache(['erp', 'school'], [ERP_CACHE_TAGS.all, ERP_CACHE_TAGS.school], () =>
-        getJson(route, '/school', websiteSchoolProfileSchema, applicantIp),
-      );
-      return unwrap(outcome);
+      return (await schoolWithTime(applicantIp)).profile;
     },
 
+    schoolWithTime,
+
     async jobs(query, applicantIp) {
-      const page = Math.trunc(query.page ?? 1);
-      const limit = Math.trunc(query.limit ?? 20);
+      const page = clamp(query.page, 1, WEBSITE_JOBS_PAGE.maxPage);
+      const limit = clamp(query.limit, WEBSITE_JOBS_PAGE.defaultLimit, WEBSITE_JOBS_PAGE.maxLimit);
       const search = new URLSearchParams({ page: String(page), limit: String(limit) });
       const outcome = await deps.cache(['erp', 'jobs', String(page), String(limit)], [ERP_CACHE_TAGS.all, ERP_CACHE_TAGS.jobs], () =>
         getJson('GET /jobs', `/jobs?${search.toString()}`, websiteJobsPageSchema, applicantIp),
       );
-      return unwrap(outcome);
+      return unwrap('GET /jobs', outcome, ERP_MAX_AGE_MS.jobs);
     },
 
     async job(publicId, applicantIp) {
@@ -328,7 +383,7 @@ export function createErpClient(deps: ErpDeps): ErpClient {
         [ERP_CACHE_TAGS.all, ERP_CACHE_TAGS.jobs, ERP_CACHE_TAGS.job(publicId)],
         () => getJson('GET /jobs/:publicId', `/jobs/${publicId}`, websiteJobDetailSchema, applicantIp, 'JOB_NOT_FOUND'),
       );
-      return unwrap(outcome);
+      return unwrap('GET /jobs/:publicId', outcome, ERP_MAX_AGE_MS.jobs);
     },
 
     async logo(applicantIp) {
@@ -349,8 +404,14 @@ export function createErpClient(deps: ErpDeps): ErpClient {
         await res.body?.cancel().catch(() => undefined);
         throw bad();
       }
-      const png = new Uint8Array(await res.arrayBuffer());
-      if (png.byteLength > ERP_LOGO_MAX_BYTES || !PNG_SIGNATURE.every((b, i) => png[i] === b)) throw bad();
+      const read = await readWithin(res.body, ERP_LOGO_MAX_BYTES, ERP_READ_TIMEOUT_MS);
+      if (!read.ok && read.reason === 'timeout') {
+        deps.report({ reason: 'timeout', route });
+        throw unavailable('timeout');
+      }
+      if (!read.ok) throw bad();
+      const png = read.bytes;
+      if (!PNG_SIGNATURE.every((b, i) => png[i] === b)) throw bad();
       return { version, png };
     },
 
@@ -358,6 +419,8 @@ export function createErpClient(deps: ErpDeps): ErpClient {
       const route = 'POST /jobs/:publicId/applications';
       if (!PUBLIC_ID.test(input.publicId)) throw new ErpError('JOB_NOT_FOUND', 404);
       if (input.body.byteLength > WEBSITE_APPLICATION_UPLOAD.bodyMaxBytes) throw new ErpError('FILE_TOO_LARGE', 413);
+      // A programming error, not the applicant's: T18 makes the id.
+      if (!websiteSubmissionIdSchema.safeParse(input.submissionId).success) throw new Error('submissionId must be a UUID');
       for (let attempt = 0; ; attempt++) {
         const res = await send(route, `/jobs/${input.publicId}/applications`, {
           method: 'POST',
@@ -366,6 +429,7 @@ export function createErpClient(deps: ErpDeps): ErpClient {
           accept: 'application/json',
           body: input.body,
           contentType: input.contentType,
+          submissionId: input.submissionId,
         });
         if (res.status === 201) {
           const body: unknown = await res.json().catch(() => undefined);
@@ -387,7 +451,8 @@ export function createErpClient(deps: ErpDeps): ErpClient {
     },
 
     async ping() {
-      unwrap(await getJson('GET /school (health)', '/school', websiteSchoolProfileSchema, null));
+      const route = 'GET /school (health)';
+      unwrap(route, await getJson(route, '/school', websiteSchoolProfileSchema, null), Number.POSITIVE_INFINITY);
     },
   };
 }
@@ -426,6 +491,7 @@ export function erp(): ErpClient {
     cache: nextDataCache,
     report: reportErpProblem,
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    now: Date.now,
   });
   return client;
 }

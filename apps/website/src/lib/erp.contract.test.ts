@@ -76,6 +76,8 @@ afterAll(async () => {
   await new Promise<void>((resolve) => server.close(() => resolve()));
 });
 
+const ID = '0b8b8a3c-6d10-4c55-9d43-6f1c1b1e7c39';
+
 const passThrough = <T>(_key: string[], _tags: string[], load: () => Promise<T>) => load();
 
 function client(key = KEY): ErpClient {
@@ -85,6 +87,7 @@ function client(key = KEY): ErpClient {
     cache: passThrough,
     report: () => undefined,
     sleep: async () => undefined,
+    now: Date.now,
   });
 }
 
@@ -121,11 +124,12 @@ describe('erp over HTTP (a stub of the internal API)', () => {
       cache: passThrough,
       report: () => undefined,
       sleep: async () => undefined,
+    now: Date.now,
     });
     await expect(dead.school(null)).rejects.toMatchObject({ code: 'ERP_UNAVAILABLE', details: { reason: 'network' } });
   });
 
-  it('the submission: the multipart bytes arrive untouched, with its content type and `X-Applicant-Ip`', async () => {
+  it('the submission: the multipart bytes arrive untouched, with its content type, `X-Applicant-Ip` and `Idempotency-Key`', async () => {
     seen.length = 0;
     const form = new FormData();
     form.append('application', JSON.stringify({ fullName: 'Sara', email: 'sara@x.com' }));
@@ -133,12 +137,15 @@ describe('erp over HTTP (a stub of the internal API)', () => {
     const encoded = new Response(form);
     const contentType = encoded.headers.get('content-type')!;
     const body = new Uint8Array(await encoded.arrayBuffer());
-    expect(await client().submitApplication({ publicId: 'ab12cd34', body, contentType, applicantIp: '2001:db8::7' })).toEqual({ received: true });
+    expect(await client().submitApplication({ publicId: 'ab12cd34', body, contentType, applicantIp: '2001:db8::7', submissionId: ID })).toEqual({
+      received: true,
+    });
     const req = seen[0]!;
     expect(req.method).toBe('POST');
     expect(req.headers['content-type']).toBe(contentType);
     expect(req.headers['content-length']).toBe(String(body.byteLength));
     expect(req.headers['x-applicant-ip']).toBe('2001:db8::7');
+    expect(req.headers['idempotency-key']).toBe(ID);
     expect(new Uint8Array(req.body)).toEqual(body);
     expect(Object.keys(req.headers).filter((h) => PROXY_HEADERS.test(h))).toEqual([]);
   });
@@ -146,8 +153,9 @@ describe('erp over HTTP (a stub of the internal API)', () => {
   it('SERVICE_BUSY twice: retried once, then answered as SERVICE_BUSY', async () => {
     seen.length = 0;
     await expect(
-      client().submitApplication({ publicId: 'busy0000', body: new Uint8Array([1]), contentType: 'multipart/form-data; boundary=x', applicantIp: '1.2.3.4' }),
+      client().submitApplication({ publicId: 'busy0000', body: new Uint8Array([1]), contentType: 'multipart/form-data; boundary=x', applicantIp: '1.2.3.4', submissionId: ID }),
     ).rejects.toMatchObject({ code: 'SERVICE_BUSY' });
     expect(seen).toHaveLength(2);
+    expect(seen.map((x) => x.headers['idempotency-key'])).toEqual([ID, ID]);
   });
 });

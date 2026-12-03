@@ -40,6 +40,11 @@ let reportFailed = false;
  * Node runtime, `@sentry/node` opt-in only — otherwise the SDK isn't even loaded.
  */
 export async function register(): Promise<void> {
+  if (process.env.NEXT_RUNTIME === 'nodejs') {
+    // The visitor's own socket address for `visitorIp` when no trusted proxy is in front.
+    const { installSocketPeerHeader } = await import('@/lib/socket-peer');
+    installSocketPeerHeader();
+  }
   const env = serverErrorTrackingEnv(process.env);
   if (process.env.NEXT_RUNTIME === 'nodejs' && env.dsn) {
     try {
@@ -66,6 +71,8 @@ export const onRequestError: Instrumentation.onRequestError = (err, request, con
   console.error(errorLogLine(err, request, context));
   const api = sentry;
   if (!api) return;
+  // An unavailable ERP was reported once already, with its reason (`reportErpProblem`).
+  if (err instanceof Error && err.name === 'ErpError') return;
   if (!captureServerError(api, err, request, context) && !reportFailed) {
     reportFailed = true;
     console.warn('Error tracking failed to report; going on without it');

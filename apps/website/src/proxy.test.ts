@@ -102,5 +102,9 @@ describe('proxy: language routing', () => {
     }
     expect(matcher.test('/healthy')).toBe(true);
     expect(matcher.test('/health/other')).toBe(true);
+    // Only those routes' own shapes: anything longer is a page (or a 404) and gets the proxy.
+    for (const path of ['/school-logo-abc.png/x', '/school-logo-abc.svg', '/school-logo/a/b', '/debug/errors/a/b', '/school-logo-x']) {
+      expect(matcher.test(path), path).toBe(true);
+    }
   });
 });

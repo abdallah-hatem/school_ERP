@@ -13,10 +13,11 @@ import { erp, erpConfigured, type ErpClient } from './erp';
  *   client material is seed data only) — for a website run alone in development.
  * - **Cached in this process** for 60 s on top of the ERP client's data cache, single-flight, so the
  *   proxy — which runs for every request, scanners' 404s included, and may have no data cache —
- *   reaches the ERP at most once a minute. After a failure the last profile is served for up to an
- *   hour (a school's name and logo rarely change), and a new attempt waits 5 s, so an ERP outage
- *   never makes every request wait for the timeout. With nothing to serve, the error is thrown (the
- *   page shows "careers unavailable"; the proxy falls back to the default language).
+ *   reaches the ERP at most once a minute. After a failure the last profile is served until an hour
+ *   after the ERP last answered (`fetchedAt`, carried through the data cache too — a school's name
+ *   and logo rarely change), and a new attempt waits 5 s, so an ERP outage never makes every request
+ *   wait for the timeout. Past that hour, or with nothing to serve, the error is thrown (the page
+ *   shows "careers unavailable"; the proxy falls back to the default language).
  */
 
 export interface SchoolProfile extends Omit<WebsiteSchoolProfile, 'logo'> {
@@ -54,24 +55,31 @@ export const PROFILE_FRESH_MS = 60_000;
 export const PROFILE_STALE_MAX_MS = 60 * 60_000;
 export const PROFILE_RETRY_AFTER_FAILURE_MS = 5_000;
 
+/** A profile and when the ERP gave it (ms). */
+export interface LoadedProfile {
+  profile: SchoolProfile;
+  fetchedAt: number;
+}
+
 /** A profile cache over `load` (the ERP, or a fake in tests), with its own clock. */
-export function createSchoolProfileCache(load: (applicantIp: string | null) => Promise<SchoolProfile>, now: () => number = Date.now) {
-  let value: { profile: SchoolProfile; at: number } | null = null;
+export function createSchoolProfileCache(load: (applicantIp: string | null) => Promise<LoadedProfile>, now: () => number = Date.now) {
+  /** `checkedAt`: when this memo last asked; `fetchedAt`: when the ERP gave the answer (its age). */
+  let value: { profile: SchoolProfile; checkedAt: number; fetchedAt: number } | null = null;
   let pending: Promise<SchoolProfile> | null = null;
   let failedAt: number | null = null;
   let lastError: unknown = null;
 
   return async function get(applicantIp: string | null = null): Promise<SchoolProfile> {
     const t = now();
-    if (value && t - value.at < PROFILE_FRESH_MS) return value.profile;
-    const servable = value && t - value.at < PROFILE_STALE_MAX_MS ? value.profile : null;
+    const servable = value && t - value.fetchedAt < PROFILE_STALE_MAX_MS ? value.profile : null;
+    if (servable && value && t - value.checkedAt < PROFILE_FRESH_MS) return servable;
     if (failedAt !== null && t - failedAt < PROFILE_RETRY_AFTER_FAILURE_MS) {
       if (servable) return servable;
       throw lastError;
     }
     pending ??= load(applicantIp)
-      .then((profile) => {
-        value = { profile, at: now() };
+      .then(({ profile, fetchedAt }) => {
+        value = { profile, checkedAt: now(), fetchedAt };
         failedAt = null;
         return profile;
       })
@@ -94,7 +102,10 @@ export function createSchoolProfileCache(load: (applicantIp: string | null) => P
 
 /** The ERP as the profile's source. */
 export function erpSchoolProfileSource(client: () => ErpClient) {
-  return async (applicantIp: string | null) => fromErp(await client().school(applicantIp));
+  return async (applicantIp: string | null): Promise<LoadedProfile> => {
+    const { profile, fetchedAt } = await client().schoolWithTime(applicantIp);
+    return { profile: fromErp(profile), fetchedAt };
+  };
 }
 
 let cached: ReturnType<typeof createSchoolProfileCache> | null = null;

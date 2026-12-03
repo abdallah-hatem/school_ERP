@@ -44,6 +44,12 @@ export interface IntakeSubmission {
   /** The CV's bytes as received (the caller caps the stream); absent when no file came. */
   cv: Buffer | null | undefined;
   /**
+   * The website's id for this form submission (`Idempotency-Key`, G-26), or null. A submission whose
+   * id already stored an application is a repeat (a retry after a lost answer): the same 201, nothing
+   * stored again — checked first, and again under the job's lock so two copies at once store one.
+   */
+  submissionId?: string | null;
+  /**
    * Who the audit entry names. Leave out on the website's service-key request: the entry's actor is
    * then the website (`AuditService`). Null: no actor.
    */
@@ -87,6 +93,10 @@ export class ApplicationIntakeService {
   /** Takes one application (see the class). Resolves to the same answer for a new one and a duplicate. */
   async submit(input: IntakeSubmission): Promise<ApplicationReceived> {
     return this.afterCommit.inTransaction(async () => {
+      // 0. A repeat of a stored submission (G-26): answered as it was, before anything else — even
+      // if the job closed since.
+      if (input.submissionId && (await this.repeatOf(input.submissionId, input.actor))) return RECEIVED;
+
       // 1. The job.
       const job = await this.findJob(input.publicId);
       if (!this.jobs.acceptingNow(job)) throw refused(HttpStatus.CONFLICT, ErrorCode.JOB_CLOSED);
@@ -124,6 +134,11 @@ export class ApplicationIntakeService {
       if (!acceptingOn({ status: locked.status, deadline: locked.deadline ? toIsoDate(locked.deadline) : null }, now)) {
         throw refused(HttpStatus.CONFLICT, ErrorCode.JOB_CLOSED);
       }
+      // The same submission stored meanwhile (two copies at once: the lock ordered them).
+      if (input.submissionId && (await this.repeatOf(input.submissionId, input.actor))) {
+        await this.afterCommit.run(() => this.files.remove(cvUrl));
+        return RECEIVED;
+      }
       const duplicate = await this.repository.findDuplicate(locked.id, check.emailNorm, check.phoneNorm);
       if (duplicate) {
         const after = await this.repository.markAppliedAgain(duplicate.id, now);
@@ -159,6 +174,7 @@ export class ApplicationIntakeService {
           consentAt: now,
           privacyNoticeVersion: value.privacyNoticeVersion,
           appliedAt: now,
+          submissionId: input.submissionId ?? null,
         },
         check.answers,
       );
@@ -174,6 +190,24 @@ export class ApplicationIntakeService {
       await this.notifyNew(locked, id, { emailNorm: check.emailNorm, phoneNorm: check.phoneNorm }, now);
       return RECEIVED;
     });
+  }
+
+  /**
+   * Whether `submissionId` already stored an application (G-26). If so the request counts as the
+   * original's `submit` for `@Audited` without writing an entry (equal snapshots write nothing):
+   * nothing changed.
+   */
+  private async repeatOf(submissionId: string, actor: IntakeSubmission['actor']): Promise<boolean> {
+    const stored = await this.repository.findBySubmissionId(submissionId);
+    if (!stored) return false;
+    await this.audit.record({
+      action: 'recruitment.application.submit',
+      entity: { type: AuditEntityType.RECRUITMENT_APPLICATION, id: stored.id, label: stored.reference },
+      before: { submissionId },
+      after: { submissionId },
+      ...(actor !== undefined ? { actor } : {}),
+    });
+    return true;
   }
 
   /** The job a public id names, or 404 `JOB_NOT_FOUND` — the same for every reason (ids can't be probed). */
