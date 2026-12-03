@@ -92,6 +92,7 @@
     "many": "{count} hired applicants have no employee record yet — create them first.",
     "other": "{count} hired applicants have no employee record yet — create them first."
   },
+  "JOB_STATUS_CHANGED": "This job was changed since you opened it, so that action no longer applies. Reload to see it.",
   "JOB_NOT_DRAFT": "Only a draft can be deleted. Close or archive this job instead.",
   "JOB_QUESTIONS_LOCKED": "This job has applications, so its questions can’t be added, removed or changed — only their wording can be corrected.",
   "JOB_CLOSED": "Sorry — this job stopped accepting applications.",

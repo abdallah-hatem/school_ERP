@@ -63,6 +63,7 @@ model User {
   pushSubscriptions        PushSubscription[]
   recruitmentJobsCreated   RecruitmentJob[]               @relation("RecruitmentJobCreatedBy")
   recruitmentJobsUpdated   RecruitmentJob[]               @relation("RecruitmentJobUpdatedBy")
+  recruitmentJobsStatus    RecruitmentJob[]               @relation("RecruitmentJobStatusChangedBy")
   recruitmentStageMoves    RecruitmentApplication[]       @relation("RecruitmentApplicationStageChangedBy")
   recruitmentNotes         RecruitmentApplicationNote[]
   recruitmentRatings       RecruitmentApplicationRating[]
@@ -1400,44 +1401,49 @@ enum RecruitmentDeletionReason {
 /// (1–50), `…_published_complete_check` (only a draft lacks a title, department or employment type)
 /// and `…_closed_check` (a closed job has `closed_at` and `closed_how`, G-11).
 model RecruitmentJob {
-  id             String                @id @default(uuid()) @db.Uuid
+  id                String                @id @default(uuid()) @db.Uuid
   /// 8 lower-case letters and digits, random: the website's address (`/<lang>/careers/<publicId>-<slug>`).
-  publicId       String                @unique @map("public_id") @db.VarChar(8)
+  publicId          String                @unique @map("public_id") @db.VarChar(8)
   /// Both titles are required to publish; a draft may be saved with either empty ("").
-  titleEn        String                @default("") @map("title_en") @db.VarChar(150)
-  titleAr        String                @default("") @map("title_ar") @db.VarChar(150)
+  titleEn           String                @default("") @map("title_en") @db.VarChar(150)
+  titleAr           String                @default("") @map("title_ar") @db.VarChar(150)
   /// Department and employment type are required to publish (null only on a draft).
-  departmentId   String?               @map("department_id") @db.Uuid
-  stageId        String?               @map("stage_id") @db.Uuid
-  jobTitleId     String?               @map("job_title_id") @db.Uuid
-  employmentType WorkSystem?           @map("employment_type")
+  departmentId      String?               @map("department_id") @db.Uuid
+  stageId           String?               @map("stage_id") @db.Uuid
+  jobTitleId        String?               @map("job_title_id") @db.Uuid
+  employmentType    WorkSystem?           @map("employment_type")
   /// 1–50 (a CHECK in SQL).
-  openings       Int                   @default(1)
+  openings          Int                   @default(1)
   /// The last day applications are accepted, until its end on the school's clock. Null = until closed.
-  deadline       DateTime?             @db.Date
+  deadline          DateTime?             @db.Date
   /// Plain text: paragraphs and "- " bullets, up to 5,000 characters each.
-  descriptionEn  String?               @map("description_en")
-  descriptionAr  String?               @map("description_ar")
-  requirementsEn String?               @map("requirements_en")
-  requirementsAr String?               @map("requirements_ar")
-  status         RecruitmentJobStatus  @default(DRAFT)
-  publishedAt    DateTime?             @map("published_at")
+  descriptionEn     String?               @map("description_en")
+  descriptionAr     String?               @map("description_ar")
+  requirementsEn    String?               @map("requirements_en")
+  requirementsAr    String?               @map("requirements_ar")
+  status            RecruitmentJobStatus  @default(DRAFT)
+  publishedAt       DateTime?             @map("published_at")
   /// By hand: that moment; at the deadline: the deadline day's end (23:59:59.999 Cairo). Cleared on reopen.
-  closedAt       DateTime?             @map("closed_at")
-  closedHow      RecruitmentClosedHow? @map("closed_how")
-  archivedAt     DateTime?             @map("archived_at")
-  createdById    String?               @map("created_by_id") @db.Uuid
-  updatedById    String?               @map("updated_by_id") @db.Uuid
-  createdAt      DateTime              @default(now()) @map("created_at")
-  updatedAt      DateTime              @updatedAt @map("updated_at")
+  closedAt          DateTime?             @map("closed_at")
+  closedHow         RecruitmentClosedHow? @map("closed_how")
+  archivedAt        DateTime?             @map("archived_at")
+  /// Who last changed the status and when (publish, close, reopen, archive): a stale action's 409
+  /// names them (plan T2). Null by = the system (the deadline close) or a deleted user.
+  statusChangedById String?               @map("status_changed_by_id") @db.Uuid
+  statusChangedAt   DateTime?             @map("status_changed_at")
+  createdById       String?               @map("created_by_id") @db.Uuid
+  updatedById       String?               @map("updated_by_id") @db.Uuid
+  createdAt         DateTime              @default(now()) @map("created_at")
+  updatedAt         DateTime              @updatedAt @map("updated_at")
 
-  department   Department?              @relation(fields: [departmentId], references: [id], onDelete: Restrict)
-  stage        Stage?                   @relation(fields: [stageId], references: [id], onDelete: Restrict)
-  jobTitle     JobTitle?                @relation(fields: [jobTitleId], references: [id], onDelete: Restrict)
-  createdBy    User?                    @relation("RecruitmentJobCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  updatedBy    User?                    @relation("RecruitmentJobUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
-  questions    RecruitmentJobQuestion[]
-  applications RecruitmentApplication[]
+  department      Department?              @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  stage           Stage?                   @relation(fields: [stageId], references: [id], onDelete: Restrict)
+  jobTitle        JobTitle?                @relation(fields: [jobTitleId], references: [id], onDelete: Restrict)
+  createdBy       User?                    @relation("RecruitmentJobCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy       User?                    @relation("RecruitmentJobUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  statusChangedBy User?                    @relation("RecruitmentJobStatusChangedBy", fields: [statusChangedById], references: [id], onDelete: SetNull)
+  questions       RecruitmentJobQuestion[]
+  applications    RecruitmentApplication[]
 
   /// Search text the database keeps up to date (search_fold of both titles):
   /// read-only, never written by the app (docs/ARCHITECTURE.md -> Search).
@@ -1454,6 +1460,7 @@ model RecruitmentJob {
   @@index([publishedAt])
   @@index([createdById])
   @@index([updatedById])
+  @@index([statusChangedById])
   @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin, map: "recruitment_jobs_search_text_idx")
   @@index([searchCompact(ops: raw("gin_trgm_ops"))], type: Gin, map: "recruitment_jobs_search_compact_idx")
   @@map("recruitment_jobs")

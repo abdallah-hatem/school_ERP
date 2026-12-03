@@ -88,6 +88,7 @@ export type JobInputParsed = z.output<typeof jobInputSchema>;
  */
 export const jobEditSchema = z.object(jobFields).partial();
 export type JobEditInput = z.input<typeof jobEditSchema>;
+export type JobEditParsed = z.output<typeof jobEditSchema>;
 
 /**
  * What publishing (and an edit of a published job) needs (F1): both titles, the department, the
@@ -115,6 +116,7 @@ export const jobPublishSchema = z
 /** `POST /recruitment/jobs/:id/reopen`: the deadline it reopens with (empty, or today or later). */
 export const jobReopenSchema = z.object({ deadline: isoDate.nullable() });
 export type JobReopenInput = z.input<typeof jobReopenSchema>;
+export type JobReopenParsed = z.output<typeof jobReopenSchema>;
 
 const pageQuery = {
   page: z.coerce.number().int().min(1).default(1),
@@ -122,13 +124,22 @@ const pageQuery = {
   search: z.string().trim().max(200).optional(),
 };
 
-/** `GET /recruitment/jobs?status&stageId&departmentId&search&page&limit`. */
+/**
+ * The jobs list's orders (T2): newest created first (the default), the nearest deadline first (no
+ * deadline last), the newest published first (drafts last), or by title (the screen's language).
+ */
+export const JOB_LIST_SORTS = ['newest', 'deadline', 'published', 'title_en', 'title_ar'] as const;
+export type JobListSort = (typeof JOB_LIST_SORTS)[number];
+
+/** `GET /recruitment/jobs?status&stageId&departmentId&search&sort&page&limit`. */
 export const jobListQuerySchema = z.object({
   ...pageQuery,
   status: z.enum(JOB_STATUSES).optional(),
   stageId: uuid.optional(),
   departmentId: uuid.optional(),
+  sort: z.enum(JOB_LIST_SORTS).default('newest'),
 });
+export type JobListQueryParsed = z.output<typeof jobListQuerySchema>;
 export type JobListQuery = z.input<typeof jobListQuerySchema>;
 
 // ── Applications (T5–T7) ────────────────────────────────────────────────────

@@ -406,7 +406,19 @@
         "perIpPerHour": "Applications an hour from one internet address",
         "perIpEmailPerHour": "Applications an hour from one address with the same email"
       }
-    }
+    },
+    "titleEn": "Title (English)",
+    "titleAr": "Title (Arabic)",
+    "employmentType": "Employment type",
+    "openings": "Openings",
+    "deadline": "Deadline",
+    "descriptionEn": "Description (English)",
+    "descriptionAr": "Description (Arabic)",
+    "requirementsEn": "Requirements (English)",
+    "requirementsAr": "Requirements (Arabic)",
+    "questions": "Questions",
+    "closedHow": "Closed how",
+    "copiedFrom": "Copied from"
   },
   "totals": {
     "net": "Net",

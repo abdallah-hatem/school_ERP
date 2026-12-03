@@ -1,0 +1,650 @@
+import { randomInt } from 'node:crypto';
+import { BadRequestException, HttpStatus, Injectable } from '@nestjs/common';
+import {
+  AuditEntityType,
+  ErrorCode,
+  JOB_PUBLIC_ID,
+  JobClosedHow,
+  JobStatus,
+  schoolDayOf,
+  type AuditAction,
+  type ApplicationStageCounts,
+  type IsoDate,
+  type Job,
+  type JobEditParsed,
+  type JobInputParsed,
+  type JobListItem,
+  type JobListQueryParsed,
+  type JobListRef,
+  type JobReopenParsed,
+  type JobsPage,
+  type PermissionKey,
+} from '@school-erp/shared';
+import { CodedException } from '../../../../common/errors/coded.exception';
+import { fromIsoDate, toIsoDate } from '../../../../common/utils/dates.util';
+import { AuditService } from '../../../../core/audit';
+import { AfterCommit } from '../../../../database/transactions';
+import { RecruitmentAccessService } from '../../access/recruitment-access.service';
+import {
+  acceptingOn,
+  archiveRefusal,
+  deadlineRefusal,
+  effectiveClosedAt,
+  jobActionOutcome,
+  jobAuditLabel,
+  jobInScope,
+  openingsFilled,
+  publishProblems,
+  questionsChange,
+  refusalStatus,
+  textMark,
+  type JobAction,
+  type JobScope,
+} from '../jobs.pure';
+import {
+  emptyCounts,
+  JobsRepository,
+  type JobData,
+  type JobRow,
+  type QuestionData,
+} from '../repositories/jobs.repository';
+
+const VIEW: PermissionKey = 'recruitment.jobs.view';
+const MANAGE: PermissionKey = 'recruitment.jobs.manage';
+
+/** Public ids drawn before giving up. */
+const PUBLIC_ID_ATTEMPTS = 5;
+
+/** A refusal with its code's status. */
+function refused(code: ErrorCode, params?: Record<string, string | number>): CodedException {
+  return params
+    ? CodedException.withParams(refusalStatus(code), code, params)
+    : new CodedException(refusalStatus(code), code);
+}
+
+/** 400 `VALIDATION_FAILED` with one `field: why` line per failing field (the shape every DTO failure has). */
+function validationFailed(lines: string[]): BadRequestException {
+  return new BadRequestException({ message: lines });
+}
+
+function randomPublicId(): string {
+  let id = '';
+  for (let i = 0; i < JOB_PUBLIC_ID.length; i++)
+    id += JOB_PUBLIC_ID.alphabet[randomInt(JOB_PUBLIC_ID.alphabet.length)];
+  return id;
+}
+
+const iso = (d: Date | null): string | null => (d ? d.toISOString() : null);
+const isoDay = (d: Date | null): IsoDate | null => (d ? toIsoDate(d) : null);
+const ref = (
+  r: { id: string; nameEn: string; nameAr: string; isActive: boolean } | null,
+): JobListRef | null =>
+  r ? { id: r.id, nameEn: r.nameEn, nameAr: r.nameAr, isActive: r.isActive } : null;
+
+/** What the audit log keeps of a job: its fields, long texts as fingerprints (spec → Audit). */
+function snapshot(row: JobRow) {
+  return {
+    titleEn: row.titleEn,
+    titleAr: row.titleAr,
+    departmentId: row.departmentId,
+    stageId: row.stageId,
+    jobTitleId: row.jobTitleId,
+    employmentType: row.employmentType,
+    openings: row.openings,
+    deadline: isoDay(row.deadline),
+    descriptionEn: textMark(row.descriptionEn),
+    descriptionAr: textMark(row.descriptionAr),
+    requirementsEn: textMark(row.requirementsEn),
+    requirementsAr: textMark(row.requirementsAr),
+    questions: row.questions.map((q) => ({
+      labelEn: q.labelEn,
+      labelAr: q.labelAr,
+      type: q.type,
+      required: q.required,
+    })),
+  };
+}
+
+/**
+ * Job posts (§12, spec → Job post; plan T2): create, edit, publish, close, reopen, archive, delete a
+ * draft, copy; the list and one job. Every write:
+ * - runs in the request's transaction after **locking the job's row**, so two people acting at once
+ *   are serialised and the second sees the first's result;
+ * - is refused outside the caller's reach — `recruitment.jobs.manage` **and** `recruitment.jobs.view`
+ *   covering the job's stage — with the same 404 `JOB_NOT_FOUND` as an unknown id (never 403);
+ * - follows the allowed transitions (`jobActionOutcome`): a repeat is a 200 no-op with no entry
+ *   (E3); a stale action is 409 `JOB_STATUS_CHANGED` naming who changed the status and when;
+ *   anything on an archived job is 409 `JOB_ARCHIVED`;
+ * - is one audit entry on the job (§9).
+ * Dates are the school's (Cairo): `now()` and `today()` are the only clock, fixed by tests.
+ */
+@Injectable()
+export class JobsService {
+  constructor(
+    private readonly repository: JobsRepository,
+    private readonly access: RecruitmentAccessService,
+    private readonly audit: AuditService,
+    private readonly afterCommit: AfterCommit,
+  ) {}
+
+  /** The current instant. A test fixes it. */
+  now(): Date {
+    return new Date();
+  }
+
+  /** The school's today (Cairo). */
+  today(): IsoDate {
+    return schoolDayOf(this.now());
+  }
+
+  // ── reads ──────────────────────────────────────────────────────────────────
+
+  /** One page of the jobs the caller may see (search, filters and order in SQL), with their application counts. */
+  async list(query: JobListQueryParsed): Promise<JobsPage> {
+    const scope = await this.access.scope(VIEW);
+    const { rows, total } = await this.repository.listPage(
+      {
+        status: query.status,
+        stageId: query.stageId,
+        departmentId: query.departmentId,
+        search: query.search,
+        sort: query.sort,
+      },
+      scope,
+      query.page,
+      query.limit,
+    );
+    const counts = await this.repository.applicationCounts(
+      rows.map((r) => r.id),
+      await this.access.ownContact(),
+    );
+    const now = this.now();
+    return {
+      items: rows.map((row) => this.toListItem(row, counts.get(row.id) ?? emptyCounts(), now)),
+      total,
+      page: query.page,
+      limit: query.limit,
+    };
+  }
+
+  /** One job. 404 `JOB_NOT_FOUND` when unknown or outside the caller's `recruitment.jobs.view` scope. */
+  async get(id: string): Promise<Job> {
+    const row = await this.repository.findById(id);
+    if (!row || !jobInScope(await this.access.scope(VIEW), row.stage))
+      throw refused(ErrorCode.JOB_NOT_FOUND);
+    return this.present(row);
+  }
+
+  /**
+   * For the modules' other services (applications, intake, the nightly jobs): the job's row when
+   * `keys` all cover it — 404 `JOB_NOT_FOUND` otherwise. Outside a request every job is covered.
+   */
+  async findInScope(id: string, ...keys: PermissionKey[]): Promise<JobRow> {
+    const row = await this.repository.findById(id);
+    if (!row || !jobInScope(await this.access.scopeOfAll(...keys), row.stage))
+      throw refused(ErrorCode.JOB_NOT_FOUND);
+    return row;
+  }
+
+  /** Every write on an archived job, or on its applications, is refused (G-1): 409 `JOB_ARCHIVED`. */
+  assertNotArchived(job: Pick<JobRow, 'status'>): void {
+    if (job.status === JobStatus.ARCHIVED) throw refused(ErrorCode.JOB_ARCHIVED);
+  }
+
+  /** Whether the job takes an application right now (F5, E15): Open and on or before its deadline day. */
+  acceptingNow(job: Pick<JobRow, 'status' | 'deadline'>): boolean {
+    return acceptingOn({ status: job.status, deadline: isoDay(job.deadline) }, this.now());
+  }
+
+  // ── writes ─────────────────────────────────────────────────────────────────
+
+  /** A new draft (F1). Incomplete is fine; the chosen list items must exist and be visible (G-20). */
+  async create(input: JobInputParsed): Promise<Job> {
+    return this.afterCommit.inTransaction(async () => {
+      const scope = await this.access.scopeOfAll(VIEW, MANAGE);
+      await this.assertPickable(
+        { departmentId: input.departmentId, stageId: input.stageId, jobTitleId: input.jobTitleId },
+        scope,
+      );
+      const actorId = this.access.actorId();
+      const row = await this.insert(
+        {
+          titleEn: input.titleEn,
+          titleAr: input.titleAr,
+          departmentId: input.departmentId,
+          stageId: input.stageId,
+          jobTitleId: input.jobTitleId,
+          employmentType: input.employmentType,
+          openings: input.openings,
+          deadline: input.deadline ? fromIsoDate(input.deadline) : null,
+          descriptionEn: input.descriptionEn ?? null,
+          descriptionAr: input.descriptionAr ?? null,
+          requirementsEn: input.requirementsEn ?? null,
+          requirementsAr: input.requirementsAr ?? null,
+          createdById: actorId,
+          updatedById: actorId,
+        },
+        input.questions.map((q) => ({
+          labelEn: q.labelEn,
+          labelAr: q.labelAr,
+          type: q.type,
+          required: q.required,
+        })),
+      );
+      await this.record('recruitment.job.create', row, undefined, snapshot(row));
+      return this.present(row);
+    });
+  }
+
+  /**
+   * Edits what is sent (`jobEditSchema`: no defaults), in Draft, Open and Closed; Archived is 409
+   * `JOB_ARCHIVED` (E7). Once the job has an application its questions can't be added, removed,
+   * reordered, retyped or made required / optional — 409 `JOB_QUESTIONS_LOCKED` — but their labels
+   * can be corrected (E9). A published job keeps what publishing needs; an Open job's deadline can't
+   * move into the past (400 `JOB_DEADLINE_PASSED`). A hidden list item stays when it isn't changed
+   * (G-20). Saving with nothing changed writes nothing and no entry.
+   */
+  async update(id: string, input: JobEditParsed): Promise<Job> {
+    return this.afterCommit.inTransaction(async () => {
+      const { row, scope } = await this.loadForWrite(id);
+      this.assertAction(row, 'edit');
+
+      const data: JobData = {};
+      const set = <K extends keyof JobData>(
+        key: K,
+        value: JobData[K] | undefined,
+        current: unknown,
+      ) => {
+        if (value !== undefined && value !== current) data[key] = value;
+      };
+      set('titleEn', input.titleEn, row.titleEn);
+      set('titleAr', input.titleAr, row.titleAr);
+      set('departmentId', input.departmentId, row.departmentId);
+      set('stageId', input.stageId, row.stageId);
+      set('jobTitleId', input.jobTitleId, row.jobTitleId);
+      set('employmentType', input.employmentType, row.employmentType);
+      set('openings', input.openings, row.openings);
+      set('descriptionEn', input.descriptionEn, row.descriptionEn);
+      set('descriptionAr', input.descriptionAr, row.descriptionAr);
+      set('requirementsEn', input.requirementsEn, row.requirementsEn);
+      set('requirementsAr', input.requirementsAr, row.requirementsAr);
+      if (input.deadline !== undefined && input.deadline !== isoDay(row.deadline)) {
+        data.deadline = input.deadline ? fromIsoDate(input.deadline) : null;
+      }
+
+      // A changed list item is a new choice: it must exist, be visible and stay within reach.
+      await this.assertPickable(
+        { departmentId: data.departmentId, stageId: data.stageId, jobTitleId: data.jobTitleId },
+        scope,
+      );
+
+      let questions: QuestionData[] | undefined;
+      if (input.questions !== undefined) {
+        const change = questionsChange(row.questions, input.questions);
+        if (change === 'unknown')
+          throw validationFailed(['questions: a question that isn’t this job’s']);
+        if (change === 'structure' && (await this.repository.hasApplications(id))) {
+          throw refused(ErrorCode.JOB_QUESTIONS_LOCKED);
+        }
+        if (change !== 'none') {
+          questions = input.questions.map((q) => ({
+            id: q.id,
+            labelEn: q.labelEn,
+            labelAr: q.labelAr,
+            type: q.type,
+            required: q.required,
+          }));
+        }
+      }
+
+      if (row.status !== JobStatus.DRAFT) {
+        const problems = publishProblems({
+          titleEn: data.titleEn ?? row.titleEn,
+          titleAr: data.titleAr ?? row.titleAr,
+          departmentId: data.departmentId !== undefined ? data.departmentId : row.departmentId,
+          employmentType:
+            data.employmentType !== undefined ? data.employmentType : row.employmentType,
+          openings: data.openings ?? row.openings,
+          descriptionEn: data.descriptionEn !== undefined ? data.descriptionEn : row.descriptionEn,
+          descriptionAr: data.descriptionAr !== undefined ? data.descriptionAr : row.descriptionAr,
+        });
+        if (problems.length > 0) throw validationFailed(problems);
+      }
+      if (row.status === JobStatus.OPEN && data.deadline !== undefined) {
+        const code = deadlineRefusal(isoDay(data.deadline as Date | null), this.today());
+        if (code) throw refused(code);
+      }
+
+      if (Object.keys(data).length === 0 && !questions) {
+        await this.record('recruitment.job.update', row, snapshot(row), snapshot(row));
+        return this.present(row);
+      }
+      if (questions) await this.repository.replaceQuestions(id, questions);
+      const after = await this.repository.update(id, {
+        ...data,
+        updatedById: this.access.actorId(),
+      });
+      await this.record('recruitment.job.update', after, snapshot(row), snapshot(after));
+      return this.present(after);
+    });
+  }
+
+  /**
+   * Draft → Open (F1): the fields first (400 `VALIDATION_FAILED`, E2), then the deadline (400
+   * `JOB_DEADLINE_PASSED`, E1). Published at = now. Already Open: 200 no-op (E3).
+   */
+  async publish(id: string): Promise<Job> {
+    return this.afterCommit.inTransaction(async () => {
+      const { row } = await this.loadForWrite(id);
+      if (!this.assertAction(row, 'publish')) return this.noop('recruitment.job.publish', row);
+      const problems = publishProblems(row);
+      if (problems.length > 0) throw validationFailed(problems);
+      const code = deadlineRefusal(isoDay(row.deadline), this.today());
+      if (code) throw refused(code);
+      const now = this.now();
+      const after = await this.repository.update(id, {
+        status: JobStatus.OPEN,
+        publishedAt: now,
+        ...this.statusChange(now),
+      });
+      await this.record(
+        'recruitment.job.publish',
+        after,
+        { status: row.status },
+        { status: after.status },
+      );
+      return this.present(after);
+    });
+  }
+
+  /**
+   * Open → Closed by hand: closed at = now. An Open job already past its deadline (the nightly
+   * close hasn't run yet) stopped accepting at the deadline day's end and the website already says
+   * so (G-11): it keeps that `closedAt`, closed at the deadline. Already Closed: 200 no-op (E3).
+   */
+  async close(id: string): Promise<Job> {
+    return this.afterCommit.inTransaction(async () => {
+      const { row } = await this.loadForWrite(id);
+      if (!this.assertAction(row, 'close')) return this.noop('recruitment.job.close', row);
+      const now = this.now();
+      const atDeadline = effectiveClosedAt(
+        { status: row.status, deadline: isoDay(row.deadline), closedAt: row.closedAt },
+        now,
+      );
+      const after = await this.repository.update(id, {
+        status: JobStatus.CLOSED,
+        closedAt: atDeadline ?? now,
+        closedHow: atDeadline ? JobClosedHow.DEADLINE : JobClosedHow.BY_HAND,
+        ...this.statusChange(now),
+      });
+      await this.record(
+        'recruitment.job.close',
+        after,
+        { status: row.status, closedHow: null },
+        { status: after.status, closedHow: after.closedHow },
+      );
+      return this.present(after);
+    });
+  }
+
+  /**
+   * Closed → Open (S3, E4): with the deadline it is reopened with — empty, or today or later; an
+   * earlier one (the old, passed deadline kept) is 400 `JOB_DEADLINE_PASSED`. Closed at and how are
+   * cleared (the website's 30 closed days end, G-11). Already Open: 200 no-op (E3).
+   */
+  async reopen(id: string, input: JobReopenParsed): Promise<Job> {
+    return this.afterCommit.inTransaction(async () => {
+      const { row } = await this.loadForWrite(id);
+      if (!this.assertAction(row, 'reopen')) return this.noop('recruitment.job.reopen', row);
+      const code = deadlineRefusal(input.deadline, this.today());
+      if (code) throw refused(code);
+      const now = this.now();
+      const after = await this.repository.update(id, {
+        status: JobStatus.OPEN,
+        deadline: input.deadline ? fromIsoDate(input.deadline) : null,
+        closedAt: null,
+        closedHow: null,
+        ...this.statusChange(now),
+      });
+      await this.record(
+        'recruitment.job.reopen',
+        after,
+        { status: row.status, deadline: isoDay(row.deadline) },
+        { status: after.status, deadline: isoDay(after.deadline) },
+      );
+      return this.present(after);
+    });
+  }
+
+  /**
+   * Closed → Archived (S4, G-1): refused while any application is in progress (409
+   * `JOB_HAS_OPEN_APPLICATIONS`, `params.count`, E5), then while any hired application has no
+   * employee record (409 `JOB_HAS_HIRES_WITHOUT_EMPLOYEE`, `params.count`, E6). Then fully read-only.
+   * Already Archived: 200 no-op.
+   */
+  async archive(id: string): Promise<Job> {
+    return this.afterCommit.inTransaction(async () => {
+      const { row } = await this.loadForWrite(id);
+      if (!this.assertAction(row, 'archive')) return this.noop('recruitment.job.archive', row);
+      const refusal = archiveRefusal(await this.repository.archiveCounts(id));
+      if (refusal) throw refused(refusal.code, { count: refusal.count });
+      const now = this.now();
+      const after = await this.repository.update(id, {
+        status: JobStatus.ARCHIVED,
+        archivedAt: now,
+        ...this.statusChange(now),
+      });
+      await this.record(
+        'recruitment.job.archive',
+        after,
+        { status: row.status },
+        { status: after.status },
+      );
+      return this.present(after);
+    });
+  }
+
+  /** Deletes a draft (it never had an application); anything else is 409 `JOB_NOT_DRAFT` (E8). */
+  async remove(id: string): Promise<void> {
+    await this.afterCommit.inTransaction(async () => {
+      const { row } = await this.loadForWrite(id);
+      this.assertAction(row, 'delete');
+      await this.repository.delete(id);
+      await this.record('recruitment.job.delete', row, snapshot(row), undefined);
+    });
+  }
+
+  /**
+   * Copy as new draft (G-17): any job, whatever its status — a Draft with a new public id and
+   * everything the job has except the deadline (cleared), the applications (never copied) and the
+   * status dates. Hidden list items are copied as they are (they stay until changed, G-20). The
+   * entry is on the new draft, naming the job it came from.
+   */
+  async copy(id: string): Promise<Job> {
+    return this.afterCommit.inTransaction(async () => {
+      const { row: source } = await this.loadForWrite(id);
+      const actorId = this.access.actorId();
+      const row = await this.insert(
+        {
+          titleEn: source.titleEn,
+          titleAr: source.titleAr,
+          departmentId: source.departmentId,
+          stageId: source.stageId,
+          jobTitleId: source.jobTitleId,
+          employmentType: source.employmentType,
+          openings: source.openings,
+          deadline: null,
+          descriptionEn: source.descriptionEn,
+          descriptionAr: source.descriptionAr,
+          requirementsEn: source.requirementsEn,
+          requirementsAr: source.requirementsAr,
+          createdById: actorId,
+          updatedById: actorId,
+        },
+        source.questions.map((q) => ({
+          labelEn: q.labelEn,
+          labelAr: q.labelAr,
+          type: q.type,
+          required: q.required,
+        })),
+      );
+      await this.record('recruitment.job.copy', row, undefined, {
+        ...snapshot(row),
+        copiedFrom: jobAuditLabel(source).en,
+      });
+      return this.present(row);
+    });
+  }
+
+  // ── helpers ────────────────────────────────────────────────────────────────
+
+  /**
+   * Locks the job's row, then reads it: 404 `JOB_NOT_FOUND` when unknown or outside the reach of
+   * both `recruitment.jobs.view` and `recruitment.jobs.manage` (spec → New permissions).
+   */
+  private async loadForWrite(id: string): Promise<{ row: JobRow; scope: JobScope }> {
+    const scope = await this.access.scopeOfAll(VIEW, MANAGE);
+    if (!(await this.repository.lock(id))) throw refused(ErrorCode.JOB_NOT_FOUND);
+    const row = await this.repository.findById(id);
+    if (!row || !jobInScope(scope, row.stage)) throw refused(ErrorCode.JOB_NOT_FOUND);
+    return { row, scope };
+  }
+
+  /**
+   * True: do it. False: a repeat, nothing to do. Throws the refusal otherwise; a stale action names
+   * who last changed the status and when (`params.status`, `params.by`, `params.at`).
+   */
+  private assertAction(row: JobRow, action: JobAction): boolean {
+    const outcome = jobActionOutcome(row.status, action);
+    if (outcome.kind === 'apply') return true;
+    if (outcome.kind === 'noop') return false;
+    if (outcome.code === ErrorCode.JOB_STATUS_CHANGED) {
+      throw CodedException.withData(
+        HttpStatus.CONFLICT,
+        ErrorCode.JOB_STATUS_CHANGED,
+        {
+          status: row.status,
+          by: row.statusChangedBy?.name ?? '',
+          at: (row.statusChangedAt ?? row.createdAt).toISOString(),
+        },
+        { status: row.status },
+      );
+    }
+    throw refused(outcome.code);
+  }
+
+  /** A repeat: the entry call writes nothing (equal snapshots) but satisfies `@Audited`. */
+  private async noop(action: AuditAction, row: JobRow): Promise<Job> {
+    await this.record(action, row, { status: row.status }, { status: row.status });
+    return this.present(row);
+  }
+
+  private statusChange(
+    now: Date,
+  ): Pick<JobData, 'statusChangedById' | 'statusChangedAt' | 'updatedById'> {
+    const actorId = this.access.actorId();
+    return { statusChangedById: actorId, statusChangedAt: now, updatedById: actorId };
+  }
+
+  /**
+   * A new choice of department, stage or job title (G-20): it must exist (400
+   * `FOREIGN_KEY_VIOLATION`) and be visible (400 `LIST_ITEM_HIDDEN`); the stage must stay within
+   * the caller's reach (a stage-scoped manager can't put a job where they couldn't see it: 404).
+   * `undefined` means "not changed" and isn't checked.
+   */
+  private async assertPickable(
+    ids: { departmentId?: string | null; stageId?: string | null; jobTitleId?: string | null },
+    scope: JobScope,
+  ): Promise<void> {
+    const states = await this.repository.listItems(ids);
+    for (const state of [states.department, states.stage, states.jobTitle]) {
+      if (!state) continue;
+      if (!state.exists) throw refused(ErrorCode.FOREIGN_KEY_VIOLATION);
+      if (!state.isActive) throw refused(ErrorCode.LIST_ITEM_HIDDEN);
+    }
+    if (ids.stageId !== undefined && scope.kind !== 'all') {
+      const reachable =
+        ids.stageId !== null && scope.kind === 'stages' && scope.stageIds.includes(ids.stageId);
+      if (!reachable) throw refused(ErrorCode.JOB_NOT_FOUND);
+    }
+  }
+
+  /** Inserts with a fresh public id (36^8 of them: a second draw is already unheard of). */
+  private async insert(data: JobData, questions: QuestionData[]): Promise<JobRow> {
+    for (let attempt = 1; ; attempt++) {
+      const publicId = randomPublicId();
+      if (!(await this.repository.publicIdTaken(publicId))) {
+        return this.repository.create(publicId, data, questions);
+      }
+      if (attempt >= PUBLIC_ID_ATTEMPTS)
+        throw new Error('No free job public id after several draws');
+    }
+  }
+
+  private record(action: AuditAction, row: JobRow, before: unknown, after: unknown): Promise<void> {
+    return this.audit.record({
+      action,
+      entity: { type: AuditEntityType.RECRUITMENT_JOB, id: row.id, label: jobAuditLabel(row) },
+      before,
+      after,
+    });
+  }
+
+  private toListItem(row: JobRow, counts: ApplicationStageCounts, now: Date): JobListItem {
+    const deadline = isoDay(row.deadline);
+    return {
+      id: row.id,
+      publicId: row.publicId,
+      titleEn: row.titleEn,
+      titleAr: row.titleAr,
+      status: row.status,
+      department: ref(row.department),
+      stage: ref(row.stage),
+      employmentType: row.employmentType,
+      openings: row.openings,
+      deadline,
+      accepting: acceptingOn({ status: row.status, deadline }, now),
+      publishedAt: iso(row.publishedAt),
+      closedAt: iso(
+        effectiveClosedAt({ status: row.status, deadline, closedAt: row.closedAt }, now),
+      ),
+      closedHow: row.closedHow,
+      archivedAt: iso(row.archivedAt),
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+      applications: counts,
+      openingsFilled: openingsFilled(counts.HIRED, row.openings),
+    };
+  }
+
+  private async present(row: JobRow): Promise<Job> {
+    const [counts, archive, locked] = await Promise.all([
+      this.repository.applicationCounts([row.id], await this.access.ownContact()),
+      this.repository.archiveCounts(row.id),
+      this.repository.hasApplications(row.id),
+    ]);
+    return {
+      ...this.toListItem(row, counts.get(row.id) ?? emptyCounts(), this.now()),
+      jobTitle: ref(row.jobTitle),
+      descriptionEn: row.descriptionEn,
+      descriptionAr: row.descriptionAr,
+      requirementsEn: row.requirementsEn,
+      requirementsAr: row.requirementsAr,
+      questions: row.questions.map((q) => ({
+        id: q.id,
+        labelEn: q.labelEn,
+        labelAr: q.labelAr,
+        type: q.type,
+        required: q.required,
+        sortOrder: q.sortOrder,
+      })),
+      questionsLocked: locked,
+      hiredWithoutEmployee: archive.hiredWithoutEmployee,
+      statusChange: row.statusChangedAt
+        ? { by: row.statusChangedBy?.name ?? null, at: row.statusChangedAt.toISOString() }
+        : null,
+      createdBy: row.createdBy?.name ?? null,
+      updatedBy: row.updatedBy?.name ?? null,
+    };
+  }
+}
