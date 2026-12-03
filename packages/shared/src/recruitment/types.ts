@@ -1,6 +1,14 @@
 import type { WorkSystem } from '../enums';
 import type { IsoDate, IsoDateTime, ListPage, Uuid } from '../types/common';
-import type { ApplicationStage, JobClosedHow, JobQuestionType, JobStatus } from './constants';
+import type {
+  ApplicationDeletionReason,
+  ApplicationStage,
+  JobClosedHow,
+  JobQuestionType,
+  JobStatus,
+  MoveTargetStage,
+  RejectionReason,
+} from './constants';
 import type { JobPublishField } from './schemas';
 
 /*
@@ -106,4 +114,134 @@ export type JobsPage = ListPage<JobListItem>;
  */
 export interface ApplicationReceived {
   received: true;
+}
+
+// ── Applications (plan T5) ──────────────────────────────────────────────────
+
+/** The job an application belongs to, as its lists and page name it. */
+export interface ApplicationJobRef {
+  id: Uuid;
+  publicId: string;
+  titleEn: string;
+  titleAr: string;
+  status: JobStatus;
+}
+
+/** The stars on an application: the average (one decimal) and how many people rated. */
+export interface ApplicationRatingSummary {
+  /** Null when nobody has rated it. */
+  average: number | null;
+  count: number;
+}
+
+/**
+ * One row of an applications list (`GET /recruitment/jobs/:id/applications`,
+ * `GET /recruitment/applications`). A deleted application keeps its reference, job, stage and dates;
+ * its name and contact are null (§12 → Privacy).
+ */
+export interface ApplicationListItem {
+  id: Uuid;
+  reference: string;
+  job: ApplicationJobRef;
+  /** Null once deleted. */
+  fullName: string | null;
+  email: string | null;
+  phone: string | null;
+  stage: ApplicationStage;
+  /** For Rejected / Withdrawn: the stage it left (Reopen goes back there; "how far it got"). */
+  decidedFromStage: ApplicationStage | null;
+  appliedAt: IsoDateTime;
+  appliedAgainCount: number;
+  appliedAgainAt: IsoDateTime | null;
+  decidedAt: IsoDateTime | null;
+  deletedAt: IsoDateTime | null;
+  rating: ApplicationRatingSummary;
+}
+
+/**
+ * A page of applications with the count in each stage over the whole search (before the stage
+ * filter: the stage tabs' numbers). One's own application is left out of both (G-6).
+ */
+export interface ApplicationsPage extends ListPage<ApplicationListItem> {
+  counts: ApplicationStageCounts;
+}
+
+/** One answer, with its question as the job has it now. */
+export interface ApplicationAnswer {
+  questionId: Uuid;
+  labelEn: string;
+  labelAr: string;
+  type: JobQuestionType;
+  valueText: string | null;
+  valueBool: boolean | null;
+}
+
+/** A note (append-only: never edited or deleted). */
+export interface ApplicationNote {
+  id: Uuid;
+  text: string;
+  /** The author's name when written. */
+  authorName: string;
+  createdAt: IsoDateTime;
+}
+
+/** One person's stars. */
+export interface ApplicationPersonRating {
+  userId: Uuid;
+  name: string;
+  stars: number;
+  updatedAt: IsoDateTime;
+}
+
+/** Another application by the same email or phone, to a job the reader may see. */
+export interface ApplicationOther {
+  id: Uuid;
+  reference: string;
+  job: ApplicationJobRef;
+  stage: ApplicationStage;
+  appliedAt: IsoDateTime;
+}
+
+/**
+ * What the pipeline allows from the application's stage now (the stage table, `pipeline.pure.ts`) —
+ * whatever the reader's permissions; the screen also checks those. All false / empty on a deleted
+ * application or an archived job.
+ */
+export interface ApplicationActions {
+  moves: MoveTargetStage[];
+  reject: boolean;
+  withdraw: boolean;
+  reopen: boolean;
+  deleteNow: boolean;
+}
+
+/** One application with everything its page shows (`GET /recruitment/applications/:id`). */
+export interface Application extends ApplicationListItem {
+  nationalId: string | null;
+  note: string | null;
+  language: string;
+  consentAt: IsoDateTime;
+  privacyNoticeVersion: number;
+  /** The CV's address (opens through the sensitive files route, each opening recorded); null once deleted. */
+  cv: { url: string; mimeType: string | null; sizeBytes: number | null } | null;
+  rejectionReason: RejectionReason | null;
+  rejectionNote: string | null;
+  interviewAt: IsoDateTime | null;
+  interviewPlace: string | null;
+  employeeId: Uuid | null;
+  /** Who last moved it and when; null while it has never moved. */
+  stageChange: JobChange | null;
+  deletionReason: ApplicationDeletionReason | null;
+  deletionNote: string | null;
+  answers: ApplicationAnswer[];
+  notes: ApplicationNote[];
+  ratings: ApplicationRatingSummary & { mine: number | null; items: ApplicationPersonRating[] };
+  otherApplications: ApplicationOther[];
+  actions: ApplicationActions;
+}
+
+/** `POST /recruitment/jobs/:id/applications/reject` — how many were rejected and skipped (already rejected). */
+export interface BulkRejectResult {
+  rejected: number;
+  skipped: number;
 }

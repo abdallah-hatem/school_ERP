@@ -1,0 +1,172 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  JobStatus,
+  type AllApplicationsQueryParsed,
+  type Application,
+  type ApplicationJobRef,
+  type ApplicationListItem,
+  type ApplicationListQueryParsed,
+  type ApplicationsPage,
+  type PermissionKey,
+} from '@school-erp/shared';
+import { RecruitmentAccessService } from '../../access/recruitment-access.service';
+import { jobInScope } from '../../jobs/jobs.pure';
+import { JobsService } from '../../jobs/services/jobs.service';
+import { availableActions, averageStars, isOwnApplication } from '../pipeline.pure';
+import {
+  ApplicationsRepository,
+  type ApplicationListRow,
+  type ApplicationRow,
+} from '../repositories/applications.repository';
+
+const VIEW: PermissionKey = 'recruitment.applications.view';
+
+const iso = (d: Date | null): string | null => (d ? d.toISOString() : null);
+
+function jobRef(job: ApplicationListRow['job']): ApplicationJobRef {
+  return { id: job.id, publicId: job.publicId, titleEn: job.titleEn, titleAr: job.titleAr, status: job.status };
+}
+
+function listItem(row: ApplicationListRow, stars: readonly number[]): ApplicationListItem {
+  return {
+    id: row.id,
+    reference: row.reference,
+    job: jobRef(row.job),
+    fullName: row.fullName,
+    email: row.email,
+    phone: row.phone,
+    stage: row.stage,
+    decidedFromStage: row.decidedFromStage,
+    appliedAt: row.appliedAt.toISOString(),
+    appliedAgainCount: row.appliedAgainCount,
+    appliedAgainAt: iso(row.appliedAgainAt),
+    decidedAt: iso(row.decidedAt),
+    deletedAt: iso(row.deletedAt),
+    rating: { average: averageStars(stars), count: stars.length },
+  };
+}
+
+/**
+ * Reading applications (§12, spec → F3; plan T5): a job's applications and the overall list —
+ * server-paged, searched (reference, name, email, phone and its matching form), filtered by stage,
+ * with the count per stage — and one application with its answers, notes, ratings and the same
+ * applicant's other applications.
+ *
+ * Who sees what (§2, G-6, G-21): `recruitment.applications.view` covering the job's stage (a stage
+ * head's stages, "also teaches in" included; a job with no stage only with `all`); never the reader's
+ * own application — absent from lists, counts and searches, and 404 when opened, like any record
+ * they can't see.
+ */
+@Injectable()
+export class ApplicationsService {
+  constructor(
+    private readonly repository: ApplicationsRepository,
+    private readonly jobs: JobsService,
+    private readonly access: RecruitmentAccessService,
+  ) {}
+
+  /** `GET /recruitment/jobs/:id/applications`: the job must be in reach (else 404 `JOB_NOT_FOUND`). */
+  async listForJob(jobId: string, query: ApplicationListQueryParsed): Promise<ApplicationsPage> {
+    await this.jobs.findInScope(jobId, VIEW);
+    return this.page({ ...query, jobId });
+  }
+
+  /** `GET /recruitment/applications`: every job the reader may see, or one (`jobId`). */
+  async list(query: AllApplicationsQueryParsed): Promise<ApplicationsPage> {
+    return this.page(query);
+  }
+
+  /** One application. 404 when unknown, outside the reader's reach, or their own (G-6). */
+  async get(id: string): Promise<Application> {
+    const row = await this.repository.findById(id);
+    const scope = await this.access.scope(VIEW);
+    if (!row || !jobInScope(scope, row.job.stage)) throw new NotFoundException();
+    const own = await this.access.ownContact();
+    if (isOwnApplication(own, row)) throw new NotFoundException();
+    const others = row.deletedAt ? [] : await this.repository.others(row, scope, own);
+    return this.present(row, others);
+  }
+
+  private async page(query: AllApplicationsQueryParsed): Promise<ApplicationsPage> {
+    const scope = await this.access.scope(VIEW);
+    const own = await this.access.ownContact();
+    const { rows, total, counts } = await this.repository.listPage(
+      { jobId: query.jobId, stage: query.stage, search: query.search },
+      scope,
+      own,
+      query.page,
+      query.limit,
+    );
+    const stars = await this.repository.starsOf(rows.map((r) => r.id));
+    return {
+      items: rows.map((r) => listItem(r, stars.get(r.id) ?? [])),
+      total,
+      page: query.page,
+      limit: query.limit,
+      counts,
+    };
+  }
+
+  private present(row: ApplicationRow, others: readonly ApplicationListRow[]): Application {
+    const stars = row.ratings.map((r) => r.stars);
+    const me = this.access.actorId();
+    const answers = [...row.answers].sort(
+      (a, b) =>
+        a.question.sortOrder - b.question.sortOrder || a.question.createdAt.getTime() - b.question.createdAt.getTime(),
+    );
+    return {
+      ...listItem(row, stars),
+      nationalId: row.nationalId,
+      note: row.note,
+      language: row.language,
+      consentAt: row.consentAt.toISOString(),
+      privacyNoticeVersion: row.privacyNoticeVersion,
+      // A deleted application's CV opens for nobody, even while its file waits to be removed.
+      cv: row.cvUrl && !row.deletedAt ? { url: row.cvUrl, mimeType: row.cvMimeType, sizeBytes: row.cvSizeBytes } : null,
+      rejectionReason: row.rejectionReason,
+      rejectionNote: row.rejectionNote,
+      interviewAt: iso(row.interviewAt),
+      interviewPlace: row.interviewPlace,
+      employeeId: row.employeeId,
+      stageChange: row.stageChangedAt
+        ? { by: row.stageChangedBy?.name ?? null, at: row.stageChangedAt.toISOString() }
+        : null,
+      deletionReason: row.deletionReason,
+      deletionNote: row.deletionNote,
+      answers: answers.map((a) => ({
+        questionId: a.questionId,
+        labelEn: a.question.labelEn,
+        labelAr: a.question.labelAr,
+        type: a.question.type,
+        valueText: a.valueText,
+        valueBool: a.valueBool,
+      })),
+      notes: row.notes.map((n) => ({ id: n.id, text: n.text, authorName: n.authorName, createdAt: n.createdAt.toISOString() })),
+      ratings: {
+        average: averageStars(stars),
+        count: stars.length,
+        mine: row.ratings.find((r) => r.userId === me)?.stars ?? null,
+        items: row.ratings.map((r) => ({
+          userId: r.userId,
+          name: r.user.name,
+          stars: r.stars,
+          updatedAt: r.updatedAt.toISOString(),
+        })),
+      },
+      otherApplications: others.map((o) => ({
+        id: o.id,
+        reference: o.reference,
+        job: jobRef(o.job),
+        stage: o.stage,
+        appliedAt: o.appliedAt.toISOString(),
+      })),
+      actions: availableActions({
+        stage: row.stage,
+        decidedFromStage: row.decidedFromStage,
+        hasEmployee: row.employeeId !== null,
+        deleted: row.deletedAt !== null,
+        jobArchived: row.job.status === JobStatus.ARCHIVED,
+      }),
+    };
+  }
+}

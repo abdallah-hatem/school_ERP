@@ -421,7 +421,15 @@
     "copiedFrom": "منسوخة من",
     "job": "الوظيفة",
     "privacyNoticeVersion": "إصدار إشعار الخصوصية",
-    "appliedAgainCount": "مرات التقديم مجددًا"
+    "appliedAgainCount": "مرات التقديم مجددًا",
+    "interviewAt": "موعد المقابلة",
+    "interviewPlace": "مكان المقابلة",
+    "rejectionNote": "ملاحظة الرفض",
+    "notes": "الملاحظات",
+    "stars": "التقييم",
+    "deleted": "محذوف",
+    "deletionReason": "سبب الحذف",
+    "deletionNote": "ملاحظة الحذف"
   },
   "totals": {
     "net": "الصافي",

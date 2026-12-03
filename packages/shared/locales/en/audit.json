@@ -421,7 +421,15 @@
     "copiedFrom": "Copied from",
     "job": "Job post",
     "privacyNoticeVersion": "Privacy notice version",
-    "appliedAgainCount": "Applied again"
+    "appliedAgainCount": "Applied again",
+    "interviewAt": "Interview date and time",
+    "interviewPlace": "Interview place",
+    "rejectionNote": "Rejection note",
+    "notes": "Notes",
+    "stars": "Rating",
+    "deleted": "Deleted",
+    "deletionReason": "Deletion reason",
+    "deletionNote": "Deletion note"
   },
   "totals": {
     "net": "Net",

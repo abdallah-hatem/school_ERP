@@ -136,8 +136,9 @@ Draft ──publish──▶ Open ──close (by hand, or the deadline passes)�
   the deadline too (decided 2026-12-03, T2 review): closed how = at the deadline, closed at = the end
   of the deadline day, and the "closed at its deadline" notification goes out as for the nightly close.
 - **Archived**: **fully read-only** (decided 2026-12-03, G-1) — no edit, no move, no note, no
-  rating, no reopen of an application, no employee record created from it — and off the website (its
-  page is gone). A Closed job can be archived only when (1) **no application is still in progress**
+  rating, no reopen of an application, no employee record created from it — **except Delete now**
+  on a rejected or withdrawn application, for a privacy request (lead, 2026-12-03, T5 review) —
+  and off the website (its page is gone). A Closed job can be archived only when (1) **no application is still in progress**
   (new, shortlisted, interview, offer — 409 `JOB_HAS_OPEN_APPLICATIONS` with the count; the screen
   offers "Reject the remaining N"), and (2) **every hired application has its employee record** (409
   `JOB_HAS_HIRES_WITHOUT_EMPLOYEE` with the count; the screen says "1 hired applicant has no
@@ -204,7 +205,10 @@ application is deleted.
 
 - Every action needs `recruitment.applications.manage` covering the job. Notes and ratings
   (`…review`) are open in every stage until deletion — **except on an archived job**, which is
-  fully read-only (G-1).
+  read-only except Delete now for a privacy request (G-1).
+- **Changing the interview:** at Interview, "move to Interview" with a different date and time or
+  place updates them (an entry with the changed fields as "changed"); with the same values it is a
+  no-op (lead, 2026-12-03, T5 review).
 - **Reopen** clears decided at and stops the retention clock; the next rejection or withdrawal
   starts a new one from its own date (G-8).
 - **Interview** may carry an optional date and time and a place (text up to 200), shown on the
@@ -705,7 +709,8 @@ backstop).
    none → Open.
 4. Archive with applications in progress → 409 `JOB_HAS_OPEN_APPLICATIONS` (count); with a hired
    application that has no employee record → 409 `JOB_HAS_HIRES_WITHOUT_EMPLOYEE` (count); with
-   only rejected, withdrawn and linked hires → archived, then fully read-only (G-1).
+   only rejected, withdrawn and linked hires → archived, then read-only except Delete now for a
+   privacy request (G-1).
 5. A duplicate by email with a different phone, or by phone with a different email → duplicate
    (either matches). A duplicate of a **deleted** application → a new application.
 6. Same person, two jobs → two applications, each its own pipeline; each lists the other.
@@ -797,7 +802,7 @@ decided each, and the rules above now say so (each marked with its G-number):
 
 | Gap | Decision |
 |---|---|
-| G-1 | Archiving is refused while any hired application has no employee record; an archived job is fully read-only |
+| G-1 | Archiving is refused while any hired application has no employee record; an archived job is read-only except Delete now for a privacy request (lead, T5 review) |
 | G-2 | No "waits until the start day": Create employee record is always there for a hired application; the employee form's hire-date rule applies on save |
 | G-3 | The job title is pre-filled when the job has one, else HR picks it (required in the form). Own-application matching: the linked employee's email or phone; no linked employee → no match (GUESS) |
 | G-4 | Notification grouping follows §11: once a group is read, the next application starts a new notification |
