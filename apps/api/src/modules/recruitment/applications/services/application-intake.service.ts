@@ -111,8 +111,11 @@ export class ApplicationIntakeService {
       }
 
       // 3. The CV, stored privately under a random name; gone again if anything below fails (E20).
-      const cvUrl = await this.files.save(RECRUITMENT_CV_FOLDER, `${randomUUID()}.${verdict.type}`, cv);
+      // The removal is queued before the write, so a write that fails half-way is covered too.
+      const cvName = `${randomUUID()}.${verdict.type}`;
+      const cvUrl = FileStorageService.urlFor(RECRUITMENT_CV_FOLDER, cvName);
       this.afterCommit.onRollback(() => this.files.remove(cvUrl));
+      await this.files.save(RECRUITMENT_CV_FOLDER, cvName, cv);
 
       // 4. Under the job's lock: still accepting (E15, scenario 13), then duplicates (E16, E18).
       await this.jobRows.lock(job.id);

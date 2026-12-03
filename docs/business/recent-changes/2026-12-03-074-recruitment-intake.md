@@ -9,8 +9,11 @@ it comes with T9; the rules below are now enforced by the API:
 - **§12** — The CV is a PDF or a Word .docx, judged by what the file is, not its name: a renamed
   program, a Word file with macros, an old .doc and an oversized archive are refused. 5 MB
   (5,242,880 bytes) is accepted, one byte more is not. It is kept privately under a random name.
+  A Word CV is also refused when it holds embedded objects or controls, or would fetch anything
+  from outside (a remote template, an external picture or frame); links in its text are fine. It is
+  always downloaded, named after its reference (`APP-0012.docx`).
 - **§12** — One application per job per email and per phone (Egyptian numbers compared in one form:
-  `0100…`, `100…`, `+20 100…`, `0020100…`). A repeat changes nothing but "applied again" on the
+  `0100…`, `100…`, `+20 100…`, `+20 (0) 100…`, `0020100…`, invisible direction marks ignored). A repeat changes nothing but "applied again" on the
   first one, and gets exactly the answer a new application gets. The checks run in a fixed order —
   the job open, then the fields and the CV, then the repeat — so a repeat can't be told apart.
 - **§12** — The deadline day is accepted until 23:59:59 Cairo; a job closed while someone had the
