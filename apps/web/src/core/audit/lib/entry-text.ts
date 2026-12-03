@@ -508,7 +508,11 @@ export function recordHref(entry: Pick<AuditEntry, 'entityType' | 'entityId'>, l
   }
 }
 
-/** The actor's name, "System" when nobody was signed in (failed sign-ins show no actor). */
-export function actorName(entry: Pick<AuditEntry, 'actor'>, t: Translate): string {
+/**
+ * The actor's name: the service that wrote it with its key ("Careers website"), else the person,
+ * else "System" when nobody was signed in (failed sign-ins show no actor).
+ */
+export function actorName(entry: Pick<AuditEntry, 'actor' | 'service'>, t: Translate): string {
+  if (entry.service) return t(`audit.services.${entry.service}`);
   return entry.actor?.name || t('audit.system');
 }

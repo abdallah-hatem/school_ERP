@@ -24,6 +24,8 @@ function makeService(
     visibleEmployees?: readonly string[];
     /** The viewer's `hr.payroll.view` scope; null: not held. */
     payrollScope?: string | null;
+    /** The service whose key the request passed (`ServiceKeyGuard`), e.g. the website. */
+    serviceCaller?: 'website';
   } = {},
 ) {
   const {
@@ -33,6 +35,7 @@ function makeService(
     salaryScope = 'all',
     visibleEmployees,
     payrollScope = 'all',
+    serviceCaller,
   } = opts;
   const created: NewAuditEntry[] = [];
   const entries = {
@@ -55,6 +58,7 @@ function makeService(
     user: user ?? undefined,
     ip: '10.0.0.7',
     headers: { 'user-agent': 'Firefox/140' },
+    ...(serviceCaller ? { serviceCaller } : {}),
   };
   const store = new Map<unknown, unknown>([
     [CLS_REQ, req],
@@ -211,6 +215,34 @@ describe('AuditService.record', () => {
     expect(signedIn.created[0]).toMatchObject({ actorId: null, actorName: null });
   });
 
+  it('scenario 34 — a write made with the website’s key: actor kind service, name website, no IP or device', async () => {
+    const { service, created, recorded, users } = makeService({ user: null, serviceCaller: 'website' });
+    await service.record({
+      action: 'hr.employee.update',
+      entity: EMPLOYEE,
+      before: { phone: '010' },
+      after: { phone: '011' },
+      // Even a given actor can't make a service write look like a person's.
+      actor: { id: 'u9' },
+    });
+    expect(created).toEqual([
+      expect.objectContaining({
+        actorKind: 'service',
+        actorId: null,
+        actorName: 'website',
+        meta: { ip: null, userAgent: null, requestId: 'req-123' },
+      }),
+    ]);
+    expect(users.findName).not.toHaveBeenCalled();
+    expect(recorded).toEqual(['hr.employee.update']);
+  });
+
+  it('a person’s write leaves actorKind out (the column’s default, user)', async () => {
+    const { service, created } = makeService();
+    await service.record({ action: 'hr.employee.update', entity: EMPLOYEE, before: { a: 1 }, after: { a: 2 } });
+    expect(created[0]).not.toHaveProperty('actorKind');
+  });
+
   it('two writes in one request record two entries, in order', async () => {
     const { service, created, recorded } = makeService();
     await service.record({
@@ -271,6 +303,7 @@ describe('AuditService reads', () => {
     entityId: 'e1',
     entityLabel: 'Mona Khalil',
     entityLabelAr: null,
+    actorKind: 'user',
     actorId: 'u1',
     actorName: 'Mona (then)',
     changes: [{ field: 'phone', before: '010', after: '011' }],
@@ -323,6 +356,26 @@ describe('AuditService reads', () => {
       at: '2026-11-17T08:00:00.000Z',
     });
     expect(entries.findPage).toHaveBeenCalledWith({ module: 'hr', restricted: [] }, 1, 10);
+  });
+
+  it('scenario 34 — a service entry reads back as `service: website` with no actor, IP or device', async () => {
+    const { service, entries } = makeService();
+    entries.findPage.mockResolvedValueOnce(
+      pageOf([
+        row({
+          actorKind: 'service',
+          actorId: null,
+          actorName: 'website',
+          meta: { ip: null, userAgent: null, requestId: 'r' },
+        }),
+      ]),
+    );
+    const page = await service.list({}, 1, 10);
+    expect(page.data[0]).toMatchObject({
+      service: 'website',
+      actor: null,
+      meta: { ip: null, userAgent: null },
+    });
   });
 
   it('finding 3 — a label kept in both languages reads back as both names', async () => {

@@ -1,6 +1,7 @@
 import { join, relative } from 'node:path';
 import { Controller, Delete, Get, Patch, Post } from '@nestjs/common';
 import { isPermissionKey } from '@school-erp/shared';
+import { SERVICE_KEY_ROUTE_PREFIX } from '../../common/decorators/service-key.decorator';
 import {
   appControllers,
   controllerFiles,
@@ -11,16 +12,37 @@ import {
   Permission,
   allowedBeforePasswordChange,
   Public,
+  ServiceKey,
   SignedIn,
   permissionDeclarationOf,
   type PermissionDeclaration,
 } from './decorators/permission.decorator';
 
 /*
- * R4 — every endpoint declares who may use it: `@Permission(...keys)`, `@SignedIn()` or
- * `@Public()`. This scans every controller under src/ and fails CI when a handler (any method)
- * has none, or more than one (edge case 1). At run time the guard refuses the same handlers (403).
+ * R4 — every endpoint declares who may use it: `@Permission(...keys)`, `@SignedIn()`, `@Public()`
+ * or, for one of our servers calling with its key, `@ServiceKey(caller)`. This scans every
+ * controller under src/ and fails CI when a handler (any method) has none, or more than one (edge
+ * case 1; recruitment E48). At run time the guards refuse the same handlers.
  */
+
+/** `GET /internal/website/v1/jobs (X.y)` → `/internal/website/v1/jobs`. */
+const pathOf = (route: string) => route.replace(/ \(.*\)$/, '').replace(/^\w+ /, '');
+
+/**
+ * Service-key routes in the wrong place: a `@ServiceKey` handler outside its caller's prefix, or a
+ * handler under `/internal/` that takes anything but a service key (a session must never reach it).
+ */
+function misplacedServiceKeyRoutes(found: Declared[]): string[] {
+  return found
+    .filter((d) => {
+      const path = `${pathOf(d.route).replace(/\/+$/, '')}/`;
+      if (d.declaration.kind === 'service-key') {
+        return !path.startsWith(SERVICE_KEY_ROUTE_PREFIX[d.declaration.caller]);
+      }
+      return path.startsWith('/internal/');
+    })
+    .map((d) => d.route);
+}
 
 interface Declared {
   route: string;
@@ -53,6 +75,10 @@ describe('every endpoint declares its permission (R4)', () => {
 
   it('no handler declares more than one of them', () => {
     expect(kinds(found, 'conflict')).toEqual([]);
+  });
+
+  it('service-key routes live only under their caller’s prefix, and nothing else under /internal/', () => {
+    expect(misplacedServiceKeyRoutes(found)).toEqual([]);
   });
 
   it('every @Permission key is a registry key', () => {
@@ -166,13 +192,23 @@ describe('every endpoint declares its permission (R4)', () => {
       @Patch(':id') @Public() @SignedIn() both(): void {}
       @Delete(':id') remove(): void {}
     }
+    @Controller('internal/website/v1/things')
+    class InternalController {
+      @Get() @ServiceKey('website') list(): void {}
+      // E48 — a route can't take both the key and a session's permission.
+      @Post() @ServiceKey('website') @Permission('hr.employees.create') create(): void {}
+      @Patch(':id') @ServiceKey('website') @Public() open(): void {}
+    }
     @Controller('guarded')
     @Permission('core.audit.view')
     class GuardedController {
       @Get() list(): void {}
     }
     expect(
-      declarations([ThingsController, GuardedController]).map((d) => [d.route, d.declaration.kind]),
+      declarations([ThingsController, GuardedController, InternalController]).map((d) => [
+        d.route,
+        d.declaration.kind,
+      ]),
     ).toEqual([
       ['GET /things (ThingsController.list)', 'none'],
       ['GET /things/open (ThingsController.open)', 'public'],
@@ -182,6 +218,37 @@ describe('every endpoint declares its permission (R4)', () => {
       ['DELETE /things/:id (ThingsController.remove)', 'none'],
       // A class-level @Permission covers its handlers.
       ['GET /guarded (GuardedController.list)', 'permission'],
+      ['GET /internal/website/v1/things (InternalController.list)', 'service-key'],
+      ['POST /internal/website/v1/things (InternalController.create)', 'conflict'],
+      ['PATCH /internal/website/v1/things/:id (InternalController.open)', 'conflict'],
+    ]);
+  });
+
+  it('the scanner itself catches a service-key route outside its prefix and a session route under /internal/', () => {
+    @Controller('hr/things')
+    class MisplacedController {
+      @Get() @ServiceKey('website') list(): void {}
+    }
+    @Controller('internal/website/v1')
+    class InternalController {
+      @Get('jobs') @ServiceKey('website') jobs(): void {}
+      @Get('school') @Permission('core.settings.view') school(): void {}
+      @Get('health') @Public() health(): void {}
+    }
+    @Controller('internal/website/v2')
+    class NextVersionController {
+      @Get('jobs') @ServiceKey('website') jobs(): void {}
+    }
+    expect(
+      misplacedServiceKeyRoutes(
+        declarations([MisplacedController, InternalController, NextVersionController]),
+      ),
+    ).toEqual([
+      'GET /hr/things (MisplacedController.list)',
+      'GET /internal/website/v1/school (InternalController.school)',
+      'GET /internal/website/v1/health (InternalController.health)',
+      // A new version is a new prefix, declared on purpose (SERVICE_KEY_ROUTE_PREFIX).
+      'GET /internal/website/v2/jobs (NextVersionController.jobs)',
     ]);
   });
 

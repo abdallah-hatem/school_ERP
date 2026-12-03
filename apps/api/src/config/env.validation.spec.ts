@@ -1,5 +1,5 @@
 import webPush from 'web-push';
-import { validateEnv, vapidFrom } from './env.validation';
+import { validateEnv, vapidFrom, websiteServiceKeysFrom } from './env.validation';
 
 const URL = 'postgresql://u:p@localhost:5442/db';
 const SECRET = 'x'.repeat(32);
@@ -89,6 +89,94 @@ describe('validateEnv', () => {
     it('TRUST_PROXY=true (any client picks its own IP) fails at boot', () => {
       expect(() => validateEnv({ ...BASE, TRUST_PROXY: 'true' })).toThrow(/TRUST_PROXY/);
       expect(() => validateEnv({ ...BASE, TRUST_PROXY: ' TRUE ' })).toThrow(/TRUST_PROXY/);
+    });
+  });
+
+  describe('the website’s service key (recruitment T8, scenario 32(h))', () => {
+    // Shaped like `openssl rand -base64 48`: 64 characters, many different ones.
+    const K1 = 'Zk3n0q9Vt1x2Ww8Jr6yLp4Hs7Ua5Bc0Dd2Ee4Ff6Gg8Hh0Ii2Jj4Kk6Ll8Mm0Nn2Oo4Pp6Qq8Rr0Ss2Tt4Uu6V';
+    const K2 = 'Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9St0Uv1Wx2Yz3Ab4Cd5Ef6Gh7Ij8Kl9Mn0Op1Qr2St3Uv4Wx5Yz6Ab7Cd8E';
+    /** 32 bytes, 32 different characters: the least a key may be. */
+    const K32 = 'abcdefghijklmnopqrstuvwxyzABCDEF';
+    const WITH_PORT = { ...BASE, INTERNAL_PORT: '3002' };
+    const messageOf = (env: Record<string, unknown>): string => {
+      try {
+        validateEnv(env);
+      } catch (e) {
+        return (e as Error).message;
+      }
+      return '';
+    };
+
+    it('E44 — unset (or empty): no website, the internal routes answer 404', () => {
+      expect(websiteServiceKeysFrom(validateEnv(BASE))).toBeNull();
+      expect(websiteServiceKeysFrom(validateEnv({ ...BASE, WEBSITE_SERVICE_KEY: '' }))).toBeNull();
+    });
+
+    it('the current key, and the next one during a rotation', () => {
+      expect(websiteServiceKeysFrom(validateEnv({ ...WITH_PORT, WEBSITE_SERVICE_KEY: K1 }))).toEqual({
+        current: K1,
+        next: null,
+      });
+      expect(
+        websiteServiceKeysFrom(
+          validateEnv({ ...WITH_PORT, WEBSITE_SERVICE_KEY: K1, WEBSITE_SERVICE_KEY_NEXT: K2 }),
+        ),
+      ).toEqual({ current: K1, next: K2 });
+    });
+
+    it('a 16-byte key stops the API at boot; 32 bytes is the least accepted', () => {
+      expect(messageOf({ ...WITH_PORT, WEBSITE_SERVICE_KEY: K32.slice(0, 16) })).toMatch(
+        /WEBSITE_SERVICE_KEY must be at least 32 bytes/,
+      );
+      expect(messageOf({ ...WITH_PORT, WEBSITE_SERVICE_KEY: K32.slice(0, 31) })).toMatch(/32 bytes/);
+      expect(messageOf({ ...WITH_PORT, WEBSITE_SERVICE_KEY: K32 })).toBe('');
+      expect(
+        messageOf({ ...WITH_PORT, WEBSITE_SERVICE_KEY: K1, WEBSITE_SERVICE_KEY_NEXT: K32.slice(0, 20) }),
+      ).toMatch(/WEBSITE_SERVICE_KEY_NEXT must be at least 32 bytes/);
+    });
+
+    it('a placeholder key (one repeated character, or under 16 different ones) stops the API at boot', () => {
+      expect(messageOf({ ...WITH_PORT, WEBSITE_SERVICE_KEY: 'x'.repeat(64) })).toMatch(/placeholder/);
+      expect(messageOf({ ...WITH_PORT, WEBSITE_SERVICE_KEY: 'abc123'.repeat(10) })).toMatch(/placeholder/);
+      expect(
+        messageOf({ ...WITH_PORT, WEBSITE_SERVICE_KEY: K1, WEBSITE_SERVICE_KEY_NEXT: 'ab'.repeat(32) }),
+      ).toMatch(/WEBSITE_SERVICE_KEY_NEXT looks like a placeholder/);
+    });
+
+    it('a next key equal to the current one stops the API at boot', () => {
+      expect(
+        messageOf({ ...WITH_PORT, WEBSITE_SERVICE_KEY: K1, WEBSITE_SERVICE_KEY_NEXT: K1 }),
+      ).toMatch(/WEBSITE_SERVICE_KEY_NEXT is the same as WEBSITE_SERVICE_KEY/);
+    });
+
+    it('a key with a space, or a next key without a current one, stops the API at boot', () => {
+      expect(messageOf({ ...WITH_PORT, WEBSITE_SERVICE_KEY: `${K1} ${K2}` })).toMatch(/spaces/);
+      expect(messageOf({ ...WITH_PORT, WEBSITE_SERVICE_KEY_NEXT: K2 })).toMatch(
+        /WEBSITE_SERVICE_KEY_NEXT is set without WEBSITE_SERVICE_KEY/,
+      );
+    });
+
+    it('the internal listener: required with a key, never the public port', () => {
+      expect(messageOf({ ...BASE, WEBSITE_SERVICE_KEY: K1 })).toMatch(/needs INTERNAL_PORT/);
+      expect(messageOf({ ...BASE, PORT: '3001', INTERNAL_PORT: '3001' })).toMatch(
+        /INTERNAL_PORT must differ from PORT/,
+      );
+      expect(validateEnv({ ...BASE, INTERNAL_PORT: '3002' }).INTERNAL_PORT).toBe(3002);
+      expect(validateEnv({ ...BASE, INTERNAL_PORT: '' }).INTERNAL_PORT).toBeUndefined();
+      expect(messageOf({ ...BASE, INTERNAL_PORT: 'abc' })).toMatch(/INTERNAL_PORT/);
+      // e2e: both on any free port.
+      expect(messageOf({ ...BASE, PORT: '0', INTERNAL_PORT: '0', WEBSITE_SERVICE_KEY: K1 })).toBe('');
+    });
+
+    it('the error names the variable, never the value', () => {
+      for (const value of ['secret-but-short', 'x'.repeat(64), `${K1} ${K2}`]) {
+        const message = messageOf({ ...WITH_PORT, WEBSITE_SERVICE_KEY: value });
+        expect(message).toContain('WEBSITE_SERVICE_KEY');
+        expect(message).not.toContain(value);
+      }
+      const same = messageOf({ ...WITH_PORT, WEBSITE_SERVICE_KEY: K1, WEBSITE_SERVICE_KEY_NEXT: K1 });
+      expect(same).not.toContain(K1);
     });
   });
 

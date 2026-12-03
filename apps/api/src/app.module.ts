@@ -6,6 +6,7 @@ import { RateLimitGuard, RateLimitModule } from './common/rate-limit';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor';
 import { AppConfigModule, errorTrackingConfig } from './config';
 import { CoreModule } from './core';
+import { PublicServiceKeyGuard, ServiceKeyGuard } from './core/auth';
 import { DiagnosticsModule } from './core/diagnostics';
 import { PermissionGuard } from './core/permissions';
 import { DatabaseModule } from './database/database.module';
@@ -34,10 +35,19 @@ import { AccountingModule } from './modules/accounting';
   providers: [
     { provide: APP_INTERCEPTOR, useClass: ResponseInterceptor },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
-    // Global guards run in this order: who you are (401), how often you may ask (429, counted by
-    // user once known), then what you may do (403).
+    // Global guards run in this order:
+    // 1. the internal listener only (INTERNAL_PORT): only `@ServiceKey` routes exist there, and
+    //    they need the key (401) — before the rate limits, which trust the website's
+    //    `X-Applicant-Ip` only once its key passed (T9);
+    // 2. who you are (401; skips `@ServiceKey` routes);
+    // 3. how often you may ask (429, counted by user once known — which is why it follows 2);
+    // 4. the public listener's service-key rules, after the count: a `@ServiceKey` route doesn't
+    //    exist there (404), a `Service` key elsewhere is a bad credential (401);
+    // 5. what you may do (403).
+    { provide: APP_GUARD, useClass: ServiceKeyGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RateLimitGuard },
+    { provide: APP_GUARD, useClass: PublicServiceKeyGuard },
     { provide: APP_GUARD, useClass: PermissionGuard },
   ],
 })

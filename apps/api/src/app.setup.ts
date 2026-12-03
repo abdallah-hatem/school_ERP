@@ -2,6 +2,8 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { Express } from 'express';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { markInternalListener } from './common/security/internal-listener';
 import { securityHeaders } from './common/security/security-headers';
 
 /** App-level setup shared by main.ts and the e2e harness, so tests run the real configuration. */
@@ -22,4 +24,43 @@ export function configureApp(app: INestApplication): void {
     new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
   );
   app.enableShutdownHooks();
+}
+
+const internalServers = new WeakMap<INestApplication, Server>();
+
+/**
+ * Starts the internal listener (`INTERNAL_PORT`, docs/ARCHITECTURE.md → Public website and the
+ * internal service API), after `app.listen`: a second HTTP server over the same Express app — one
+ * Nest app, so one set of modules, jobs, event listeners and database pool — whose requests are
+ * marked before Express sees them. The guards then serve only `@ServiceKey` routes on it, and
+ * refuse those routes (404) on the public port. Closed with the app. Null when INTERNAL_PORT is unset.
+ */
+export async function startInternalListener(app: INestApplication): Promise<Server | null> {
+  const port = app.get(ConfigService).get<number | null>('internalPort') ?? null;
+  if (port === null) return null;
+  const express = app.getHttpAdapter().getInstance() as (
+    req: IncomingMessage,
+    res: ServerResponse,
+  ) => void;
+  const server = createServer((req, res) => {
+    markInternalListener(req);
+    express(req, res);
+  });
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, () => resolve());
+  });
+  internalServers.set(app, server);
+  const closeApp = app.close.bind(app);
+  app.close = async () => {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await closeApp();
+  };
+  return server;
+}
+
+/** The internal listener `startInternalListener` started for this app (e2e). */
+export function internalServerOf(app: INestApplication): Server | undefined {
+  return internalServers.get(app);
 }

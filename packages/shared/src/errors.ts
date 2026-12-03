@@ -312,6 +312,14 @@ export const ErrorCode = {
   /** Nobody acts on their own application (G-6). */
   OWN_APPLICATION: 'OWN_APPLICATION',
 
+  // service keys (core/auth, ARCHITECTURE → Public website)
+  /**
+   * A call to an internal service route (`/internal/website/v1/…`) without a valid service key,
+   * not from the server's private network, or carrying a proxy's forwarding header — or a service
+   * key sent to any other route (401). One answer for every cause; the cause is logged, never the key.
+   */
+  SERVICE_KEY_INVALID: 'SERVICE_KEY_INVALID',
+
   // audit log
   /** An `@Audited` handler finished without recording its action (D6b); the change rolled back. */
   AUDIT_NOT_RECORDED: 'AUDIT_NOT_RECORDED',

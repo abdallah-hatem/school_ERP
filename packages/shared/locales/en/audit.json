@@ -1,6 +1,9 @@
 {
   "title": "Activity",
   "system": "System",
+  "services": {
+    "website": "Careers website"
+  },
   "modules": {
     "core": "School",
     "hr": "HR",

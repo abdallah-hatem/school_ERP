@@ -7,6 +7,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ErrorCode, hasPermissions, type AuthUser } from '@school-erp/shared';
+import type { ServiceKeyRequest } from '../../../common/decorators/service-key.decorator';
 import { CodedException } from '../../../common/errors/coded.exception';
 import {
   allowedBeforePasswordChange,
@@ -18,6 +19,9 @@ import { PermissionsService } from '../permissions.service';
  * The global permission check (R3), registered as `APP_GUARD` right after `JwtAuthGuard`, so a
  * signed-out caller gets 401 before any 403. Closed by default:
  * - `@Public()` → passes;
+ * - `@ServiceKey(caller)` → passes only when `ServiceKeyGuard` accepted that caller's key on this
+ *   request (it runs first and answers 401 itself; this is the closed-by-default backstop). A
+ *   service is not a user and holds no permission key;
  * - no user on the request → 401;
  * - a user who signed in with a temporary password (`mustChangePassword`) → only routes marked
  *   `@AllowedBeforePasswordChange()` (`/auth/me`, sign-out, `POST /account/password`); every
@@ -34,6 +38,11 @@ export class PermissionGuard implements CanActivate {
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const declaration = permissionDeclarationOf(context.getHandler(), context.getClass());
     if (declaration.kind === 'public') return true;
+    if (declaration.kind === 'service-key') {
+      const req = context.switchToHttp().getRequest<ServiceKeyRequest>();
+      if (req.serviceCaller === declaration.caller) return true;
+      throw new CodedException(HttpStatus.UNAUTHORIZED, ErrorCode.SERVICE_KEY_INVALID);
+    }
 
     const user = context.switchToHttp().getRequest<{ user?: AuthUser }>().user;
     if (!user) throw new UnauthorizedException();

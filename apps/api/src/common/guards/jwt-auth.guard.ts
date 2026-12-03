@@ -3,10 +3,13 @@ import { Reflector } from '@nestjs/core';
 import { AuthGuard } from '@nestjs/passport';
 import { Observable } from 'rxjs';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
+import { serviceKeyCallerOf } from '../decorators/service-key.decorator';
 
 /**
  * Global guard (APP_GUARD): every route needs the 'jwt' passport strategy unless marked
  * `@Public()`. Forgetting the decorator fails closed. The strategy itself lives in core/auth.
+ * `@ServiceKey()` routes are skipped too: they take no session at all, and core/auth's
+ * `ServiceKeyGuard` (registered before this one) has already checked their key.
  */
 @Injectable()
 export class JwtAuthGuard extends AuthGuard('jwt') {
@@ -20,6 +23,7 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
       context.getClass(),
     ]);
     if (isPublic) return true;
+    if (serviceKeyCallerOf(context.getHandler(), context.getClass())) return true;
     return super.canActivate(context);
   }
 }
