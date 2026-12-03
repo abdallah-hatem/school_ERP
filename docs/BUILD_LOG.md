@@ -989,6 +989,9 @@ phase live in `docs/build-log/`.
 - 2026-12-03 — CONVENTIONS → Code review now spells out the cold review as run (Opus, plan + business
   section + diff, life over time, ranked findings with failure scenarios, screenshots checked before
   merge) and drops the stale "author merges, no approval" line (owner: "Yes, update it").
+- 2026-12-03 — Three team rules added to CONVENTIONS (owner): tooling never changes the app (Errors),
+  renumber your migration / recent-changes number when a parallel branch took it (Before opening a
+  PR), and every smoke run creates its own data, never reusing an earlier run's (Where tests run).
 
 ## Next up
 

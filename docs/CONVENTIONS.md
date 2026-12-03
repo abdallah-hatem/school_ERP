@@ -87,6 +87,11 @@ up-to-date branch.
 - [ ] The push went through the local CI hook (and `pnpm ci:local --full` for API, DB or UI changes).
 - [ ] Every new user-facing string exists in both `en` and `ar`.
 - [ ] Schema changes include their migration. Never edit a migration that has been applied.
+- [ ] **Numbers taken by parallel branches** (owner, 2026-12-03): after merging the latest `dev`,
+      check that your new migration's timestamp folder and your `recent-changes` file's `NNN` are
+      still unique and later than what `dev` already has. If another branch took the same one, rename
+      **yours** to the next free one (a migration not yet merged anywhere may be renamed; one that is
+      applied may not).
 - [ ] No school name, school-specific rule or hardcoded setting in code.
 - [ ] Nothing duplicated that already exists in `common/`, `shared/` or another module.
 - [ ] Events sent only through `DomainEvents.publish` (after the commit); must-deliver ones (`MUST_DELIVER_EVENTS`) through the outbox; listeners idempotent; `docs/EVENTS.md` updated.
@@ -288,6 +293,11 @@ Every new feature and module follows these; the how is in `docs/ERROR_TRACKING.m
   identical headers, +0 bytes, crash behaviour unchanged, and the "GlitchTip down" CI legs green.
 - **A new runtime** (a worker, a separate process) starts error tracking the same way and gets a
   debug kind on `/__debug/errors`.
+- **Tooling never changes the app** (owner, 2026-12-01): anything around the app (monitoring,
+  logging, analytics, tracing) leaves it behaving exactly the same with the tool off, on, or its
+  server down: no change to a status code, a response, a layout, the bundle, or an existing test's
+  expectation. Prove it: the full suites pass with the tool pointed at a dead address (the
+  "GlitchTip down" CI legs do this for error tracking; a new tool adds its own).
 
 ## Lists: the server pages, searches, filters, sorts and totals (owner, 2026-11-21)
 
@@ -388,6 +398,12 @@ locally and appeared on #222 only once its seed added two users. Every smoke spe
 `S:` copy is left (10 s; longer is a real bug and fails with the page and ids), and logs the longest
 wait per file. Prefer retrying assertions (`toHaveText`, `toHaveCount`) for values anyway. Image checks
 ignore images inside a hidden streamed copy and lazy images below the fold (neither loads until shown).
+
+**Every smoke run creates its own data** (owner, 2026-12-03). A spec creates the records it needs
+on each run, tagged with a per-run suffix, and never looks up or reuses a record left over from an
+earlier run. CI starts from an empty database, but the deployed `dev` keeps its data, so a reused
+record goes stale as days pass (a job created as "closed" is "not found" a month later) and the spec
+fails although nothing broke. The seeded demo accounts are the only shared records specs rely on.
 
 **Tests create data the way the app does** (2026-11-22): through the API, or a shared fixture that
 applies the same rules — not by writing rows straight to the database, unless the test is about the
