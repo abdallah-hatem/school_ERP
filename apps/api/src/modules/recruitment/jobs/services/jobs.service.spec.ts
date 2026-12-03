@@ -2,6 +2,7 @@ import { ErrorCode, JobStatus, jobInputSchema, type PermissionKey } from '@schoo
 import { BadRequestException } from '@nestjs/common';
 import { CodedException } from '../../../../common/errors/coded.exception';
 import type { AuditRecordInput, AuditService } from '../../../../core/audit';
+import type { NotificationsService, ResolveInput } from '../../../../core/notifications';
 import type { AfterCommit } from '../../../../database/transactions';
 import type { RecruitmentAccessService } from '../../access/recruitment-access.service';
 import type { JobScope } from '../jobs.pure';
@@ -121,10 +122,17 @@ function setup(
   const afterCommit = {
     inTransaction: <T>(fn: () => Promise<T>) => fn(),
   } as unknown as AfterCommit;
+  const resolved: ResolveInput[] = [];
+  const notifications = {
+    resolve: jest.fn(async (input: ResolveInput) => {
+      resolved.push(input);
+      return { resolved: 1 };
+    }),
+  } as unknown as NotificationsService;
   /* eslint-enable @typescript-eslint/require-await */
-  const service = new JobsService(repository, access, audit, afterCommit);
+  const service = new JobsService(repository, access, audit, afterCommit, notifications);
   jest.spyOn(service, 'now').mockReturnValue(new Date(opts.now ?? '2027-01-05T08:00:00.000Z'));
-  return { service, repository, recorded, updates };
+  return { service, repository, recorded, updates, resolved };
 }
 
 async function refusal(p: Promise<unknown>): Promise<CodedException> {
@@ -281,6 +289,27 @@ describe('JobsService — close and reopen', () => {
     expect((await service.reopen('job-1', { deadline: null })).status).toBe(JobStatus.OPEN);
   });
 
+  it('S4 — reopening resolves the closed-at-deadline notification (T3), done by who reopened; a refused reopen resolves nothing', async () => {
+    const job = row({
+      status: JobStatus.CLOSED,
+      closedAt: new Date('2027-06-30T20:59:59.999Z'),
+      closedHow: 'DEADLINE',
+    });
+    const { service, resolved } = setup({ job, now: '2027-07-05T08:00:00.000Z' });
+    await refusal(service.reopen('job-1', { deadline: '2027-06-30' }));
+    expect(resolved).toEqual([]);
+    await service.reopen('job-1', { deadline: '2027-07-31' });
+    expect(resolved).toEqual([
+      {
+        type: 'recruitment.job.closed_at_deadline',
+        subject: { entityType: 'recruitment_job', entityId: 'job-1' },
+        resolution: 'done',
+        byUserId: 'user-1',
+        now: new Date('2027-07-05T08:00:00.000Z'),
+      },
+    ]);
+  });
+
   it('E3 — reopen twice: the second is a no-op (even with another deadline)', async () => {
     const { service, updates } = setup({ job: row({ status: JobStatus.OPEN }) });
     await service.reopen('job-1', { deadline: '2027-01-01' });
@@ -321,6 +350,21 @@ describe('JobsService — archive (G-1)', () => {
       ErrorCode.JOB_ARCHIVED,
     );
     expect(() => ok.service.assertNotArchived(archived as never)).toThrow(CodedException);
+  });
+
+  it('archiving resolves the closed-at-deadline notification (T3); a refused archive resolves nothing', async () => {
+    const refused = setup({ job: closed(), archive: { inProgress: 1, hiredWithoutEmployee: 0 } });
+    await refusal(refused.service.archive('job-1'));
+    expect(refused.resolved).toEqual([]);
+    const ok = setup({ job: closed() });
+    await ok.service.archive('job-1');
+    expect(ok.resolved).toEqual([
+      expect.objectContaining({
+        type: 'recruitment.job.closed_at_deadline',
+        subject: { entityType: 'recruitment_job', entityId: 'job-1' },
+        resolution: 'done',
+      }),
+    ]);
   });
 });
 
