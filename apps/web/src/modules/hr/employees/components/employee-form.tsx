@@ -281,6 +281,9 @@ export function EmployeeForm({
       if (field) {
         const key = `errors.${String(res.error)}`;
         setError(field, { message: has(key) ? key : res.message }, { shouldFocus: true });
+      } else if (!employee && res.status === 403) {
+        // Adding needs every salary (the API's rule); its message is generic English.
+        setFormError(t('employees.errors.createForbidden'));
       } else {
         setFormError(res.message || t('employees.errors.saveFailed'));
       }

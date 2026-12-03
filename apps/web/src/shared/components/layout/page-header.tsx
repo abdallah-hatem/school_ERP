@@ -4,7 +4,8 @@ import { ChevronEndIcon } from '@/shared/components/ui/icons';
 import { cn } from '@/shared/lib/utils';
 
 export interface Breadcrumb {
-  label: string;
+  /** Text; a skeleton passes a bar (`SkeletonProse`) as wide as the crumb it stands for. */
+  label: ReactNode;
   href?: string;
 }
 
@@ -53,7 +54,7 @@ export function PageHeader({
         <nav aria-label={breadcrumbsLabel} data-skeleton-block="header-breadcrumbs" className="hidden md:block">
           <ol className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
             {breadcrumbs.map((crumb, i) => (
-              <li key={`${crumb.label}-${i}`} className="flex items-center gap-1.5">
+              <li key={i} className="flex items-center gap-1.5">
                 {i > 0 ? <ChevronEndIcon className="flip-rtl size-3.5" /> : null}
                 {crumb.href ? (
                   <Link href={crumb.href} className="rounded-sm transition-colors hover:text-foreground">

@@ -607,7 +607,14 @@
       "duplicate": "This national ID belongs to {employee}.",
       "duplicateInactive": "This national ID belongs to {employee} (inactive).",
       "duplicateBody": "If this is the same person, link the application to that employee instead of creating a new record.",
-      "linkInstead": "Link this employee instead"
+      "linkInstead": "Link this employee instead",
+      "noRecord": "The employee may have been saved, but the application doesn’t show it. Reload the application to check.",
+      "closed": {
+        "linked": "An employee record was already created or linked for this application.",
+        "notHired": "This application is no longer hired, so it can’t get an employee record.",
+        "archived": "This job is archived, so its applications can’t get an employee record.",
+        "other": "This application can’t get an employee record now."
+      }
     },
     "actions": {
       "label": "Stage actions",

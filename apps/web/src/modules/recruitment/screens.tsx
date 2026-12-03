@@ -13,7 +13,6 @@ import {
   GET_JOB_APPLICATIONS,
   GET_JOB_TITLES,
   GET_JOBS,
-  GET_MANAGER_CANDIDATES,
   GET_STAGES,
 } from './apis';
 import { ApplicationShell, ApplicationView } from './components/application-page';
@@ -26,6 +25,8 @@ import { JobForm } from './components/job-form';
 import { JobsList } from './components/jobs-list';
 import { parseJobsQuery, type SearchParamsRecord } from './lib/list-query';
 import { orNotFound } from './lib/or-not-found';
+import { EMPLOYEE_FORM_CLOSED_PARAM } from './lib/application-text';
+import { GET_MANAGER_OPTIONS } from '@/modules/hr';
 import { RecruitmentI18n } from './messages';
 
 /**
@@ -195,13 +196,18 @@ async function namedItem(load: (query: ListStagesQuery) => Promise<ApiResult<Nam
 export async function ApplicationEmployeeScreen({ locale, id, contractExtra }: { locale: Locale; id: Uuid; contractExtra?: ReactNode }) {
   const [appRes, draftRes] = await Promise.all([loadApplication(id), GET_EMPLOYEE_DRAFT(id)]);
   const app = orNotFound(appRes, `application ${id}`);
-  if (draftRes.success === false && draftRes.status === 409) redirect(`/${locale}/recruitment/applications/${id}`);
+  if (draftRes.success === false && draftRes.status === 409) {
+    // Back to the application, whose toast says why (only the refusal's code travels).
+    const reason = encodeURIComponent(draftRes.error ?? 'CONFLICT');
+    redirect(`/${locale}/recruitment/applications/${id}?${EMPLOYEE_FORM_CLOSED_PARAM}=${reason}`);
+  }
   const draft = orNotFound(draftRes, `employee draft ${id}`);
   const [stage, department, jobTitle, managers] = await Promise.all([
     namedItem(GET_STAGES, draft.stageId),
     namedItem(GET_DEPARTMENTS, draft.departmentId),
     namedItem(GET_JOB_TITLES, draft.jobTitleId),
-    GET_MANAGER_CANDIDATES(),
+    // HR's own read, as its Add employee page asks it: is there any manager (the manager field's note).
+    GET_MANAGER_OPTIONS(undefined, { limit: 1 }),
   ]);
   return (
     <RecruitmentI18n locale={locale}>

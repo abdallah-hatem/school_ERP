@@ -13,7 +13,6 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('../apis', () => ({
   CREATE_EMPLOYEE_FROM_APPLICATION: vi.fn(),
   LINK_APPLICATION_EMPLOYEE: vi.fn(),
-  GET_LINKABLE_EMPLOYEES: vi.fn(),
 }));
 // HR's own form, drawn for real: only its endpoints are stood in for (the pickers ask them on opening).
 vi.mock('@/modules/hr/employees/apis', () => ({
@@ -26,6 +25,7 @@ vi.mock('@/modules/hr/employees/apis', () => ({
   GET_JOB_TITLES: vi.fn(),
   GET_EMPLOYEE_GRADES: vi.fn(),
   GET_MANAGER_OPTIONS: vi.fn(),
+  GET_EMPLOYEES: vi.fn(),
 }));
 
 import { ApplicationStage, WorkSystem, type EmployeeDraft } from '@school-erp/shared';

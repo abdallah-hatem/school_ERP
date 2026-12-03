@@ -7,13 +7,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const push = vi.fn();
 const refresh = vi.fn();
+const replace = vi.fn();
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push, refresh, replace: vi.fn(), prefetch: vi.fn() }),
+  useRouter: () => ({ push, refresh, replace, prefetch: vi.fn() }),
   usePathname: () => '/en/recruitment/applications/x',
   redirect: vi.fn(),
 }));
 vi.mock('next/link', async () => ({ default: (await import('../test/fixtures')).MockLink }));
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 vi.mock('../apis', () => ({
   ADD_APPLICATION_NOTE: vi.fn(),
   DELETE_APPLICATION_NOW: vi.fn(),
@@ -25,7 +26,6 @@ vi.mock('../apis', () => ({
   BULK_REJECT_APPLICATIONS: vi.fn(),
   CREATE_EMPLOYEE_FROM_APPLICATION: vi.fn(),
   LINK_APPLICATION_EMPLOYEE: vi.fn(),
-  GET_LINKABLE_EMPLOYEES: vi.fn(),
 }));
 // HR's form is HR's (its own tests): here only what recruitment hands it.
 const form = vi.hoisted(() => ({ props: null as null | Record<string, unknown> }));
@@ -36,6 +36,8 @@ vi.mock('@/modules/hr', () => ({
   },
   EmployeesI18n: ({ children }: { children: ReactNode }) => children,
   EmployeePageSkeleton: () => null,
+  // HR's own employee list read (the Link picker asks it).
+  GET_EMPLOYEES: vi.fn(),
 }));
 
 import {
@@ -49,15 +51,16 @@ import {
   type EmployeeSummary,
   type SessionUser,
 } from '@school-erp/shared';
-import type { EmployeeFormSource } from '@/modules/hr';
+import { GET_EMPLOYEES, type EmployeeFormSource } from '@/modules/hr';
+import { toast } from 'sonner';
 import { sessionWithout } from '@/test/render';
-import { CREATE_EMPLOYEE_FROM_APPLICATION, GET_LINKABLE_EMPLOYEES, LINK_APPLICATION_EMPLOYEE } from '../apis';
+import { CREATE_EMPLOYEE_FROM_APPLICATION, LINK_APPLICATION_EMPLOYEE } from '../apis';
 import { application, ok, page, renderRecruitment } from '../test/fixtures';
 import { ApplicationView } from './application-page';
 import { EmployeeFromApplication } from './hire';
 
 const link = vi.mocked(LINK_APPLICATION_EMPLOYEE);
-const linkable = vi.mocked(GET_LINKABLE_EMPLOYEES);
+const linkable = vi.mocked(GET_EMPLOYEES);
 const createFrom = vi.mocked(CREATE_EMPLOYEE_FROM_APPLICATION);
 
 const MONA: ApplicationEmployee = { id: 'e-0123', code: 'EMP-0123', nameEn: 'Mona Ahmed', nameAr: 'منى أحمد', status: EmployeeStatus.ACTIVE };
@@ -335,6 +338,14 @@ describe('Hired → employee — the form in "from application" mode', () => {
     expect(res).toMatchObject({ success: true, data: { id: 'e-0123' } });
   });
 
+  it('a save that answers without the employee is an error, not a silent success', async () => {
+    const { source } = renderFrom();
+    createFrom.mockResolvedValue(ok(hired()) as never);
+    const res = await source.save({ nameEn: 'Mona Ahmed' } as never);
+    expect(res).toMatchObject({ success: false });
+    expect((res as { message: string }).message).toBe('The employee may have been saved, but the application doesn’t show it. Reload the application to check.');
+  });
+
   it('G-24 — a national ID that names its holder: "belongs to EMP-0123 · Mona Ahmed (inactive)" and Link this employee instead', async () => {
     const user = userEvent.setup();
     const { app, source } = renderFrom();
@@ -365,5 +376,31 @@ describe('Hired → employee — the form in "from application" mode', () => {
     expect(notice.textContent).toContain('This application is already linked to EMP-0124 · Mona Ahmed');
     await user.click(within(notice).getByRole('button', { name: 'Reload' }));
     expect(push).toHaveBeenCalledWith(`/en/recruitment/applications/${app.id}`);
+  });
+});
+
+describe('Hired → employee — back from a form that couldn’t open', () => {
+  beforeEach(() => vi.clearAllMocks());
+  afterEach(() => {
+    cleanup();
+    window.history.replaceState(null, '', '/');
+  });
+
+  it.each([
+    ['APPLICATION_ALREADY_LINKED', 'An employee record was already created or linked for this application.'],
+    ['APPLICATION_NOT_HIRED', 'This application is no longer hired, so it can’t get an employee record.'],
+    ['JOB_ARCHIVED', 'This job is archived, so its applications can’t get an employee record.'],
+  ])('the draft’s %s: a toast says why, once, and the address loses the reason', (code, text) => {
+    window.history.replaceState(null, '', `/en/recruitment/applications/x?employeeForm=${code}`);
+    renderPage(linked());
+    expect(toast.info).toHaveBeenCalledTimes(1);
+    expect(toast.info).toHaveBeenCalledWith(text);
+    expect(replace).toHaveBeenCalledWith('/en/recruitment/applications/x', { scroll: false });
+  });
+
+  it('no reason, no toast', () => {
+    renderPage(hired());
+    expect(toast.info).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
   });
 });

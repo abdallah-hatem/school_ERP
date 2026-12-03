@@ -13,8 +13,6 @@ import {
   type CreateEmployeeRequest,
   type Department,
   type EmployeeDraft,
-  EmployeeStatus,
-  type EmployeeSummary,
   type Job,
   type JobEditInput,
   type JobInput,
@@ -30,7 +28,8 @@ import {
 } from '@school-erp/shared';
 import { apiFetch } from '@/lib/api';
 import { handleResponse } from '@/lib/handleResponse';
-import { APPLICATIONS_TAG, EMPLOYEES_TAG, JOBS_TAG, LISTS_TAGS } from './lib/cache-tags';
+import { APPLICATIONS_TAG, JOBS_TAG, LISTS_TAGS } from './lib/cache-tags';
+import { EMPLOYEES_TAG } from '@/modules/hr';
 import type { ApplicationsQuery } from './lib/applications-query';
 import type { JobsListQuery } from './lib/list-query';
 
@@ -211,29 +210,6 @@ export async function LINK_APPLICATION_EMPLOYEE(id: Uuid, employeeId: Uuid) {
     revalidateTags: HIRE_WRITE_TAGS,
   });
   return handleResponse({ response });
-}
-
-/**
- * `GET /hr/employees?search&limit` — the "Link an existing employee" picker: one page of the
- * employees the caller may view, any status (a former employee is linked too), searched by the API.
- */
-export async function GET_LINKABLE_EMPLOYEES(query: { search?: string; limit?: number } = {}) {
-  const response = await apiFetch<EmployeeSummary[]>('/hr/employees', {
-    method: 'GET',
-    params: { search: query.search || undefined, limit: n(query.limit ?? PAGINATION.defaultLimit) },
-    cache: 'no-store',
-  });
-  return handleResponse({ response, showErrorToast: false });
-}
-
-/** Whether any active employee manages people (the Add employee form's manager note): one row is enough. */
-export async function GET_MANAGER_CANDIDATES() {
-  const response = await apiFetch<EmployeeSummary[]>('/hr/employees', {
-    method: 'GET',
-    params: { status: EmployeeStatus.ACTIVE, managesPeople: 'true', limit: '1' },
-    next: { tags: [EMPLOYEES_TAG] },
-  });
-  return handleResponse({ response, showErrorToast: false });
 }
 
 /** `POST /recruitment/applications/:id/move` — with the stage the screen showed; Interview may carry its date and place. */

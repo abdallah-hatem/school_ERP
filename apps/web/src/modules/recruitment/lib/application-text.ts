@@ -225,6 +225,20 @@ export function employeeLabel(employee: Pick<ApplicationEmployee, 'code' | 'name
   return `${employee.code} · ${name}`;
 }
 
+/**
+ * Create employee record couldn't open (the draft's 409): the route goes back to the application with
+ * the refusal's code in this query parameter, and the application's toast says why.
+ */
+export const EMPLOYEE_FORM_CLOSED_PARAM = 'employeeForm';
+
+/** The toast's key under `recruitment.application.employee.closed` for a draft refusal's code. */
+export function employeeFormClosedKey(code: string): 'linked' | 'notHired' | 'archived' | 'other' {
+  if (code === ErrorCode.APPLICATION_ALREADY_LINKED) return 'linked';
+  if (code === ErrorCode.APPLICATION_NOT_HIRED) return 'notHired';
+  if (code === ErrorCode.JOB_ARCHIVED) return 'archived';
+  return 'other';
+}
+
 /** The employee a 409's `data` names (`{ employee: {id, code, nameEn, nameAr, status} }`), or null. */
 export function employeeOf(data: unknown): ApplicationEmployee | null {
   const employee = (data as { employee?: Partial<ApplicationEmployee> } | null | undefined)?.employee;

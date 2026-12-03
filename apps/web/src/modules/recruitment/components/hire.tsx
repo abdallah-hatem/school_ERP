@@ -12,10 +12,11 @@ import {
   type NamedRef,
 } from '@school-erp/shared';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { toast } from 'sonner';
 import { useCan } from '@/core/auth';
-import { EmployeeForm, EmployeesI18n, type EmployeeFormSource, type EmployeeSaveRefusal } from '@/modules/hr';
+import { EmployeeForm, EmployeesI18n, GET_EMPLOYEES, type EmployeeFormSource, type EmployeeSaveRefusal } from '@/modules/hr';
 import { callApi } from '@/lib/callApi';
 import type { ApiResult } from '@/lib/types';
 import { PageHeader } from '@/shared/components/layout/page-header';
@@ -26,10 +27,12 @@ import { StatusPill } from '@/shared/components/ui/status-pill';
 import { PICKER_PAGE, useServerOptions } from '@/shared/hooks/use-server-options';
 import { localName } from '@/shared/lib/i18n';
 import { useTranslation } from '@/shared/providers/i18n-provider';
-import { CREATE_EMPLOYEE_FROM_APPLICATION, GET_LINKABLE_EMPLOYEES, LINK_APPLICATION_EMPLOYEE } from '../apis';
+import { CREATE_EMPLOYEE_FROM_APPLICATION, LINK_APPLICATION_EMPLOYEE } from '../apis';
 import {
   applicationErrorText,
   CREATE_EMPLOYEE_KEYS,
+  EMPLOYEE_FORM_CLOSED_PARAM,
+  employeeFormClosedKey,
   employeeLabel,
   employeeOf,
   isApplicationStale,
@@ -185,7 +188,9 @@ export function LinkEmployeeDialog({
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   const search = useServerOptions<EmployeeSummary>({
-    load: (q) => GET_LINKABLE_EMPLOYEES({ search: q, limit: PICKER_PAGE }),
+    // HR's own employee list read: the employees the caller may view, any status (a former
+    // employee is linked too), searched by the API.
+    load: (q) => GET_EMPLOYEES({ search: q, limit: PICKER_PAGE }),
     toOption: (e) => employeeChoice(e, locale),
     selected: chosen,
   });
@@ -385,6 +390,25 @@ export function draftToFormValues(draft: EmployeeDraft) {
 }
 
 /**
+ * Back on the application because Create employee record couldn't open (its draft's 409: already
+ * linked, no longer hired, the job archived): a toast says why, once, and the address loses the reason.
+ */
+export function EmployeeFormClosedNotice() {
+  const { t } = useTranslation();
+  const router = useRouter();
+  const pathname = usePathname();
+  const shown = useRef(false);
+  useEffect(() => {
+    const reason = new URLSearchParams(window.location.search).get(EMPLOYEE_FORM_CLOSED_PARAM);
+    if (!reason || shown.current) return;
+    shown.current = true;
+    toast.info(t(`recruitment.application.employee.closed.${employeeFormClosedKey(reason)}`));
+    router.replace(pathname, { scroll: false });
+  }, [t, router, pathname]);
+  return null;
+}
+
+/**
  * Create employee record (plan T12): HR's own Add employee form in its "from application" mode —
  * pre-filled from the draft, the hire-date note (not in the future, G-2), saved through
  * `POST …/employee` (the employee and the link in one transaction), then back to the application,
@@ -422,7 +446,10 @@ export function EmployeeFromApplication({
       save: async (body: CreateEmployeeRequest): Promise<ApiResult<{ id: string }>> => {
         const res = await CREATE_EMPLOYEE_FROM_APPLICATION(app.id, body);
         if (!res.success) return res;
-        return { ...res, data: res.data?.employeeId ? { id: res.data.employeeId } : undefined };
+        const employeeId = res.data?.employeeId;
+        // Saved but not linked to a record we can name: say so rather than return as if done.
+        if (!employeeId) return { success: false, status: res.status, message: t('recruitment.application.employee.noRecord') };
+        return { ...res, data: { id: employeeId } };
       },
       refusal: (res: EmployeeSaveRefusal) => {
         const holder = res.error === ErrorCode.DUPLICATE_NATIONAL_ID ? employeeOf(res.data) : null;

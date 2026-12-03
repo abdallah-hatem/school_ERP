@@ -17,13 +17,13 @@ import type {
 import { EmployeeStatus, PAGINATION } from '@school-erp/shared';
 import { apiFetch } from '@/lib/api';
 import { handleResponse } from '@/lib/handleResponse';
+import { EMPLOYEES_TAG } from './lib/cache-tags';
 
 /*
  * Employees screens' endpoints (contract → "Employees — hr", "HR lists — hr", stages in core).
  * Reads are tagged; every write revalidates the list and the one employee it changed.
  */
 
-const EMPLOYEES_TAG = 'hr-employees';
 const employeeTag = (id: Uuid) => `hr-employee-${id}`;
 const LISTS_TAG = 'hr-lists';
 

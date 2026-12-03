@@ -45,7 +45,7 @@ import { CvLink, dayOf, StagePill } from './application-bits';
 import { useRejectReasons } from './bulk-reject-dialog';
 import { InterviewDialog } from './interview-dialog';
 import { StaleNotice } from './job-bits';
-import { HiredEmployee, LinkEmployeeDialog } from './hire';
+import { EmployeeFormClosedNotice, HiredEmployee, LinkEmployeeDialog } from './hire';
 import { Fact, Facts, FactsCard } from './job-details';
 import { ReasonDialog, type ReasonOutcome } from './reason-dialog';
 
@@ -222,6 +222,7 @@ export function ApplicationView({ app, recruitmentHref }: { app: Application; re
 
   return (
     <div className="flex flex-col gap-5">
+      <EmployeeFormClosedNotice />
       {stale ? <StaleNotice message={stale} onReload={reload} onDismiss={() => setStale(null)} reloading={reloading} /> : null}
       <ApplicationColumns
         stage={
