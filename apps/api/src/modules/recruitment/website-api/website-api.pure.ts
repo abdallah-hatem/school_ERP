@@ -1,5 +1,6 @@
 import {
   jobSlug,
+  websiteSubmissionIdSchema,
   privacyNoticeText,
   appIconVersion,
   type JobQuestionType,
@@ -141,4 +142,15 @@ export function schoolProfile(s: SchoolProfileSource): WebsiteSchoolProfile {
       submissionsPerIpEmailPerHour: s.perIpEmailPerHour,
     },
   };
+}
+
+/**
+ * `Idempotency-Key` as sent (G-26): absent → null (no submission id); one UUID → it, lower-cased;
+ * anything else — empty, two headers, not a UUID — → false (400 on `Idempotency-Key`).
+ */
+export function parseSubmissionId(raw: string | string[] | undefined): string | null | false {
+  if (raw === undefined) return null;
+  if (Array.isArray(raw)) return false;
+  const value = raw.trim().toLowerCase();
+  return websiteSubmissionIdSchema.safeParse(value).success ? value : false;
 }

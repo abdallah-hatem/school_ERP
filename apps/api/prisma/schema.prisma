@@ -1561,6 +1561,7 @@ model RecruitmentApplication {
   answers        RecruitmentApplicationAnswer[]
   notes          RecruitmentApplicationNote[]
   ratings        RecruitmentApplicationRating[]
+  submissions    RecruitmentSubmission[]
 
   /// Search text the database keeps up to date (search_fold of the reference, name, email, phone and
   /// the phone's matching form — only the reference once deleted): read-only, never written by the app (docs/ARCHITECTURE.md -> Search).
@@ -1579,6 +1580,21 @@ model RecruitmentApplication {
   @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin, map: "recruitment_applications_search_text_idx")
   @@index([searchCompact(ops: raw("gin_trgm_ops"))], type: Gin, map: "recruitment_applications_search_compact_idx")
   @@map("recruitment_applications")
+}
+
+/// The website's id for one form submission (`Idempotency-Key`, G-26) and the application it reached:
+/// the new one it stored, or the one it counted as "applied again". A repeat of a seen id (a retry
+/// after a lost answer, a double click) answers 201 and changes nothing. Removed with the application.
+model RecruitmentSubmission {
+  /// The submission id itself (a UUID the website made).
+  id            String   @id @db.Uuid
+  applicationId String   @map("application_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  application RecruitmentApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([applicationId])
+  @@map("recruitment_submissions")
 }
 
 /// (P) One per question of the job: `valueText` for short / long answers, `valueBool` for yes / no.

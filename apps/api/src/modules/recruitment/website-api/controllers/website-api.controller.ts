@@ -2,6 +2,7 @@ import {
   Controller,
   Get,
   Header,
+  Headers,
   Param,
   Post,
   Query,
@@ -9,6 +10,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import {
+  SUBMISSION_ID_HEADER,
   websiteJobsQuerySchema,
   type ApplicationReceived,
   type WebsiteJobDetail,
@@ -72,7 +74,7 @@ export class WebsiteApiController {
 
   /**
    * Multipart: `application` (JSON) then `cv`. 201 `{ received: true }` for a new application and
-   * for a duplicate alike (G-9). The body is read by `ApplicationUploadGuard`, after the rate limits
+   * for a duplicate alike (G-9), and for a repeat of a stored submission (`Idempotency-Key`, G-26). The body is read by `ApplicationUploadGuard`, after the rate limits
    * and outside the request's transaction.
    */
   @Post('jobs/:publicId/applications')
@@ -82,7 +84,8 @@ export class WebsiteApiController {
   submit(
     @Param('publicId') publicId: string,
     @ApplicationUploadBody() upload: ApplicationUpload,
+    @Headers(SUBMISSION_ID_HEADER) submissionId: string | string[] | undefined,
   ): Promise<ApplicationReceived> {
-    return this.website.submit(publicId, upload);
+    return this.website.submit(publicId, upload, submissionId);
   }
 }

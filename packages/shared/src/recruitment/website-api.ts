@@ -30,6 +30,18 @@ export const WEBSITE_API_BASE = '/internal/website/v1';
 /** The header carrying the applicant's IP (lower-case, as Node reads headers). */
 export const APPLICANT_IP_HEADER = 'x-applicant-ip';
 
+/**
+ * The submission's id (lower-case, as Node reads headers): a UUID the website makes once per form
+ * submit and sends with `POST /jobs/:publicId/applications` — every retry of that submit carries
+ * the same one. The ERP stores it with the application; a repeat of a stored submission answers the
+ * same 201 without storing again (G-26). Optional; anything but a UUID → 400 `VALIDATION_FAILED`
+ * (`params.fields`: `Idempotency-Key`).
+ */
+export const SUBMISSION_ID_HEADER = 'idempotency-key';
+
+/** A valid submission id (`SUBMISSION_ID_HEADER`). */
+export const websiteSubmissionIdSchema = z.uuid();
+
 /** `GET /jobs`: at most this many per page; the default page size; the last page number asked for. */
 export const WEBSITE_JOBS_PAGE = { maxLimit: 50, defaultLimit: 20, maxPage: 1000 } as const;
 

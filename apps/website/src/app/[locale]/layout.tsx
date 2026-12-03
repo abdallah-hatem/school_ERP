@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import type { ReactNode } from 'react';
+import { requestVisitorIp } from '@/lib/request-visitor';
 import { getSchoolProfile } from '@/lib/school-profile';
 import { SiteFooter } from '@/shared/components/site-footer';
 import { SiteHeader } from '@/shared/components/site-header';
@@ -16,7 +17,7 @@ export const viewport: Viewport = { themeColor: COLOR_TOKENS.primary, colorSchem
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const { locale } = await params;
   if (!isLocale(locale)) return {};
-  const school = await getSchoolProfile();
+  const school = await getSchoolProfile(await requestVisitorIp());
   return { title: school.name[locale] };
 }
 
@@ -29,7 +30,7 @@ export default async function LocaleLayout({ children, params }: { children: Rea
   await connection();
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
-  const school = await getSchoolProfile();
+  const school = await getSchoolProfile(await requestVisitorIp());
   const t = shellTranslator(locale);
 
   return (

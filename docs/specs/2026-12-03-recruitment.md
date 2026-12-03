@@ -529,7 +529,11 @@ state: the job is Open again (and `closedAt` cleared); a later close starts a ne
 
 `multipart/form-data`, two parts in this order: `application` (JSON, ≤ 64 KB) then `cv` (the file).
 Header `X-Applicant-Ip` (the website's view of the client IP; used for the ERP's rate limit only,
-never stored).
+never stored). Header `Idempotency-Key` (G-26): a UUID the website makes once per form submit and
+sends on every retry of it; remembered with the application it reached, new or "applied again"
+(`recruitment_submissions`), and a repeat of the same key gets the same 201 and changes nothing — no
+second application, no second "applied again". Optional until the website sends it
+(T18); anything but one UUID → 400 `VALIDATION_FAILED` (`params.fields`: `Idempotency-Key`).
 
 ```ts
 type ApplicationSubmit = {
@@ -547,7 +551,7 @@ job (404, then 409); the fields, notice version and CV (400 / 413); then the dup
 
 | Answer | When |
 |---|---|
-| 201 `{ received: true }` | Stored, or a duplicate (Duplicates above) — byte-for-byte the same answer |
+| 201 `{ received: true }` | Stored, or a duplicate (Duplicates above), or a repeat of an `Idempotency-Key` already stored (G-26) — byte-for-byte the same answer |
 | 404 `JOB_NOT_FOUND` | As for GET |
 | 409 `JOB_CLOSED` | Closed, or past the deadline on the school clock, at the moment of saving |
 | 400 `VALIDATION_FAILED` (`params.fields`) | A field breaks its rule; a required answer missing; an answer to a question not on the job; `consent` not true |
@@ -836,6 +840,8 @@ decided each, and the rules above now say so (each marked with its G-number). G-
 | G-22 | 60 submissions per hour per IP, 3 per IP + email — both settings |
 | G-23 | Delete now's reason: applicant's request · entered by mistake · other (note required); shown on the deleted line |
 | G-24 | Link an existing employee (lead, 2026-12-03, T6 review): a hired applicant already in HR (a former employee, or one HR added by hand) — whom Create employee record refuses for the national ID — is linked to that employee instead (`POST …/employee-link`, `recruitment.applications.manage` + `hr.employees.view`; one application per employee). The create's national-ID refusal names that employee when the user may view them |
+| G-25 | The website's submission limits when the ERP doesn't take the submission: on `ERP_UNAVAILABLE` (down, slow, a bad answer) or `SERVICE_BUSY`, **all three counts are given back** (per IP, per IP + email, total) — an outage never uses up an applicant's tries. The applicant's own errors (400, 409, 413) still count per IP and per IP + email; only a 201 keeps the total (T16 follow-up) |
+| G-26 | A double send stores one application: every submission carries `Idempotency-Key` (a UUID per form submit, the same on the website's retries); the ERP remembers it with the application it reached (`recruitment_submissions`, new or "applied again") and answers a repeat with the same 201, nothing stored, counted or audited again. The website waits up to 75 s for a submission (the ERP's 60 s request limit plus its answer) (T16 follow-up) |
 
 The error code for a closed job is now `JOB_CLOSED` (was `JOB_NOT_ACCEPTING` in the first draft).
 

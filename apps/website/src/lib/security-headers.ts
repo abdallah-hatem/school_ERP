@@ -26,24 +26,18 @@ export function createNonce(): string {
  *   script.
  * - `img-src 'self' data:`: the school's logo comes through this origin; `data:` for the CSS arch
  *   pattern.
- * - `connect-src 'self'`, plus GlitchTip's origin only in a build with a browser DSN (until T16 moves
- *   the browser's events to a tunnel on this origin).
+ * - `connect-src 'self'` and nothing else: the browser's error reports go to this origin's tunnel
+ *   (`/error-reports`, `lib/error-tunnel.ts`), which forwards them to GlitchTip from the server.
  * - nothing may frame the site, change its base URL, post its forms elsewhere or load plugins.
  */
-export function contentSecurityPolicy(opts: {
-  nonce: string;
-  dev: boolean;
-  /** Our GlitchTip, where the browser posts error events (docs/ERROR_TRACKING.md); null = off. */
-  errorTrackingOrigin?: string | null;
-}): string {
-  const errorTracking = opts.errorTrackingOrigin ? [opts.errorTrackingOrigin] : [];
+export function contentSecurityPolicy(opts: { nonce: string; dev: boolean }): string {
   const directives: Record<string, string[]> = {
     'default-src': ["'self'"],
     'script-src': ["'self'", `'nonce-${opts.nonce}'`, "'strict-dynamic'", ...(opts.dev ? ["'unsafe-eval'"] : [])],
     'style-src': ["'self'", "'unsafe-inline'"],
     'img-src': ["'self'", 'data:'],
     'font-src': ["'self'"],
-    'connect-src': ["'self'", ...errorTracking],
+    'connect-src': ["'self'"],
     'frame-src': ["'none'"],
     'frame-ancestors': ["'none'"],
     'base-uri': ["'self'"],
