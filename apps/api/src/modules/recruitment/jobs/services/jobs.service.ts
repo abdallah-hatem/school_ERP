@@ -30,6 +30,7 @@ import { JOB_CLOSED_AT_DEADLINE } from '../jobs-close-due.job';
 import {
   acceptingOn,
   archiveRefusal,
+  deadlinePassed,
   deadlineRefusal,
   effectiveClosedAt,
   jobActionOutcome,
@@ -47,6 +48,7 @@ import {
   emptyCounts,
   JobsRepository,
   type JobData,
+  type JobListRow,
   type JobRow,
   type QuestionData,
 } from '../repositories/jobs.repository';
@@ -363,7 +365,9 @@ export class JobsService {
   /**
    * Open → Closed by hand: closed at = now. An Open job already past its deadline (the nightly
    * close hasn't run yet) stopped accepting at the deadline day's end and the website already says
-   * so (G-11): it keeps that `closedAt`, closed at the deadline. Already Closed: 200 no-op (E3).
+   * so (G-11): it keeps that `closedAt`, closed at the deadline (`closedHow = DEADLINE`). The
+   * "closed at its deadline" notification for that case is T3's: it is sent for every close with
+   * `closedHow = DEADLINE`, the nightly one or this one. Already Closed: 200 no-op (E3).
    */
   async close(id: string): Promise<Job> {
     return this.afterCommit.inTransaction(async () => {
@@ -424,11 +428,19 @@ export class JobsService {
    * Closed → Archived (S4, G-1): refused while any application is in progress (409
    * `JOB_HAS_OPEN_APPLICATIONS`, `params.count`, E5), then while any hired application has no
    * employee record (409 `JOB_HAS_HIRES_WITHOUT_EMPLOYEE`, `params.count`, E6). Then fully read-only.
-   * Already Archived: 200 no-op.
+   * An Open job past its deadline (the nightly close hasn't run) is 409 `JOB_CLOSE_FIRST`. Already
+   * Archived: 200 no-op.
+   *
+   * The job's row is locked (`FOR UPDATE`) before the applications are counted; every application
+   * write takes the same row `FOR SHARE` before `assertNotArchived` (docs/EVENTS.md → Transactions
+   * map), so an application can't move back into progress between the count and the archive.
    */
   async archive(id: string): Promise<Job> {
     return this.afterCommit.inTransaction(async () => {
       const { row } = await this.loadForWrite(id);
+      if (row.status === JobStatus.OPEN && deadlinePassed(isoDay(row.deadline), this.today())) {
+        throw refused(ErrorCode.JOB_CLOSE_FIRST);
+      }
       if (!this.assertAction(row, 'archive')) return this.noop('recruitment.job.archive', row);
       const refusal = archiveRefusal(await this.repository.archiveCounts(id));
       if (refusal) throw refused(refusal.code, { count: refusal.count });
@@ -462,20 +474,24 @@ export class JobsService {
   /**
    * Copy as new draft (G-17): any job, whatever its status — a Draft with a new public id and
    * everything the job has except the deadline (cleared), the applications (never copied) and the
-   * status dates. Hidden list items are copied as they are (they stay until changed, G-20). The
-   * entry is on the new draft, naming the job it came from.
+   * status dates. A stage, department or job title hidden since is left empty on the copy (lead,
+   * 2026-12-03, G-17 / G-20): a draft may be incomplete, and the form makes HR choose again. The
+   * source is only read (no lock: nothing on it changes). The entry is on the new draft, naming the
+   * job it came from.
    */
   async copy(id: string): Promise<Job> {
     return this.afterCommit.inTransaction(async () => {
-      const { row: source } = await this.loadForWrite(id);
+      const source = await this.findInScope(id, VIEW, MANAGE);
+      const visible = (ref: { id: string; isActive: boolean } | null) =>
+        ref?.isActive ? ref.id : null;
       const actorId = this.access.actorId();
       const row = await this.insert(
         {
           titleEn: source.titleEn,
           titleAr: source.titleAr,
-          departmentId: source.departmentId,
-          stageId: source.stageId,
-          jobTitleId: source.jobTitleId,
+          departmentId: visible(source.department),
+          stageId: visible(source.stage),
+          jobTitleId: visible(source.jobTitle),
           employmentType: source.employmentType,
           openings: source.openings,
           deadline: null,
@@ -529,7 +545,9 @@ export class JobsService {
         ErrorCode.JOB_STATUS_CHANGED,
         {
           status: row.status,
-          by: row.statusChangedBy?.name ?? '',
+          // The person's name; the system (the deadline close) or a deleted user reads "System".
+          by: row.statusChangedBy?.name ?? 'System',
+          byKind: row.statusChangedBy ? 'person' : 'system',
           at: (row.statusChangedAt ?? row.createdAt).toISOString(),
         },
         { status: row.status },
@@ -609,7 +627,7 @@ export class JobsService {
     });
   }
 
-  private toListItem(row: JobRow, counts: ApplicationStageCounts, now: Date): JobListItem {
+  private toListItem(row: JobListRow, counts: ApplicationStageCounts, now: Date): JobListItem {
     const deadline = isoDay(row.deadline);
     return {
       id: row.id,

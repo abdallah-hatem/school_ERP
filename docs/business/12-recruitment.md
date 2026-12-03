@@ -39,15 +39,20 @@ will be built unless the owner or the school's HR changes them.
   many and why). An archived job is **fully read-only**: no edits, moves, notes, ratings or
   reopening.
 - **DECIDED** (lead, 2026-12-03; enforced, plan T2) — **Any job can be copied**, whatever its status: the copy is a new
-  draft with everything except the deadline (left empty) and the applications (never copied).
+  draft with everything except the deadline (left empty) and the applications (never copied). A
+  stage, department or job title hidden since is left empty on the copy, so HR chooses again
+  (lead, 2026-12-03).
 - **GUESS** (enforced, plan T2 and T3, 2026-12-03) — The deadline is the **last day** applications are accepted, until the end of that day
   (Cairo time). The next night (00:05) the job closes by itself and HR is told; if that night is
-  missed, the next run still closes it, as closed at the end of its deadline day. Without a deadline the job
+  missed, the next run still closes it, as closed at the end of its deadline day. **DECIDED** (lead,
+  2026-12-03): HR closing it by hand after the deadline has passed (before the night's run) counts as
+  closed at the deadline too, and the other managers are told the same way. Without a deadline the job
   stays open until HR closes it.
 - **DECIDED** (lead, 2026-12-03) — After it closes, the job's page on the website stays for **30
   days** (Cairo calendar days, counted from the closing) saying it no longer accepts applications,
   then disappears. Reopening the job ends that. A job closed by its deadline counts as closed at the
-  end of its deadline day.
+  end of its deadline day — also when HR closes it by hand after that day, before the night's
+  automatic close (lead, 2026-12-03): HR is then told it closed at its deadline, as usual.
 - **GUESS** — When the job's openings are all filled, its page suggests closing it; nothing closes
   by itself.
 - **GUESS** (enforced, plan T2, 2026-12-03) — Once a job has its first application, its questions can't be added, removed or changed
