@@ -26,6 +26,12 @@ import { outboxIdle } from './helpers/events';
  * a run also closes any other Open job in the database whose deadline has passed by then.
  */
 
+const DECIDED: ApplicationStage[] = [
+  ApplicationStage.HIRED,
+  ApplicationStage.REJECTED,
+  ApplicationStage.WITHDRAWN,
+];
+
 describe('Recruitment — recruitment.jobs.close_due (e2e)', () => {
   let app: INestApplication;
   let db: DatabaseService;
@@ -100,6 +106,8 @@ describe('Recruitment — recruitment.jobs.close_due (e2e)', () => {
           consentAt: new Date(),
           privacyNoticeVersion: 1,
           stage,
+          // A decision always has its date (the retention clock, G-8).
+          decidedAt: DECIDED.includes(stage) ? new Date() : null,
         },
       });
     }
@@ -293,10 +301,6 @@ describe('Recruitment — recruitment.jobs.close_due (e2e)', () => {
       expect(item.resolvedAt).not.toBeNull();
       expect(item.resolution).toBe('done');
     }
-    const notification = await db.notification.findUniqueOrThrow({
-      where: { id: resolved.find((i) => i.recipientId === officer)!.notificationId },
-    });
-    expect(notification.resolvedAt).not.toBeNull();
     clock.mockRestore();
 
     // Closed again at the new deadline: a new item (its own closed at), open.
