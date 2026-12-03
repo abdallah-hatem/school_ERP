@@ -431,7 +431,14 @@
       "acrossPages": "Ticks stay as you move between pages.",
       "clear": "Clear selection",
       "reject": "Reject selected",
-      "tooMany": "You selected {count}. Narrow the selection to 200 or fewer (search or pick a stage)."
+      "tooMany": {
+        "zero": "Nothing selected.",
+        "one": "You selected {count}. Narrow the selection to 200 or fewer (search or pick a stage).",
+        "two": "You selected {count}. Narrow the selection to 200 or fewer (search or pick a stage).",
+        "few": "You selected {count}. Narrow the selection to 200 or fewer (search or pick a stage).",
+        "many": "You selected {count}. Narrow the selection to 200 or fewer (search or pick a stage).",
+        "other": "You selected {count}. Narrow the selection to 200 or fewer (search or pick a stage)."
+      }
     }
   },
   "reject": {
@@ -625,8 +632,8 @@
     },
     "deletedTitle": "Deleted application",
     "deletedLine": {
-      "RETENTION_RULE": "{reference} — deleted under the retention rule on {date}",
-      "other": "{reference} — deleted on {date} — {reason}"
+      "retention": "{reference} — deleted under the retention rule on {date}",
+      "withReason": "{reference} — deleted on {date} — {reason}"
     },
     "deletedBody": "The name, contact details, CV, answers, notes and ratings are gone. The History still lists what happened.",
     "done": {

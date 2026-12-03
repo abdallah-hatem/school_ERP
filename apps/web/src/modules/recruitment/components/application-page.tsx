@@ -743,8 +743,8 @@ function DeletedApplication({ app, recruitmentHref }: { app: Application; recrui
   const date = app.deletedAt ? dayOf(app.deletedAt, locale) : '';
   const line =
     app.deletionReason === ApplicationDeletionReason.RETENTION_RULE || !app.deletionReason
-      ? t('recruitment.application.deletedLine.RETENTION_RULE', { reference: app.reference, date })
-      : t('recruitment.application.deletedLine.other', {
+      ? t('recruitment.application.deletedLine.retention', { reference: app.reference, date })
+      : t('recruitment.application.deletedLine.withReason', {
           reference: app.reference,
           date,
           reason: [t(`recruitment.deletionReason.${app.deletionReason}`), app.deletionNote].filter(Boolean).join(' — '),

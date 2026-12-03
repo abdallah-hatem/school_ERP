@@ -20,6 +20,7 @@ import { BULK_REJECT_APPLICATIONS } from '../apis';
 import { applicationItem, counts, ok, renderRecruitment } from '../test/fixtures';
 import { ApplicationsTab } from './applications-tab';
 import { BulkRejectDialog } from './bulk-reject-dialog';
+import { RecruitmentI18n } from '../messages';
 
 const bulk = vi.mocked(BULK_REJECT_APPLICATIONS);
 const JOB_ID = '00000000-0000-4000-8000-000000000001';
@@ -58,10 +59,10 @@ describe('Applications tab', () => {
   it('only applications in progress can be ticked; an archived job has no tick boxes', () => {
     renderTab([row(1), row(2, { stage: ApplicationStage.HIRED })]);
     expect(screen.getAllByRole('checkbox', { name: 'Select APP-0001' }).length).toBeGreaterThan(0);
-    expect(screen.queryByRole('checkbox', { name: 'Select APP-0002' })).toBeNull();
+    expect(screen.queryAllByRole('checkbox', { name: 'Select APP-0002' })).toHaveLength(0);
     cleanup();
     renderTab([row(1)], { archived: true });
-    expect(screen.queryByRole('checkbox', { name: 'Select APP-0001' })).toBeNull();
+    expect(screen.queryAllByRole('checkbox', { name: 'Select APP-0001' })).toHaveLength(0);
   });
 
   it('bulk reject: ticked rows go with the stage the list showed and one reason', async () => {
@@ -90,10 +91,28 @@ describe('Applications tab', () => {
     await waitFor(() => expect(refresh).toHaveBeenCalled());
   });
 
-  it('more than 200 ticked: Reject selected greyed, the bar says why', async () => {
+  it('more than 200 ticked across pages: Reject selected greyed, the bar says why', async () => {
     const user = userEvent.setup();
-    renderTab(Array.from({ length: 201 }, (_, i) => row(i + 1)));
-    await user.click(screen.getAllByRole('checkbox', { name: 'Select every application in progress on this page' })[0]!);
+    const limit = PAGINATION.maxLimit;
+    const pageRows = (page: number, size: number) => Array.from({ length: size }, (_, i) => row((page - 1) * limit + i + 1));
+    const tab = (page: number, rows: ApplicationListItem[]) => (
+      <ApplicationsTab
+        jobHref="/en/recruitment/jobs/x"
+        applicationsHref="/en/recruitment/applications"
+        jobId={JOB_ID}
+        query={{ page, limit }}
+        rows={rows}
+        total={2 * limit + 1}
+        counts={counts({ NEW: 2 * limit + 1 })}
+      />
+    );
+    const { rerender } = renderRecruitment(tab(1, pageRows(1, limit)));
+    const tickPage = () => user.click(screen.getAllByRole('checkbox', { name: 'Select every application in progress on this page' })[0]!);
+    await tickPage();
+    rerender(<RecruitmentI18n locale="en">{tab(2, pageRows(2, limit))}</RecruitmentI18n>);
+    await tickPage();
+    rerender(<RecruitmentI18n locale="en">{tab(3, pageRows(3, 1))}</RecruitmentI18n>);
+    await tickPage();
     const bar = screen.getByTestId('bulk-bar');
     expect((within(bar).getByRole('button', { name: 'Reject selected' }) as HTMLButtonElement).disabled).toBe(true);
     expect(within(bar).getByTestId('bulk-note').textContent).toMatch(/201/);
