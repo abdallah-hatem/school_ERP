@@ -341,18 +341,6 @@ export class JobsRepository {
     return rows.map((r) => r.id);
   }
 
-  /** Each job's stage (the notification scope check); an unknown id is left out. */
-  async stagesOf(
-    ids: readonly string[],
-  ): Promise<Map<string, { id: string; isNoStage: boolean } | null>> {
-    if (ids.length === 0) return new Map();
-    const rows = await this.db.recruitmentJob.findMany({
-      where: { id: { in: [...ids] } },
-      select: { id: true, stage: { select: { id: true, isNoStage: true } } },
-    });
-    return new Map(rows.map((r) => [r.id, r.stage]));
-  }
-
   /** Ids of the jobs in `scope` (the audit log's access check). */
   async idsInScope(scope: JobScope): Promise<string[]> {
     const rows = await this.db.recruitmentJob.findMany({
