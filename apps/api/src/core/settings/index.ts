@@ -7,6 +7,8 @@ export type { SettingValues } from './settings.pure';
 export {
   checkDocumentUpload,
   checkImageUpload,
+  detectDocumentType,
+  DOCUMENT_MIME,
   imageUploadInterceptor,
   type DocumentType,
   type ImageUploadRules,

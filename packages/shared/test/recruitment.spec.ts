@@ -72,6 +72,18 @@ describe('phones are matched in one form (G-10)', () => {
     expect(normalizeApplicantPhone('2001234567')).toBe('+2001234567');
   });
 
+  it('T4 review — a trunk 0 kept after an explicit +20 / 0020 is dropped once', () => {
+    for (const typed of ['+20 (0) 100 123 4567', '+2001001234567', '0020 0100 123 4567']) {
+      expect(normalizeApplicantPhone(typed)).toBe('+201001234567');
+    }
+  });
+
+  it('T4 review — invisible direction and format marks are ignored', () => {
+    const c = String.fromCharCode;
+    expect(normalizeApplicantPhone(`${c(0x200f)}+20 100 123 4567${c(0x200e)}`)).toBe('+201001234567');
+    expect(normalizeApplicantPhone(`${c(0x2066)}010${c(0x200b)}0123${c(0x202a)}4567${c(0x2069)}`)).toBe('+201001234567');
+  });
+
   it('Arabic-Indic digits read as the same digits', () => {
     expect(normalizeApplicantPhone('٠١٠٠١٢٣٤٥٦٧')).toBe('+201001234567');
     expect(normalizeApplicantPhone('۰۱۰۰۱۲۳۴۵۶۷')).toBe('+201001234567');

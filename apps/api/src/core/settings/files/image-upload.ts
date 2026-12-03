@@ -13,6 +13,7 @@ import { ErrorCode } from '@school-erp/shared';
 import { Observable } from 'rxjs';
 import { CodedException } from '../../../common/errors/coded.exception';
 import { detectImageType, IMAGE_MIME, type ImageType } from '../settings.pure';
+import { docxVerdict, looksLikeZip } from './docx';
 
 /** A multipart file as multer hands it over (memory storage). */
 export interface UploadedFileLike {
@@ -47,18 +48,26 @@ export function checkImageUpload(
   return { type, buffer: file.buffer };
 }
 
-/** A stored document's real type: PDF, or an image (never SVG — a browser runs it). */
-export type DocumentType = 'pdf' | Exclude<ImageType, 'svg'>;
+/**
+ * A stored document's real type: PDF, Word (.docx), or an image (never SVG — a browser runs it).
+ * Each upload's rules (`mimeTypes`) say which of these it takes: a .docx only where they list it.
+ */
+export type DocumentType = 'pdf' | 'docx' | Exclude<ImageType, 'svg'>;
 
-/** The file's real type from its first bytes: `%PDF-`, or a PNG / JPEG / WebP image. */
+/**
+ * The file's real type from its bytes: `%PDF-`; a ZIP whose directory makes it a Word document
+ * without macros and within the ZIP-bomb limits (`docx.ts`); or a PNG / JPEG / WebP image.
+ */
 export function detectDocumentType(buffer: Buffer): DocumentType | null {
   if (buffer.length >= 5 && buffer.subarray(0, 5).equals(Buffer.from('%PDF-', 'ascii'))) return 'pdf';
+  if (looksLikeZip(buffer)) return docxVerdict(buffer) === 'ok' ? 'docx' : null;
   const image = detectImageType(buffer);
   return image && image !== 'svg' ? image : null;
 }
 
-const DOCUMENT_MIME: Record<DocumentType, string> = {
+export const DOCUMENT_MIME: Record<DocumentType, string> = {
   pdf: 'application/pdf',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   png: IMAGE_MIME.png,
   jpg: IMAGE_MIME.jpg,
   webp: IMAGE_MIME.webp,

@@ -60,17 +60,23 @@ will be built unless the owner or the school's HR changes them.
 - **GUESS** — The careers website lists the open jobs (newest first) in Arabic and English; each job
   has its own page with the application form. It shows the number of openings but **never how many
   people applied**.
-- **GUESS** — The form asks: full name, phone, email (all required), national ID (optional), a CV
+- **GUESS** (enforced by the ERP, plan T4, 2026-12-03) — The form asks: full name, phone, email (all required), national ID (optional), a CV
   (**PDF or Word .docx, up to 5 MB**, required), the job's questions, an optional note, and a
   **consent** box linking to the privacy notice. Nothing is sent without the consent.
+- **DECIDED** (lead, 2026-12-03; enforced, plan T4) — A CV is judged by **what the file is**, not
+  its name. A Word file is refused when it could do anything on HR's computer: macros, embedded
+  objects or controls, or anything it would fetch from outside (a remote template, an external
+  picture or frame) — links in the text, such as LinkedIn or an email address, are fine. A file that
+  is damaged, oversized inside, or built to confuse a reader is refused too. A Word CV is always
+  downloaded (as `APP-0012.docx`), never opened in the browser.
 - **GUESS** — After sending, the applicant sees only a **confirmation on screen**: "we received your
   application; if you're shortlisted we'll contact you by phone or email". No account, no tracking
   page. **Emails to applicants are Planned** (they need email sending, not set up yet).
-- **GUESS** — **One application per job per email and per phone.** Sending again to the same job with
+- **GUESS** (enforced, plan T4, 2026-12-03) — **One application per job per email and per phone.** Sending again to the same job with
   the same email or phone changes nothing: HR sees "Applied again" on the first one. (Telling them
   "you already applied" would tell a stranger who has applied; replacing the CV would let anyone
   overwrite someone else's.) Applying to another job is a separate application.
-- **DECIDED** (lead, 2026-12-03) — A repeat gets **exactly** the answer a new application would get:
+- **DECIDED** (lead, 2026-12-03; enforced, plan T4) — A repeat gets **exactly** the answer a new application would get:
   a closed job says so, a wrong file is refused, and a valid one shows the same confirmation — so a
   stranger learns nothing. Egyptian phone numbers are compared in one form (`0100…` is the same as
   `+20 100…`).
@@ -159,7 +165,7 @@ will be built unless the owner or the school's HR changes them.
 - **DECIDED** (lead, 2026-12-03) — An HR manager can delete a rejected or withdrawn application
   earlier with **Delete now**, picking the reason: **the applicant's request**, **entered by
   mistake**, or **other** (with a note). The reason shows on the deleted line.
-- **GUESS** — **CVs open only for those who may view applications** of that job, and **each opening is
+- **GUESS** (enforced, plan T4, 2026-12-03) — **CVs open only for those who may view applications** of that job, and **each opening is
   recorded** (like contract documents). Word files are only downloaded, never opened in the browser.
   No CV is ever reachable from the website or the internet.
 - **OPEN** — Backups keep deleted applications until those backups expire; the lawyer to confirm the
