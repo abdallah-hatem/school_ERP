@@ -66,6 +66,14 @@ export const PACKAGES = [
     test: /^packages\/shared\/(src|test)\/.+\.spec\.ts$/,
     source: /^packages\/shared\/src\/.+(?<!\.d)\.ts$/,
   },
+  {
+    id: 'scripts',
+    label: 'Repo scripts (node --test)',
+    dir: '.',
+    runner: 'node-test',
+    test: /^scripts\/tests\/.+\.test\.mjs$/,
+    source: null,
+  },
 ];
 
 /**
@@ -109,6 +117,8 @@ export function commandFor(entry, reportFile) {
         ? ['vitest', 'related', '--run', '--passWithNoTests', ...report, ...all]
         : ['vitest', 'run', ...report, ...tests];
     }
+    case 'node-test':
+      return ['node', '--test', ...tests];
     default:
       throw new Error(`unknown runner ${entry.runner}`);
   }

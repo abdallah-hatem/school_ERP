@@ -357,7 +357,8 @@ diffs the PR against its base and runs, per package:
 
 - every added or changed test file: API unit (`apps/api/src/**/*.spec.ts`), API e2e
   (`apps/api/test/*.e2e-spec.ts`, on a Postgres service set up like the API e2e job's), web and
-  website (`src/**/*.test.ts(x)`) and shared (`*.spec.ts`);
+  website (`src/**/*.test.ts(x)`), shared (`*.spec.ts`) and the repo scripts' tests
+  (`scripts/tests/*.test.mjs`);
 - plus the unit tests that import a changed source file of the same package (`jest
   --findRelatedTests`, `vitest related`), when 25 source files or fewer changed in that package —
   above that, only the changed test files. A change in `packages/shared` doesn't pull in api or web

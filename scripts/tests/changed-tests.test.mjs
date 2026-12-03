@@ -70,4 +70,6 @@ test('commands: runTestsByPath / vitest run for changed tests, related runners o
   assert.deepEqual([shared[0], shared[1], shared.at(-1)], ['vitest', 'run', 'test/d.spec.ts']);
   const related = commandFor(pick(['apps/api/src/x.ts', 'apps/api/src/x.spec.ts'])['api-unit'], '/r.json');
   assert.deepEqual(related.slice(-3), ['--findRelatedTests', 'src/x.spec.ts', 'src/x.ts']);
+  const scripts = commandFor(pick(['scripts/tests/changed-tests.test.mjs']).scripts, '/r.json');
+  assert.deepEqual(scripts, ['node', '--test', 'scripts/tests/changed-tests.test.mjs']);
 });
