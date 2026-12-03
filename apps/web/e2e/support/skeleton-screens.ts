@@ -53,6 +53,7 @@ export const SKELETON_SCREENS = [
   'settings-hr-rules',
   'settings-catalogue',
   'settings-contract-templates',
+  'settings-recruitment',
   'settings-notifications',
   'contract-template-new',
   'contract-template-edit',

@@ -29,6 +29,10 @@
       "title": "Contract templates",
       "description": "The contract texts HR prints, with fields filled from the records"
     },
+    "recruitment": {
+      "title": "Recruitment",
+      "description": "Privacy notice, careers intro, how long applications are kept, spam limits"
+    },
     "accounting": {
       "title": "Accounting",
       "description": "The payroll tax rule: income-tax slices, the martyrs' fund and the insurance share."
@@ -79,7 +83,13 @@
     "rate": "Enter a rate from 0 to 99.99, with up to 2 decimals.",
     "bracketWidth": "Enter an amount above 0.",
     "bracketPlusFund": "This rate plus the martyrs' fund must stay under 100%.",
-    "probationMonths": "Enter whole months from 0 to 6."
+    "probationMonths": "Enter whole months from 0 to 6.",
+    "noticeRequired": "Enter the notice.",
+    "noticeMax": "Use {max} characters or fewer.",
+    "introMax": "Use {max} characters or fewer.",
+    "retentionMonths": "Enter whole months from {min} to {max}.",
+    "perIpPerHour": "Enter a whole number from {min} to {max}.",
+    "perIpEmailPerHour": "Enter a whole number from {min} to {max}."
   },
   "school": {
     "nameEn": "School name in English",
@@ -446,6 +456,53 @@
         "fund": "+ Martyrs' fund",
         "gross": "Gross the school pays"
       }
+    }
+  },
+  "recruitment": {
+    "notice": {
+      "title": "Privacy notice",
+      "description": "What applicants agree to on the careers website. Each application records the version its applicant agreed to.",
+      "version": "Saving a changed notice makes a new version (now version {version}).",
+      "current": "Applicants agree to version {version} of this notice.",
+      "nextVersion": "Saving makes version {version}: anyone filling the form at that moment is asked to agree again.",
+      "savedVersion": "Saved as version {version}.",
+      "slotHint": "Write {slot} where the number of months should appear; the website fills it in.",
+      "en": "Notice in English",
+      "ar": "Notice in Arabic",
+      "placeholderEn": "How we use your application…",
+      "placeholderAr": "كيف نستخدم طلبك…"
+    },
+    "intro": {
+      "title": "Careers intro",
+      "description": "A short welcome above the list of open jobs on the careers website. Leave it empty to show none.",
+      "en": "Intro in English",
+      "ar": "Intro in Arabic",
+      "placeholderEn": "Join our team…",
+      "placeholderAr": "انضم إلى فريقنا…"
+    },
+    "retention": {
+      "title": "Keeping applications",
+      "description": "Rejected and withdrawn applications, with their CVs, are deleted this many months after the decision. Hired applications are kept.",
+      "months": "Months to keep rejected and withdrawn applications",
+      "monthsHint": "Changing it makes a new notice version. Lowering it deletes, for good, rejected and withdrawn applications older than the new number of months, with their CVs, at tonight's 3:15 AM run.",
+      "placeholder": "6",
+      "unit": "months",
+      "lowerTitle": "Delete older applications tonight?",
+      "lowerBody": "Rejected and withdrawn applications older than {n} months, and their CVs, will be deleted for good at tonight's 3:15 AM run. This can't be undone.",
+      "lowerConfirm": "Lower and save"
+    },
+    "spam": {
+      "title": "Spam protection",
+      "description": "Limits on how many applications the careers website accepts, counted over the last hour.",
+      "perIp": "From one internet address",
+      "perIpHint": "A school's Wi-Fi on an open day shares one address, so keep it generous.",
+      "perIpEmail": "From one address with the same email",
+      "perIpEmailHint": "Stops one person sending the same application again and again.",
+      "perHour": "an hour",
+      "placeholderPerIp": "60",
+      "placeholderPerIpEmail": "3",
+      "captcha": "Turn on a hidden anti-robot check",
+      "captchaHint": "Applicants don't have to do anything: it runs in the background, on the school's own server. Turn it on only if spam gets through."
     }
   }
 }
