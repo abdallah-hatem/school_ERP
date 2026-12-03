@@ -45,6 +45,12 @@ export const jobQuestionInputSchema = z.object({
 });
 export type JobQuestionInput = z.input<typeof jobQuestionInputSchema>;
 
+/**
+ * A question in an edit (`PATCH`): `required` must be sent — never defaulted — so an edit that only
+ * corrects a label can't turn into a structural change (required → optional) by leaving it out.
+ */
+export const jobQuestionEditSchema = jobQuestionInputSchema.extend({ required: z.boolean() });
+
 /** A job's fields, each as it is checked (no defaults: create adds them, an edit never does). */
 const jobFields = {
   titleEn: z.string().trim().max(L.titleMax),
@@ -86,7 +92,9 @@ export type JobInputParsed = z.output<typeof jobInputSchema>;
  * Edit a job (`PATCH /recruitment/jobs/:id`): only what is sent changes — no defaults, so an edit of
  * the title never clears the department or the questions. `questions`, when sent, is the whole list.
  */
-export const jobEditSchema = z.object(jobFields).partial();
+export const jobEditSchema = z
+  .object({ ...jobFields, questions: z.array(jobQuestionEditSchema).max(L.questionsMax) })
+  .partial();
 export type JobEditInput = z.input<typeof jobEditSchema>;
 export type JobEditParsed = z.output<typeof jobEditSchema>;
 

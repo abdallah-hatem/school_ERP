@@ -30,6 +30,7 @@ function setup(scope: JobScope, own: OwnContact | null = null) {
       const ids = s.kind === 'stages' ? ['app-primary', 'app-own'] : ['app-primary', 'app-kg', 'app-own'];
       return Promise.resolve(o ? ids.filter((id) => id !== 'app-own') : ids);
     }),
+    ownIds: jest.fn(() => Promise.resolve(['app-own'])),
     idsMatching: jest.fn((q: string) => Promise.resolve(q === 'APP-0042' ? ['app-42'] : [])),
   } as unknown as ApplicationsRepository;
   new RecruitmentAuditAccess(audit, access, jobs, applications).onModuleInit();
@@ -56,7 +57,12 @@ describe('RecruitmentAuditAccess', () => {
 
   it('S21 / G-6 — a whole-school viewer with a linked employee doesn’t read their own application’s entries', async () => {
     const own = { emailNorm: 'karim@school.example', phoneNorm: '+201112223334' };
-    const { audit } = setup({ kind: 'all' }, own);
+    const { audit, applications } = setup({ kind: 'all' }, own);
+    // "All but mine": a short except list, not every application's id.
+    expect(await audit.restrictions()).toEqual([
+      { entityType: AuditEntityType.RECRUITMENT_APPLICATION, ids: ['app-own'], except: true },
+    ]);
+    expect(applications.idsVisible).not.toHaveBeenCalled();
     expect(await audit.canSee(AuditEntityType.RECRUITMENT_APPLICATION, 'app-own')).toBe(false);
     expect(await audit.canSee(AuditEntityType.RECRUITMENT_APPLICATION, 'app-kg')).toBe(true);
     expect(await audit.canSee(AuditEntityType.RECRUITMENT_JOB, 'any-job')).toBe(true);

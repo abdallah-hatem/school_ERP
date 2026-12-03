@@ -132,6 +132,9 @@ Draft ──publish──▶ Open ──close (by hand, or the deadline passes)�
   its deadline gets **the end of its deadline day** (23:59:59.999 Cairo), set by the 00:05 job — and
   between midnight and that run the website's API already answers that same value, so the website
   never sees a closed job without a `closedAt`. A reopen clears it; closing again sets a new one.
+  **Closed by hand after its deadline day** (between midnight and the 00:05 run) counts as closed at
+  the deadline too (decided 2026-12-03, T2 review): closed how = at the deadline, closed at = the end
+  of the deadline day, and the "closed at its deadline" notification goes out as for the nightly close.
 - **Archived**: **fully read-only** (decided 2026-12-03, G-1) — no edit, no move, no note, no
   rating, no reopen of an application, no employee record created from it — and off the website (its
   page is gone). A Closed job can be archived only when (1) **no application is still in progress**
@@ -143,7 +146,8 @@ Draft ──publish──▶ Open ──close (by hand, or the deadline passes)�
   (**Copy as new draft**). The copy is a Draft with a new public id and everything the job has —
   titles, department, stage, job title, employment type, openings, descriptions, requirements,
   questions — **except the deadline (cleared)** and the applications (never copied); no status
-  dates.
+  dates. **A stage, department or job title hidden since is left empty on the copy** (decided
+  2026-12-03, T2 review, with G-20): a draft may be incomplete, and the form makes HR choose again.
 - Editing: everything but the status may be edited in Draft, Open and Closed (questions as above);
   an edit to an open job shows on the website within a minute. Archived refuses edits (409
   `JOB_ARCHIVED`).
@@ -803,16 +807,16 @@ decided each, and the rules above now say so (each marked with its G-number):
 | G-8 | Reopening clears decided at; retention counts from the latest rejection or withdrawal; "applied again" doesn't restart it |
 | G-9 | Submission order: abuse checks → job open (409 `JOB_CLOSED`) → fields and CV (400) → duplicates; a duplicate gets exactly the 201 a new application gets |
 | G-10 | Egyptian phones normalised to `+20` before matching |
-| G-11 | The closed page shows 30 calendar days (Cairo) from `closedAt`; a reopen removes it; a deadline-closed job's `closedAt` is the deadline day's end, with no null window |
+| G-11 | The closed page shows 30 calendar days (Cairo) from `closedAt`; a reopen removes it; a deadline-closed job's `closedAt` is the deadline day's end, with no null window. A job closed by hand after its deadline day counts as closed at the deadline (same `closedAt`, same notification; T2 review) |
 | G-12 | < 3,000 ms is a bot; > 7,200 s is expired; sliding windows; 5 MB = 5 × 1024 × 1024 bytes |
 | G-13 | Changing the retention months makes a new notice version (accepted: rare) |
 | G-14 | "Deleted by the 03:15 run on 29 Feb 2028" |
 | G-15 | "Or is deleted" removed from the New notification's ending |
 | G-16 | The closed-at-deadline notice counts everything still in progress (new through offer) |
-| G-17 | Any job can be copied; the copy keeps everything but the deadline and the applications |
+| G-17 | Any job can be copied; the copy keeps everything but the deadline and the applications — and a hidden stage, department or job title, left empty for HR to choose again (T2 review) |
 | G-18 | §9, §2 and §11 updated (Planned lines), each with a recent-changes note |
 | G-19 | No permission at all: "We couldn't find that page" on screens, 403 from the API (the existing convention) |
-| G-20 | A hidden stage stays on its jobs, new jobs can't pick it; a stage in use can't be deleted (the department rule) |
+| G-20 | A hidden stage stays on its jobs, new jobs can't pick it; a stage in use can't be deleted (the department rule). A copy is a new job: it doesn't take a hidden one (T2 review) |
 | G-21 | "Own stage" includes the stage head's other stages |
 | G-22 | 60 submissions per hour per IP, 3 per IP + email — both settings |
 | G-23 | Delete now's reason: applicant's request · entered by mistake · other (note required); shown on the deleted line |

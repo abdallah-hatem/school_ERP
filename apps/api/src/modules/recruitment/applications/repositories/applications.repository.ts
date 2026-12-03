@@ -219,6 +219,19 @@ export class ApplicationsRepository {
     return rows.map((r) => r.id);
   }
 
+  /**
+   * Ids of the viewer's own applications (G-6): their linked employee's email or phone. Equality
+   * never matches NULL, so a deleted application (email and phone NULL) is nobody's.
+   */
+  async ownIds(own: OwnContact): Promise<string[]> {
+    const or: Prisma.RecruitmentApplicationWhereInput[] = [];
+    if (own.emailNorm) or.push({ emailNorm: own.emailNorm });
+    if (own.phoneNorm) or.push({ phoneNorm: own.phoneNorm });
+    if (or.length === 0) return [];
+    const rows = await this.db.recruitmentApplication.findMany({ where: { OR: or }, select: { id: true } });
+    return rows.map((r) => r.id);
+  }
+
   /** Activity's search: the applications `q` finds (reference; name, email, phone while not deleted). */
   async idsMatching(q: string): Promise<string[]> {
     const where = applicationSearchWhere(q);

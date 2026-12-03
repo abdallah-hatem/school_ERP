@@ -37,7 +37,8 @@ export class RecruitmentAuditAccess implements OnModuleInit {
     const scope = await this.access.scope('recruitment.applications.view');
     if (scope.kind === 'none') return [];
     const own = await this.access.ownContact();
-    if (scope.kind === 'all' && !own) return 'all';
+    // Whole school: every application but the viewer's own — a short "except" list, never every id.
+    if (scope.kind === 'all') return own ? { except: await this.applications.ownIds(own) } : 'all';
     return this.applications.idsVisible(scope, own);
   }
 
