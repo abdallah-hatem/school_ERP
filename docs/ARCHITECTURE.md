@@ -9,8 +9,8 @@ the differences are listed in `CLAUDE.md`.
 - **One codebase, one Docker image** (tagged by version, e.g. `v1.4.0`).
 - **One deployment and one database per school.** Each school runs the same image with its own
   database and its own config (`deploy/schools/<school-slug>.env`).
-- Works the same on **our server** (one Postgres server with one database per school, one app
-  container set per school) or on **the school's server** (same image, their Postgres).
+- **Each school has its own VPS** (one Postgres server with that school's database, one app
+  container set), paid for and owned by the school and run by us (Hosting model below).
 - **No `school_id`.** A database only ever holds one school.
 - **No branches/campuses for now.** If a multi-branch school comes, `branch_id` is added as paid
   work. Keeping all data access in repositories keeps that change contained.
@@ -18,10 +18,10 @@ the differences are listed in `CLAUDE.md`.
   version goes school by school and stops on the first failure) — never in the container's start
   command.
 - **Backups per school**, so one school can be restored without touching others.
-- **Every school runs on a VPS we manage** (owner, 2026-11-28), not on its own premises. For the
-  first school the VPS is **paid by the school and run by us** (owner, 2026-12-02): we buy it with
-  the school's money, set it up and are responsible for it. If a school ever hosts it itself, it
-  receives the **built image, never the source**.
+- **Hosting model, every school** (owner, 2026-11-28, 2026-12-02, 2026-12-03): each school has
+  **its own VPS, paid for and owned by the school**, not on its premises. **We set it up and
+  maintain it** (updates, backups, monitoring) and are responsible for it. Every school so far
+  follows this model. The server only ever receives the **built image, never the source**.
 - Track which version each school runs.
 
 ## Hosting (VPS)
@@ -197,9 +197,9 @@ envelope, `params.count` = seconds to wait (EN/AR plural message in `errors.json
 app's `apiErrorText` shows), plus a `Retry-After-<bucket>` header. Counts are in memory — one API
 process per school; a second replica would need a shared store.
 
-**A whole school may share one public IP** (owner, 2026-11-22): an office NAT in front of our VPS,
-or the app on the school's own server. So nothing people do in normal use is counted per IP alone
-at a low limit — the 8 AM rush, dozens of teachers signing in within minutes, must never lock the
+**A whole school may share one public IP** (owner, 2026-11-22): staff
+behind the school's office NAT. So nothing people do in normal use is counted per IP alone at a low
+limit — the 8 AM rush, dozens of teachers signing in within minutes, must never lock the
 staff out. Accounts are counted per account; the per-IP figures are high ceilings a NAT full of
 staff never reaches and a script trying many accounts (password spraying) does.
 
@@ -237,9 +237,9 @@ from one IP all get in; 11 rapid sign-ins on one email → 429).
 - **`TRUST_CLOUDFLARE`** (default off): take the IP from `CF-Connecting-IP`, and only on requests
   whose socket peer is a trusted proxy. Safe **only** when the server's public ports accept nothing
   but Cloudflare (the `deploying-to-vps` firewall); otherwise anyone could send the header.
-- **On our server** (Cloudflare → Traefik → web → API on Docker networks): `TRUST_PROXY=loopback,
-  uniquelocal` and `TRUST_CLOUDFLARE=true`. A school's own server without Cloudflare:
-  `TRUST_PROXY` naming its proxy, Cloudflare off.
+- **On a school's VPS** (Cloudflare → Traefik → web → API on Docker networks): `TRUST_PROXY=loopback,
+  uniquelocal` and `TRUST_CLOUDFLARE=true`. Cloudflare is always in front (the switch stays
+  because it is only safe behind the Cloudflare-only firewall).
 
 ### Sessions and the fetch cache (security review, 2026-11-23)
 

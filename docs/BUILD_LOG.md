@@ -983,6 +983,9 @@ phase live in `docs/build-log/`.
   CAPTCHA switch ("a hidden anti-robot check"; stored only, the check itself is T21, built if asked).
   Read-only without the edit permission. Lowering the months asks first: older applications and their
   CVs are deleted for good at that night's 3:15 AM run. Cold review: nothing blocking; its fixes are in.
+- 2026-12-03 — **Hosting model confirmed for every school** (owner): each school has its own VPS,
+  paid for and owned by the school; we set it up and maintain it. ARCHITECTURE and PROJECT updated;
+  the "school's own server without Cloudflare" setup note is dropped — Cloudflare is always in front.
 
 ## Next up
 
