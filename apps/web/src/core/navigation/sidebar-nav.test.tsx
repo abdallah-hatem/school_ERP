@@ -311,7 +311,7 @@ describe('SidebarNav (grouped by module)', () => {
       cleanup();
 
       // An HR officer: HR pages only, no Users / Roles / Activity.
-      renderNav('full', 'en', sessionWithout('core.users.view', 'core.roles.view', 'core.audit.view', 'core.settings.view', 'core.stages.view', 'hr.settings.view', 'hr.lists.view', 'hr.penalty_catalogue.view', 'accounting.settings.view', 'core.notifications.view', 'hr.contract_templates.manage'));
+      renderNav('full', 'en', sessionWithout('core.users.view', 'core.roles.view', 'core.audit.view', 'core.settings.view', 'core.stages.view', 'hr.settings.view', 'hr.lists.view', 'hr.penalty_catalogue.view', 'accounting.settings.view', 'core.notifications.view', 'hr.contract_templates.manage', 'recruitment.jobs.view'));
       for (const name of ['Users', 'Roles', 'Activity', 'Settings']) expect(screen.queryByRole('link', { name })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Administration' })).toBeNull();
       expect(screen.getByRole('link', { name: 'Employees' })).toBeTruthy();
@@ -327,12 +327,17 @@ describe('SidebarNav (grouped by module)', () => {
         'accounting.settings.view',
         'core.notifications.view',
         'hr.contract_templates.manage',
+        'recruitment.jobs.view',
       ];
       renderNav('full', 'en', sessionWithout(...settingsKeys.filter((k) => k !== 'hr.lists.view')));
       expect(screen.getByRole('link', { name: 'Settings' })).toBeTruthy();
       cleanup();
       renderNav('full', 'en', sessionWithout(...settingsKeys));
       expect(screen.queryByRole('link', { name: 'Settings' })).toBeNull();      cleanup();
+      // Recruitment (plan T13): recruitment.jobs.view alone shows Settings (Settings → Recruitment).
+      renderNav('full', 'en', sessionWithout(...settingsKeys.filter((k) => k !== 'recruitment.jobs.view')));
+      expect(screen.getByRole('link', { name: 'Settings' })).toBeTruthy();
+      cleanup();
       // The Accountant: only Settings → Accounting (§10).
       renderNav('full', 'en', sessionWithout(...settingsKeys.filter((k) => k !== 'accounting.settings.view')));
       expect(screen.getByRole('link', { name: 'Settings' })).toBeTruthy();

@@ -8,6 +8,7 @@ import {
   MAX_VIOLATION_LEVELS,
   MIN_VIOLATION_LEVELS,
   NOTIFICATION_RETENTION_LIMITS,
+  RECRUITMENT_LIMITS,
   type PenaltyEffect,
   type ViolationLevelInput,
   RepetitionWindow,
@@ -18,6 +19,8 @@ import {
   Weekday,
 } from '@school-erp/shared';
 import { z } from 'zod';
+import { formatCount } from '@/shared/lib/format';
+import type { Translate } from '@/shared/lib/i18n';
 
 /*
  * Form schemas. Messages are translation keys so one schema serves both languages (FieldShell
@@ -141,6 +144,40 @@ export const accountingRulesSchema = z.object({
     }),
 });
 export type AccountingRulesFormValues = z.infer<typeof accountingRulesSchema>;
+
+// ── Recruitment (§12, plan T13) ──────────────────────────────────────────────
+
+const R = RECRUITMENT_LIMITS;
+
+/**
+ * Settings → Recruitment: the same fields and limits as the API's `recruitmentSettingsSchema`. The
+ * messages are built in the screen's language with the limits filled in from `RECRUITMENT_LIMITS`
+ * (never typed into the text). The notice version isn't edited: the API makes a new one.
+ */
+export function recruitmentSettingsFormSchema(t: Translate) {
+  const range = (key: string, min: number, max: number) => t(`settings.errors.${key}`, { min: formatCount(min), max: formatCount(max) });
+  const notice = z
+    .string()
+    .trim()
+    .min(1, 'settings.errors.noticeRequired')
+    .max(R.privacyNoticeMax, t('settings.errors.noticeMax', { max: formatCount(R.privacyNoticeMax) }));
+  const intro = z.string().trim().max(R.careersIntroMax, t('settings.errors.introMax', { max: formatCount(R.careersIntroMax) }));
+  return z.object({
+    privacyNoticeEn: notice,
+    privacyNoticeAr: notice,
+    careersIntroEn: intro,
+    careersIntroAr: intro,
+    retentionMonths: wholeNumber(R.retentionMonthsMin, R.retentionMonthsMax, range('retentionMonths', R.retentionMonthsMin, R.retentionMonthsMax)),
+    captchaEnabled: z.boolean(),
+    perIpPerHour: wholeNumber(R.perIpPerHourMin, R.perIpPerHourMax, range('perIpPerHour', R.perIpPerHourMin, R.perIpPerHourMax)),
+    perIpEmailPerHour: wholeNumber(
+      R.perIpEmailPerHourMin,
+      R.perIpEmailPerHourMax,
+      range('perIpEmailPerHour', R.perIpEmailPerHourMin, R.perIpEmailPerHourMax),
+    ),
+  });
+}
+export type RecruitmentSettingsFormValues = z.infer<ReturnType<typeof recruitmentSettingsFormSchema>>;
 
 // ── Violation (catalogue) ────────────────────────────────────────────────────
 

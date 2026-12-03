@@ -215,7 +215,7 @@ will be built unless the owner or the school's HR changes them.
 
 ## Settings (§7)
 
-- **GUESS** (the API since plan T7, 2026-12-03; the screen comes with T13) — Settings → Recruitment: the privacy notice (English, Arabic), a short careers
+- **GUESS** (the API since plan T7, the screen since plan T13, 2026-12-03) — Settings → Recruitment: the privacy notice (English, Arabic), a short careers
   introduction shown on the website (English, Arabic), how many months to keep rejected and withdrawn
   applications (6), how many applications one internet address may send an hour (60) and one address
   with the same email (3), and the "prove you're human" check (off).

@@ -333,9 +333,9 @@ describe('Settings screen — change history (owner, 2026-11-17)', () => {
     expect(api.GET_SCHOOL_SETTINGS_FOR_EDIT).not.toHaveBeenCalled();
   });
 
-  it('with every permission: all eight sections (Contract templates included)', () => {
+  it('with every permission: all nine sections (Contract templates and Recruitment included)', () => {
     renderScreen();
-    expect(within(screen.getByRole('navigation', { name: 'Settings sections' })).getAllByRole('button')).toHaveLength(8);
+    expect(within(screen.getByRole('navigation', { name: 'Settings sections' })).getAllByRole('button')).toHaveLength(9);
   });
 
   it('the link is hidden from someone who may not read the activity log (can(), view only)', () => {
