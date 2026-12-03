@@ -347,7 +347,7 @@ describe('service-key authentication (e2e) — one deployment with K1', () => {
         actorName: 'website',
         meta: { ip: null, userAgent: null },
       });
-      expect(JSON.stringify(rows[0])).not.toContain('41.234.12.9');
+      expect(JSON.stringify(rows[0], (_k, v: unknown) => (typeof v === 'bigint' ? v.toString() : v))).not.toContain('41.234.12.9');
 
       // Activity shows it as the website (the screen words it "Careers website" / "موقع الوظائف").
       const cookie = await signedInCookie(app);
