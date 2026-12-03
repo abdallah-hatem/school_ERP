@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { PERMISSION_KEYS, type Role } from '@school-erp/shared';
+import { PERMISSION_KEYS, PERMISSION_MODULES, type Role } from '@school-erp/shared';
 import { Api, adminAccount, makeUser, openPermissionModule, permissionModule, rolesByKey, sidebarLink, signInAs, uniqueEmail } from './support/access';
 import { t } from './support/i18n';
 import { expectNoHorizontalScroll, settle, shoot, signIn } from './support/ui';
@@ -187,7 +187,7 @@ for (const locale of ['en', 'ar'] as const) {
     await expect(page.getByText(t(locale, 'access.roleForm.systemAdminTitle'))).toBeVisible();
     // Its modules start closed too; open, every permission is locked on, no switches.
     await expect(permissionModule(page, locale, 'core')).toHaveAttribute('aria-expanded', 'false');
-    for (const group of ['core', 'hr', 'accounting'] as const) await openPermissionModule(page, locale, group);
+    for (const group of PERMISSION_MODULES) await openPermissionModule(page, locale, group);
     await expect(page.locator('[data-permission]')).toHaveCount(PERMISSION_KEYS.length);
     await expect(page.getByRole('switch')).toHaveCount(0);
     await expect(page.getByRole('button', { name: t(locale, 'access.roleForm.save') })).toHaveCount(0);
