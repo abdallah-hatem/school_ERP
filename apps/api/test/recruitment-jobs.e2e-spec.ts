@@ -1,5 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import {
+  DECISION_STAGES,
   ErrorCode,
   normalizeApplicantEmail,
   normalizeApplicantPhone,
@@ -171,6 +172,7 @@ describe('Recruitment jobs (e2e)', () => {
         privacyNoticeVersion: 1,
         note: PDF_NOTE,
         stage,
+        decidedAt: DECISION_STAGES.includes(stage) ? new Date() : null,
         employeeId,
       },
       select: { id: true },
@@ -474,9 +476,7 @@ describe('Recruitment jobs (e2e)', () => {
       const saved = (
         await http(app).patch(`/recruitment/jobs/${job.id}`).send({ questions: fix }).expect(200)
       ).body.data as Job;
-      expect(saved.questions.map((x) => [x.id, x.labelEn])).toEqual([
-        [q.id, 'Years of teaching?'],
-      ]);
+      expect(saved.questions.map((x) => [x.id, x.labelEn])).toEqual([[q.id, 'Years of teaching?']]);
     });
 
     it('E10b — copy an Open job with a deadline, and an Archived one: drafts with every field but the deadline, no applications', async () => {
@@ -663,11 +663,11 @@ describe('Recruitment jobs (e2e)', () => {
       });
       await db.recruitmentApplication.update({
         where: { id: apps[1].id },
-        data: { stage: 'REJECTED' },
+        data: { stage: 'REJECTED', decidedAt: new Date() },
       });
       await db.recruitmentApplication.update({
         where: { id: apps[0].id },
-        data: { stage: 'HIRED' },
+        data: { stage: 'HIRED', decidedAt: new Date() },
       });
       at('2027-02-15T08:00:00.000Z');
       expect((await getJob(job.id)).openingsFilled).toBe(true);
