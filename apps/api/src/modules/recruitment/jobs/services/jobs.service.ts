@@ -23,8 +23,10 @@ import {
 import { CodedException } from '../../../../common/errors/coded.exception';
 import { fromIsoDate, toIsoDate } from '../../../../common/utils/dates.util';
 import { AuditService } from '../../../../core/audit';
+import { NotificationsService } from '../../../../core/notifications';
 import { AfterCommit } from '../../../../database/transactions';
 import { RecruitmentAccessService } from '../../access/recruitment-access.service';
+import { JOB_CLOSED_AT_DEADLINE } from '../jobs-close-due.job';
 import {
   acceptingOn,
   archiveRefusal,
@@ -125,6 +127,7 @@ export class JobsService {
     private readonly access: RecruitmentAccessService,
     private readonly audit: AuditService,
     private readonly afterCommit: AfterCommit,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /** The current instant. A test fixes it. */
@@ -412,6 +415,7 @@ export class JobsService {
         { status: row.status, deadline: isoDay(row.deadline) },
         { status: after.status, deadline: isoDay(after.deadline) },
       );
+      await this.resolveClosedAtDeadline(id, now);
       return this.present(after);
     });
   }
@@ -440,6 +444,7 @@ export class JobsService {
         { status: row.status },
         { status: after.status },
       );
+      await this.resolveClosedAtDeadline(id, now);
       return this.present(after);
     });
   }
@@ -567,6 +572,20 @@ export class JobsService {
         ids.stageId !== null && scope.kind === 'stages' && scope.stageIds.includes(ids.stageId);
       if (!reachable) throw refused(ErrorCode.JOB_NOT_FOUND);
     }
+  }
+
+  /**
+   * The "closed at its deadline" notification (T3) is done once the job is reopened or archived
+   * (§11): every open item about the job, for every recipient, in this transaction. Nothing open → 0.
+   */
+  private async resolveClosedAtDeadline(id: string, now: Date): Promise<void> {
+    await this.notifications.resolve({
+      type: JOB_CLOSED_AT_DEADLINE,
+      subject: { entityType: AuditEntityType.RECRUITMENT_JOB, entityId: id },
+      resolution: 'done',
+      byUserId: this.access.actorId(),
+      now,
+    });
   }
 
   /** Inserts with a fresh public id (36^8 of them: a second draw is already unheard of). */

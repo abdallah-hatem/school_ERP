@@ -40,8 +40,9 @@ will be built unless the owner or the school's HR changes them.
   reopening.
 - **DECIDED** (lead, 2026-12-03; enforced, plan T2) — **Any job can be copied**, whatever its status: the copy is a new
   draft with everything except the deadline (left empty) and the applications (never copied).
-- **GUESS** — The deadline is the **last day** applications are accepted, until the end of that day
-  (Cairo time). The next night the job closes by itself and HR is told. Without a deadline the job
+- **GUESS** (enforced, plan T2 and T3, 2026-12-03) — The deadline is the **last day** applications are accepted, until the end of that day
+  (Cairo time). The next night (00:05) the job closes by itself and HR is told; if that night is
+  missed, the next run still closes it, as closed at the end of its deadline day. Without a deadline the job
   stays open until HR closes it.
 - **DECIDED** (lead, 2026-12-03) — After it closes, the job's page on the website stays for **30
   days** (Cairo calendar days, counted from the closing) saying it no longer accepts applications,
@@ -169,7 +170,8 @@ will be built unless the owner or the school's HR changes them.
   job per day ("5 new applications for Maths teacher"); each item is marked done when the application
   leaves New. **DECIDED** (lead, 2026-12-03): grouping works as in §11 — once the person has read the
   group, the next application starts a new notification. Whoever manages jobs is told when a job
-  **closes at its deadline**, with how many applications are **still in progress** (new to offer).
+  **closes at its deadline**, with how many applications are **still in progress** (new to offer;
+  with none, just the job) — enforced, plan T3: it goes away when the job is reopened or archived.
   Both can be turned off. Notifications name the job, **never the applicant**.
 
 ## Activity log (§9)

@@ -208,6 +208,11 @@ function itemBody(
         : (pushText(locale, `${typePath(type)}.body`, { ...values, count: dateDays }) ?? null);
     case 'hr.probation.ending_soon':
       return dateDays === null ? null : (pushText(locale, 'screen.inDays', { count: dateDays }) ?? null);
+    // G-16: "N applications still in progress" under the title; with none, the title alone.
+    case 'recruitment.job.closed_at_deadline':
+      return typeof params.count === 'number' && params.count > 0
+        ? (pushText(locale, `${typePath(type)}.body`, { ...values, count: params.count }) ?? null)
+        : null;
     default: {
       const body = lookup(locale, `${typePath(type)}.body`);
       return typeof body === 'string' ? (pushText(locale, `${typePath(type)}.body`, values) ?? null) : null;

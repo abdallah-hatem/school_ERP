@@ -1178,6 +1178,12 @@ Work on a clock — backups, reminders, reports (`core/jobs`, `@nestjs/schedule`
   `hr.reminders.daily` (`modules/hr/reminders`, 07:00): HR's reminders — contracts and probation
   ending soon, lateness not entered, payroll not prepared / still a draft, and the renewal season
   (decisions due, the non-renewal window opening and closing) (Notifications → HR's reminders).
+  `recruitment.jobs.close_due` (`modules/recruitment/jobs`, 00:05): closes every Open job whose
+  deadline was yesterday or earlier (a missed night catches up), closed at the end of its deadline
+  day (23:59:59.999 Cairo), one `recruitment.job.close` entry by the System and
+  `recruitment.job.closed_at_deadline` to the job's managers — one transaction per job, so one
+  failure leaves the others closed and the run `failed`; re-checked under the job's row lock, so a
+  second run closes nothing twice.
 
 ### Notifications
 
