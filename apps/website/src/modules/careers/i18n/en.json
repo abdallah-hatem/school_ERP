@@ -1,14 +1,61 @@
 {
   "careers": {
     "metaTitle": "Careers · {school}",
+    "metaDescription": "Open jobs at {school}. Read each job and apply online.",
     "eyebrow": "Careers",
     "title": "Join our team",
-    "intro": "We look for teachers and staff who care about children, plan their work and keep learning. Open positions are posted here first.",
     "openPositions": {
       "one": "{count} open position",
       "other": "{count} open positions"
     },
     "emptyTitle": "No open positions right now",
-    "emptyBody": "New jobs are posted here first. Please check back soon."
+    "emptyBody": "New jobs are posted here first. Please check back soon.",
+    "newBadge": "New",
+    "applyBy": "Apply by",
+    "posted": "Posted",
+    "daysLeft": {
+      "one": "{count} day left",
+      "other": "{count} days left"
+    },
+    "lastDay": "Last day today",
+    "pages": {
+      "label": "Pages",
+      "previous": "Previous",
+      "next": "Next",
+      "current": "Page {page} of {pages}"
+    },
+    "employmentType": {
+      "FULL_TIME": "Full-time",
+      "PART_TIME_4": "Part-time, 4 days a week",
+      "PART_TIME_3": "Part-time, 3 days a week",
+      "PART_TIME_2": "Part-time, 2 days a week"
+    },
+    "wholeSchool": "Whole school",
+    "job": {
+      "metaTitle": "{job} · {school}",
+      "back": "All jobs",
+      "about": "About the role",
+      "requirements": "What you need",
+      "department": "Department",
+      "stage": "Stage",
+      "type": "Type",
+      "openings": "Openings",
+      "posted": "Posted",
+      "deadline": "Deadline",
+      "applyByDate": "Apply by {date}",
+      "noDeadline": "No closing date",
+      "noDeadlineHint": "Open until the post is filled",
+      "apply": "Apply for this job",
+      "applyShort": "Apply",
+      "applyHint": "Takes about 5 minutes. Have your CV ready.",
+      "otherLanguageNote": "Written in Arabic only",
+      "closedBadge": "Closed",
+      "closedTitle": "This job is closed",
+      "closedBody": "It stopped accepting applications on {date}.",
+      "closedAction": "See open jobs",
+      "notFoundTitle": "This job isn’t available",
+      "notFoundBody": "It may have closed some time ago, or the link may be wrong.",
+      "notFoundAction": "See open jobs"
+    }
   }
 }

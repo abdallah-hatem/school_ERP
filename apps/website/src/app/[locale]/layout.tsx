@@ -4,6 +4,7 @@ import { connection } from 'next/server';
 import type { ReactNode } from 'react';
 import { requestVisitorIp } from '@/lib/request-visitor';
 import { getSchoolProfile } from '@/lib/school-profile';
+import { robotsMeta } from '@/lib/seo';
 import { SiteFooter } from '@/shared/components/site-footer';
 import { SiteHeader } from '@/shared/components/site-header';
 import { COLOR_TOKENS } from '@/shared/design/tokens';
@@ -18,7 +19,9 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   const { locale } = await params;
   if (!isLocale(locale)) return {};
   const school = await getSchoolProfile(await requestVisitorIp());
-  return { title: school.name[locale] };
+  // Dev and testing (`WEBSITE_NOINDEX=1`): every page noindex, the not-found and error pages included.
+  const robots = robotsMeta(process.env);
+  return { title: school.name[locale], ...(robots ? { robots } : {}) };
 }
 
 /**

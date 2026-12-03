@@ -181,15 +181,19 @@ website_status=0
 if $run_website; then
   # Against the API's internal listener with this run's key (T16): the school's profile, the logo
   # and /health/erp come from the seeded ERP. 127.0.0.1, not localhost, so the server and the
-  # browser agree on the address family.
+  # browser agree on the address family. PUBLIC_BASE_URL: its own address, for the canonicals,
+  # hreflang and the sitemap (T17).
   step "starting the website on ${website_port} and running its specs"
   (cd "$site/.next/standalone/apps/website" && exec env NODE_ENV=production HOSTNAME=127.0.0.1 PORT="$website_port" \
     ERP_INTERNAL_URL="http://127.0.0.1:${api_internal_port}" ERP_SERVICE_KEY="$website_key" \
+    PUBLIC_BASE_URL="http://127.0.0.1:${website_port}" \
     node server.js) >"$logs/website.log" 2>&1 &
   website_pid=$!
-  wait_for "http://127.0.0.1:${website_port}/en/careers" "$website_pid" "$logs/website.log"
+  # /health, not a careers page: a page now would put the job list in the website's 60 s cache
+  # before the specs' global setup posts the smoke jobs through the API (API_URL, the admin's password).
+  wait_for "http://127.0.0.1:${website_port}/health" "$website_pid" "$logs/website.log"
   set +e
-  (cd "$site" && BASE_URL="http://127.0.0.1:${website_port}" \
+  (cd "$site" && BASE_URL="http://127.0.0.1:${website_port}" API_URL="http://localhost:${api_port}" \
     pnpm exec playwright test ${website_args[@]+"${website_args[@]}"}) >"$logs/website-playwright.log" 2>&1
   website_status=$?
   set -e

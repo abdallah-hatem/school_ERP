@@ -152,6 +152,39 @@
     background: var(--gold);
   }
 
+  /* A job's facts in a row (department · stage · type): a small gold dot between them. */
+  .site-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+  }
+  .site-meta > * + *::before {
+    content: "";
+    display: inline-block;
+    inline-size: 4px;
+    block-size: 4px;
+    border-radius: 50%;
+    background: var(--gold);
+    margin-inline-end: 10px;
+    vertical-align: middle;
+  }
+
+  /* A job text's bullets: a fine gold rule before each item instead of a dot. */
+  .site-bullets > li {
+    position: relative;
+    padding-inline-start: 26px;
+  }
+  .site-bullets > li::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: 0;
+    inset-block-start: 0.8em;
+    inline-size: 14px;
+    block-size: 1px;
+    background: var(--gold);
+  }
+
   .site-footer {
     background: var(--primary-deep);
     color: var(--footer-foreground);
