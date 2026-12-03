@@ -16,7 +16,6 @@ import {
 } from '../src/modules/recruitment/jobs/jobs-close-due.job';
 import { http, unique } from './helpers';
 import { createAppAsTestUser, giveRoles } from './helpers/as-test-user';
-import { deleteEmployees } from './helpers/employees';
 import { outboxIdle } from './helpers/events';
 
 /*
@@ -37,11 +36,8 @@ describe('Recruitment — recruitment.jobs.close_due (e2e)', () => {
   let departmentId: string;
   let jobTitleId: string;
   let officer: string;
-  let kgManager: string;
   let outsider: string;
-  let roleId: string;
   const users: string[] = [];
-  const employees: string[] = [];
   const jobs: string[] = [];
   let reference = 7_000_000 + Math.floor(Math.random() * 1_000_000);
 
@@ -134,44 +130,8 @@ describe('Recruitment — recruitment.jobs.close_due (e2e)', () => {
 
     officer = await newUser('Recruitment officer', ['hr_officer']);
     outsider = await newUser('No recruitment keys', []);
-    // A custom role managing the jobs of its own stage only (a scoped recipient: the job's stage).
-    const role = await db.role.create({
-      data: {
-        key: unique('custom_e2e_close_due'),
-        nameEn: unique('Stage recruiter'),
-        nameAr: unique('مسؤول توظيف المرحلة'),
-        permissions: {
-          create: [
-            { permissionKey: 'recruitment.jobs.view', scope: 'own_stage' },
-            { permissionKey: 'recruitment.jobs.manage', scope: 'own_stage' },
-          ],
-        },
-      },
-      select: { id: true, key: true },
-    });
-    roleId = role.id;
-    const kgEmployee = (
-      await http(app)
-        .post('/hr/employees')
-        .send({
-          nameEn: unique('KG head'),
-          nameAr: unique('رئيسة الروضة'),
-          gender: 'FEMALE',
-          dateOfBirth: '1990-01-01',
-          phone: '01000000000',
-          hireDate: '2015-09-01',
-          stageId: kg,
-          departmentId,
-          jobTitleId,
-          workSystem: 'FULL_TIME',
-          basicSalary: 1_000_000,
-          contractStart: '2026-06-01',
-          contractEnd: '2031-05-31',
-        })
-        .expect(201)
-    ).body.data.id as string;
-    employees.push(kgEmployee);
-    kgManager = await newUser('KG recruiter', [role.key], kgEmployee);
+    // A user whose role is scoped to a stage (own_stage) is checked by the `recruitment_job` scope
+    // resolver, which T4 (#373) registers; that case is tested there.
   });
 
   afterAll(async () => {
@@ -184,8 +144,6 @@ describe('Recruitment — recruitment.jobs.close_due (e2e)', () => {
     await db.recruitmentJob.deleteMany({ where: { id: { in: jobs } } });
     await db.notification.deleteMany({ where: { recipientId: { in: users } } });
     await db.user.deleteMany({ where: { id: { in: users } } });
-    await db.role.deleteMany({ where: { id: roleId } });
-    await deleteEmployees(db, { where: { id: { in: employees } } });
     await db.department.deleteMany({ where: { id: departmentId } });
     await db.jobTitle.deleteMany({ where: { id: jobTitleId } });
     await db.stage.deleteMany({ where: { id: { in: [primary, kg] } } });
@@ -236,12 +194,10 @@ describe('Recruitment — recruitment.jobs.close_due (e2e)', () => {
       ]),
     );
 
-    // Told: the HR manager (test user) and officer (all); not someone without the key, nor KG's
-    // recruiter (the job is Primary's).
+    // Told: the HR manager (test user) and officer (all); not someone without the key.
     const told = await items(a);
     expect(told.map((i) => i.recipientId)).toEqual(expect.arrayContaining([user.id, officer]));
     expect(told.map((i) => i.recipientId)).not.toContain(outsider);
-    expect(told.map((i) => i.recipientId)).not.toContain(kgManager);
     for (const item of told) {
       expect(item.params).toEqual({ job: { en: row.titleEn, ar: row.titleAr }, count: 4 });
       expect(item.dedupeKey).toBe(`job_closed:${a}:2027-01-14T21:59:59.999Z`);
@@ -261,12 +217,6 @@ describe('Recruitment — recruitment.jobs.close_due (e2e)', () => {
     expect(await runAt('2027-01-14T22:35:00Z')).toBe('success');
     expect(await closeEntries(a)).toHaveLength(1);
     expect(await items(a)).toHaveLength(told.length);
-  });
-
-  it('a scoped manager is told about the jobs of their own stage only', async () => {
-    const kgJob = await openJob('2027-02-10', { stageId: kg });
-    await runAt('2027-02-10T22:05:00Z'); // 11 Feb 00:05 Cairo
-    expect((await items(kgJob, kgManager)).length).toBe(1);
   });
 
   it('S3 — summer time: deadline 30 Jun 2027 is accepted until 23:59 Cairo (UTC+3) and closes at 00:05, closed at 30 Jun 23:59:59.999 Cairo', async () => {
