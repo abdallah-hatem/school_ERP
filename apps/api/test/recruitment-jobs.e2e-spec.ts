@@ -130,12 +130,15 @@ describe('Recruitment jobs (e2e)', () => {
 
   const getJob = async (id: string) =>
     (await http(app).get(`/recruitment/jobs/${id}`).expect(200)).body.data as Job;
-  const list = async (query = '') =>
-    (
+  /** This suite's jobs (its department), 100 a page unless `query` sets the limit. */
+  const list = async (query = '') => {
+    const limit = query.includes('limit=') ? '' : '&limit=100';
+    return (
       await http(app)
-        .get(`/recruitment/jobs?departmentId=${departmentId}&limit=100${query}`)
+        .get(`/recruitment/jobs?departmentId=${departmentId}${limit}${query}`)
         .expect(200)
     ).body.data as JobsPage;
+  };
   const act = (id: string, action: string, body: object = {}) =>
     http(app).post(`/recruitment/jobs/${id}/${action}`).send(body);
   const entries = (entityId: string, action?: string) =>
