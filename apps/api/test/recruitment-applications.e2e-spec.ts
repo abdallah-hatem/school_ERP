@@ -815,11 +815,14 @@ describe('Recruitment applications — the pipeline (e2e)', () => {
       const k = await apply(kJob);
       const n = await apply(nJob);
       await as(who.laila, async () => {
-        const mine = (await http(app).get('/recruitment/applications').query({ limit: 100 }).expect(200)).body.data as ApplicationsPage;
-        const ids = mine.items.map((i) => i.id);
-        expect(ids).toContain(p);
-        expect(ids).not.toContain(k);
-        expect(ids).not.toContain(n);
+        // Filtered to each job: the file holds over 200 applications by now (Select all over 200), more than a page.
+        const listed = async (jobId: string) => {
+          const res = await http(app).get('/recruitment/applications').query({ jobId, limit: 100 });
+          return res.status === 200 ? (res.body.data as ApplicationsPage).items.map((i) => i.id) : [];
+        };
+        expect(await listed(pJob.id)).toContain(p);
+        expect(await listed(kJob.id)).not.toContain(k);
+        expect(await listed(nJob.id)).not.toContain(n);
         await get(p).expect(200);
         await get(k).expect(404);
         await get(n).expect(404);

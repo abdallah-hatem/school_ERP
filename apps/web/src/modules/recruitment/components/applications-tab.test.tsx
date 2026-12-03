@@ -120,20 +120,18 @@ describe('Applications tab', () => {
   });
 });
 
-/** The tab as the route draws it, for `rerender` (a new stage, search or page from the URL). */
+/** The tab as the route draws it; `renderRecruitment` adds the messages, a `rerender` wraps it the same way so the tab stays mounted. */
 function tabOf(rows: ApplicationListItem[], over: { query?: typeof query & { stage?: ApplicationStage; search?: string }; total?: number; counts?: ApplicationStageCounts } = {}) {
   return (
-    <RecruitmentI18n locale="en">
-      <ApplicationsTab
-        jobHref="/en/recruitment/jobs/x"
-        applicationsHref="/en/recruitment/applications"
-        jobId={JOB_ID}
-        query={over.query ?? query}
-        rows={rows}
-        total={over.total ?? rows.length}
-        counts={over.counts ?? counts({ NEW: rows.length })}
-      />
-    </RecruitmentI18n>
+    <ApplicationsTab
+      jobHref="/en/recruitment/jobs/x"
+      applicationsHref="/en/recruitment/applications"
+      jobId={JOB_ID}
+      query={over.query ?? query}
+      rows={rows}
+      total={over.total ?? rows.length}
+      counts={over.counts ?? counts({ NEW: rows.length })}
+    />
   );
 }
 
@@ -150,11 +148,11 @@ describe('Applications tab — the selection', () => {
     const { rerender } = renderRecruitment(tabOf(rows));
     await user.click(box('APP-0001'));
     expect(screen.getByTestId('bulk-bar').textContent).toContain('1 selected');
-    rerender(tabOf(rows, { query: { ...query, stage: ApplicationStage.NEW } }));
+    rerender(<RecruitmentI18n locale="en">{tabOf(rows, { query: { ...query, stage: ApplicationStage.NEW } })}</RecruitmentI18n>);
     expect(screen.queryByTestId('bulk-bar')).toBeNull();
-    rerender(tabOf(rows, { query: { ...query, search: 'Applicant' } }));
+    rerender(<RecruitmentI18n locale="en">{tabOf(rows, { query: { ...query, search: 'Applicant' } })}</RecruitmentI18n>);
     expect(screen.queryByTestId('bulk-bar')).toBeNull();
-    rerender(tabOf(rows));
+    rerender(<RecruitmentI18n locale="en">{tabOf(rows)}</RecruitmentI18n>);
     expect(screen.queryByTestId('bulk-bar')).toBeNull();
     expect(isTicked('APP-0001')).toBe(false);
   });
@@ -165,7 +163,7 @@ describe('Applications tab — the selection', () => {
     const { rerender } = renderRecruitment(tabOf([row(1), row(2)]));
     await user.click(box('APP-0001'));
     await user.click(box('APP-0002'));
-    rerender(tabOf([row(1, { stage: ApplicationStage.SHORTLISTED }), row(2, { stage: ApplicationStage.HIRED })]));
+    rerender(<RecruitmentI18n locale="en">{tabOf([row(1, { stage: ApplicationStage.SHORTLISTED }), row(2, { stage: ApplicationStage.HIRED })])}</RecruitmentI18n>);
     const bar = screen.getByTestId('bulk-bar');
     expect(bar.textContent).toContain('1 selected');
     await user.click(within(bar).getByRole('button', { name: 'Reject selected' }));
