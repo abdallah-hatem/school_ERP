@@ -4,6 +4,7 @@ import { Test } from '@nestjs/testing';
 import { AUTH_COOKIES, ErrorCode, SEED_ADMIN_ROLES } from '@school-erp/shared';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Request } from 'express';
+import { ClsService } from 'nestjs-cls';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { configureApp, internalServerOf, startInternalListener } from '../src/app.setup';
@@ -38,12 +39,22 @@ const INTERNAL = '/internal/website/v1/e2e';
 
 @Controller('internal/website/v1/e2e')
 class WebsiteTestController {
-  constructor(private readonly audit: AuditService) {}
+  constructor(
+    private readonly audit: AuditService,
+    private readonly clsService: ClsService,
+  ) {}
 
   @Get('ping')
   @ServiceKey('website')
   ping(): { pong: true } {
     return { pong: true };
+  }
+
+  /** Whether the request runs in a CLS context (transactions, the audit's request id need one). */
+  @Get('cls')
+  @ServiceKey('website')
+  cls(): { active: boolean; requestId: string | null } {
+    return { active: this.clsService.isActive(), requestId: this.clsService.getId() ?? null };
   }
 
   /** Stands in for T9's submission: a write made with the key, audited. */
@@ -108,27 +119,62 @@ const why = (body: Record<string, unknown>) => ({
   message: body.message,
 });
 
-describe('service-key authentication (e2e)', () => {
+/*
+ * One app at a time: nestjs-cls keeps a process-wide singleton (`ClsPluginsHooksHost`) that the
+ * newest app takes over and that closing an app clears — two apps alive at once in one Jest
+ * process break each other's requests (500 "ClsPluginsHooksHost not initialized"). So the tests
+ * on one deployment share one app, and each "redeploy" below boots, runs and closes its own app
+ * while no other is running.
+ */
+
+const userIds: string[] = [];
+
+/** A real user with every starting admin role, signed in through POST /auth/login on `app`. */
+async function signedInCookie(app: INestApplication): Promise<string> {
+  const db = app.get(DatabaseService);
+  const email = `${unique('svc-key')}@school.test`.toLowerCase();
+  const user = await db.user.create({
+    data: { email, name: 'Service Key Admin', passwordHash: await hashPassword(PASSWORD, 4) },
+  });
+  userIds.push(user.id);
+  await giveRoles(db, user.id, SEED_ADMIN_ROLES);
+  const res = await http(app).post('/auth/login').send({ email, password: PASSWORD }).expect(200);
+  const raw = res.headers['set-cookie'] as unknown as string[] | string;
+  const list = Array.isArray(raw) ? raw : [raw];
+  return list
+    .map((c) => c.split(';')[0] ?? '')
+    .filter((pair) => pair.startsWith(`${AUTH_COOKIES.access}=`))
+    .join('; ');
+}
+
+/** Removes the users this file made (their tokens cascade) and their sign-in attempts. */
+async function removeUsers(app: INestApplication): Promise<void> {
+  const db = app.get(DatabaseService);
+  const ids = userIds.splice(0);
+  const emails = (await db.user.findMany({ where: { id: { in: ids } }, select: { email: true } })).map(
+    (u) => u.email,
+  );
+  await db.loginAttempt.deleteMany({ where: { email: { in: emails } } });
+  await db.user.deleteMany({ where: { id: { in: ids } } });
+}
+
+/** Boots a deployment with these values, runs `use` on it, and closes it — the only app alive meanwhile. */
+async function withApp(
+  keys: Parameters<typeof boot>[0],
+  use: (app: INestApplication) => Promise<void>,
+): Promise<void> {
+  const app = await boot(keys);
+  try {
+    await use(app);
+  } finally {
+    await removeUsers(app);
+    await app.close();
+  }
+}
+
+describe('service-key authentication (e2e) — one deployment with K1', () => {
   let app: INestApplication;
   let db: DatabaseService;
-  const userIds: string[] = [];
-
-  /** A real user with every starting admin role, signed in through POST /auth/login. */
-  async function signedInCookie(): Promise<string> {
-    const email = `${unique('svc-key')}@school.test`.toLowerCase();
-    const user = await db.user.create({
-      data: { email, name: 'Service Key Admin', passwordHash: await hashPassword(PASSWORD, 4) },
-    });
-    userIds.push(user.id);
-    await giveRoles(db, user.id, SEED_ADMIN_ROLES);
-    const res = await http(app).post('/auth/login').send({ email, password: PASSWORD }).expect(200);
-    const raw = res.headers['set-cookie'] as unknown as string[] | string;
-    const list = Array.isArray(raw) ? raw : [raw];
-    return list
-      .map((c) => c.split(';')[0] ?? '')
-      .filter((pair) => pair.startsWith(`${AUTH_COOKIES.access}=`))
-      .join('; ');
-  }
 
   beforeAll(async () => {
     app = await boot({ current: K1 });
@@ -136,12 +182,17 @@ describe('service-key authentication (e2e)', () => {
   });
 
   afterAll(async () => {
-    const emails = (
-      await db.user.findMany({ where: { id: { in: userIds } }, select: { email: true } })
-    ).map((u) => u.email);
-    await db.loginAttempt.deleteMany({ where: { email: { in: emails } } });
-    await db.user.deleteMany({ where: { id: { in: userIds } } }); // tokens cascade
+    await removeUsers(app);
     await app.close();
+  });
+
+  it('the internal listener runs each request in its own CLS context, like the public one', async () => {
+    const a = await internal(app).get(`${INTERNAL}/cls`).set(withKey(K1)).set('X-Request-Id', 'svc-key-req-1').expect(200);
+    const b = await internal(app).get(`${INTERNAL}/cls`).set(withKey(K1)).expect(200);
+    expect(a.body.data).toMatchObject({ active: true });
+    expect(b.body.data).toMatchObject({ active: true });
+    expect(typeof a.body.data.requestId).toBe('string');
+    expect(a.body.data.requestId).not.toBe(b.body.data.requestId);
   });
 
   describe('two listeners: service-key routes exist only on the internal one', () => {
@@ -170,7 +221,7 @@ describe('service-key authentication (e2e)', () => {
     });
 
     it('only service-key routes exist on the internal listener: /health, /hr/employees, /files → 404', async () => {
-      const cookie = await signedInCookie();
+      const cookie = await signedInCookie(app);
       const unknown = await internal(app).get('/no-such-route-anywhere').expect(404);
       for (const path of ['/health', '/hr/employees', '/auth/me', '/files/logo/x.png', '/files/contracts/x.pdf']) {
         const res = await internal(app).get(path).set('Cookie', cookie).set(withKey(K1));
@@ -181,15 +232,6 @@ describe('service-key authentication (e2e)', () => {
       await http(app).get('/health').expect(200);
     });
 
-    it('INTERNAL_PORT unset: no internal listener at all, and the routes stay 404 on the public one', async () => {
-      const none = await boot({ internalPort: null });
-      try {
-        expect(internalServerOf(none)).toBeUndefined();
-        await http(none).get(`${INTERNAL}/ping`).set(withKey(K1)).expect(404);
-      } finally {
-        await none.close();
-      }
-    });
   });
 
   describe('service_key_missing_wrong_or_misplaced_is_refused (scenario 32)', () => {
@@ -209,7 +251,7 @@ describe('service-key authentication (e2e)', () => {
     });
 
     it('(c) a signed-in ERP user’s cookie alone → 401 SERVICE_KEY_INVALID (E47)', async () => {
-      const cookie = await signedInCookie();
+      const cookie = await signedInCookie(app);
       // The cookie is a working session on the public listener…
       await http(app).get('/auth/me').set('Cookie', cookie).expect(200);
       // …and means nothing on an internal route, read or write.
@@ -225,7 +267,7 @@ describe('service-key authentication (e2e)', () => {
     it('(d) the key on /hr/employees → the plain 401 UNAUTHORIZED of any bad credential, even beside a valid session (E47)', async () => {
       const res = await http(app).get('/hr/employees').set(withKey(K1)).expect(401);
       expect(res.body).toMatchObject({ error: ErrorCode.UNAUTHORIZED });
-      const cookie = await signedInCookie();
+      const cookie = await signedInCookie(app);
       await http(app).get('/hr/employees').set('Cookie', cookie).expect(200);
       const both = await http(app)
         .get('/hr/employees')
@@ -278,58 +320,6 @@ describe('service-key authentication (e2e)', () => {
       expect(bodies[0]).toMatchObject({ statusCode: 401, error: ErrorCode.SERVICE_KEY_INVALID });
     });
 
-    it('(h) WEBSITE_SERVICE_KEY unset → every /internal/* route answers 404, like a route that doesn’t exist (E44)', async () => {
-      const none = await boot({});
-      try {
-        const unknown = await internal(none).get(`${INTERNAL}/nothing-here`).set(withKey(K1)).expect(404);
-        const ping = await internal(none).get(`${INTERNAL}/ping`).set(withKey(K1)).expect(404);
-        const write = await internal(none).post(`${INTERNAL}/records/${randomUUID()}`).set(withKey(K1)).expect(404);
-        expect(why(ping.body)).toEqual(why(unknown.body));
-        expect(why(write.body)).toEqual(why(unknown.body));
-        // Nest's own words, with the path as sent.
-        expect(ping.body.path).toBe(`${INTERNAL}/ping`);
-        await http(none).get(`${INTERNAL}/ping`).set(withKey(K1)).expect(404);
-        // The rest of the API is unaffected.
-        await http(none).get('/health').expect(200);
-      } finally {
-        await none.close();
-      }
-    });
-
-    it('(h) a 16-byte key → the API refuses to start', async () => {
-      await expect(boot({ current: randomBytes(12).toString('base64').slice(0, 16) })).rejects.toThrow(
-        /WEBSITE_SERVICE_KEY must be at least 32 bytes/,
-      );
-    });
-  });
-
-  describe('service_key_rotation_without_downtime (scenario 33)', () => {
-    it('step 1: K1 and K2 both work; step 3: K2 works and K1 → 401; no session is touched', async () => {
-      const cookie = await signedInCookie();
-
-      // Step 1 — the API gets WEBSITE_SERVICE_KEY_NEXT = K2 and redeploys.
-      const step1 = await boot({ current: K1, next: K2 });
-      try {
-        await internal(step1).get(`${INTERNAL}/ping`).set(withKey(K1)).expect(200);
-        // Step 2 — the website switches to K2: still accepted.
-        await internal(step1).get(`${INTERNAL}/ping`).set(withKey(K2)).expect(200);
-        await internal(step1).get(`${INTERNAL}/ping`).set(withKey('wrong-key')).expect(401);
-      } finally {
-        await step1.close();
-      }
-
-      // Step 3 — K2 moves into WEBSITE_SERVICE_KEY, …_NEXT is cleared, the API redeploys.
-      const step3 = await boot({ current: K2 });
-      try {
-        await internal(step3).get(`${INTERNAL}/ping`).set(withKey(K2)).expect(200);
-        const old = await internal(step3).get(`${INTERNAL}/ping`).set(withKey(K1)).expect(401);
-        expect(old.body).toMatchObject({ error: ErrorCode.SERVICE_KEY_INVALID });
-        // No ERP user is signed out by any of it.
-        await http(step3).get('/auth/me').set('Cookie', cookie).expect(200);
-      } finally {
-        await step3.close();
-      }
-    });
   });
 
   describe('website_writes_audited_as_website_actor_reads_not (scenario 34)', () => {
@@ -360,7 +350,7 @@ describe('service-key authentication (e2e)', () => {
       expect(JSON.stringify(rows[0])).not.toContain('41.234.12.9');
 
       // Activity shows it as the website (the screen words it "Careers website" / "موقع الوظائف").
-      const cookie = await signedInCookie();
+      const cookie = await signedInCookie(app);
       const res = await http(app).get(`/audit/records/stage/${id}`).set('Cookie', cookie).expect(200);
       const entries = (res.body.data?.data ?? res.body.data) as Record<string, unknown>[];
       expect(entries).toHaveLength(1);
@@ -376,6 +366,74 @@ describe('service-key authentication (e2e)', () => {
       await internal(app).post(`${INTERNAL}/records/${id}`).set(withKey('wrong-key')).expect(401);
       await http(app).post(`${INTERNAL}/records/${id}`).set(withKey(K1)).expect(404);
       expect(await db.auditEntry.count({ where: { entityId: id } })).toBe(0);
+    });
+  });
+});
+
+describe('service-key authentication (e2e) — redeploys, one app at a time', () => {
+  describe('two listeners: service-key routes exist only on the internal one', () => {
+    it('INTERNAL_PORT unset: no internal listener at all, and the routes stay 404 on the public one', async () => {
+      await withApp({ internalPort: null }, async (none) => {
+        expect(internalServerOf(none)).toBeUndefined();
+        await http(none).get(`${INTERNAL}/ping`).set(withKey(K1)).expect(404);
+      });
+    });
+  });
+
+  describe('service_key_missing_wrong_or_misplaced_is_refused (scenario 32)', () => {
+    it('(h) WEBSITE_SERVICE_KEY unset → every /internal/* route answers 404, like a route that doesn’t exist (E44)', async () => {
+      await withApp({}, async (none) => {
+        const unknown = await internal(none).get(`${INTERNAL}/nothing-here`).set(withKey(K1)).expect(404);
+        const ping = await internal(none).get(`${INTERNAL}/ping`).set(withKey(K1)).expect(404);
+        const write = await internal(none).post(`${INTERNAL}/records/${randomUUID()}`).set(withKey(K1)).expect(404);
+        expect(why(ping.body)).toEqual(why(unknown.body));
+        expect(why(write.body)).toEqual(why(unknown.body));
+        // Nest's own words, with the path as sent.
+        expect(ping.body.path).toBe(`${INTERNAL}/ping`);
+        await http(none).get(`${INTERNAL}/ping`).set(withKey(K1)).expect(404);
+        // The rest of the API is unaffected.
+        await http(none).get('/health').expect(200);
+      });
+    });
+
+    it('(h) a 16-byte key → the API refuses to start', async () => {
+      await expect(boot({ current: randomBytes(12).toString('base64').slice(0, 16) })).rejects.toThrow(
+        /WEBSITE_SERVICE_KEY must be at least 32 bytes/,
+      );
+    });
+  });
+
+  describe('service_key_rotation_without_downtime (scenario 33)', () => {
+    it('step 1: K1 and K2 both work; step 3: K2 works and K1 → 401; no session is touched', async () => {
+      let cookie = '';
+      const ids: string[] = [];
+
+      // Step 1 — the API gets WEBSITE_SERVICE_KEY_NEXT = K2 and redeploys. A user signs in on it.
+      const step1 = await boot({ current: K1, next: K2 });
+      try {
+        cookie = await signedInCookie(step1);
+        ids.push(...userIds.splice(0));
+        await internal(step1).get(`${INTERNAL}/ping`).set(withKey(K1)).expect(200);
+        // Step 2 — the website switches to K2: still accepted.
+        await internal(step1).get(`${INTERNAL}/ping`).set(withKey(K2)).expect(200);
+        await internal(step1).get(`${INTERNAL}/ping`).set(withKey('wrong-key')).expect(401);
+      } finally {
+        await step1.close();
+      }
+
+      // Step 3 — K2 moves into WEBSITE_SERVICE_KEY, …_NEXT is cleared, the API redeploys.
+      const step3 = await boot({ current: K2 });
+      try {
+        await internal(step3).get(`${INTERNAL}/ping`).set(withKey(K2)).expect(200);
+        const old = await internal(step3).get(`${INTERNAL}/ping`).set(withKey(K1)).expect(401);
+        expect(old.body).toMatchObject({ error: ErrorCode.SERVICE_KEY_INVALID });
+        // No ERP user is signed out by any of it.
+        await http(step3).get('/auth/me').set('Cookie', cookie).expect(200);
+      } finally {
+        userIds.push(...ids);
+        await removeUsers(step3);
+        await step3.close();
+      }
     });
   });
 });
