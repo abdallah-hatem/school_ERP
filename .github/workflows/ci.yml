@@ -52,6 +52,85 @@ jobs:
             echo "docs_only=false" >> "$GITHUB_OUTPUT"
           fi
 
+  # Early signal (owner, 2026-12-03): only the tests this PR added or changed, plus the unit tests
+  # related to its changed source files (scripts/changed-tests.mjs), in a few minutes instead of the
+  # full run's 15–25. Advisory: not required by branch protection, and no job `needs:` it — the full
+  # jobs below run in parallel, skip nothing, and are what merging needs. Smoke specs are not in it.
+  changed-tests:
+    name: Changed tests (fast)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Writes .changed-tests/plan.json; `any` is false when there is nothing to run (the job then
+      # passes here), `e2e` is true when API e2e files changed (Postgres and Chromium are prepared).
+      - name: Pick the tests
+        id: select
+        run: node scripts/changed-tests.mjs select "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}"
+
+      - uses: pnpm/action-setup@v4
+        if: steps.select.outputs.any == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.select.outputs.any == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Turbo cache
+        if: steps.select.outputs.any == 'true'
+        uses: actions/cache@v4
+        with:
+          path: .turbo/cache
+          key: turbo-changed-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            turbo-changed-${{ runner.os }}-
+            turbo-checks-${{ runner.os }}-
+
+      - name: Install
+        if: steps.select.outputs.any == 'true'
+        run: pnpm install --frozen-lockfile
+
+      # The only build the tests need: api, web and website read @school-erp/shared from its dist.
+      - name: Build shared
+        if: steps.select.outputs.any == 'true'
+        run: pnpm turbo run build --filter=@school-erp/shared
+
+      - name: Create and migrate school_erp_e2e_ci
+        if: steps.select.outputs.e2e == 'true'
+        run: scripts/e2e-db.sh ci
+
+      - name: Playwright browser cache (API)
+        if: steps.select.outputs.e2e == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-api-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Install Chromium headless shell (contract PDFs)
+        if: steps.select.outputs.e2e == 'true'
+        run: pnpm --filter api exec playwright-core install --with-deps chromium-headless-shell
+
+      - name: Run the changed tests
+        if: steps.select.outputs.any == 'true'
+        run: node scripts/changed-tests.mjs run
+        env:
+          DATABASE_URL: ${{ env.E2E_PG_URL }}/school_erp_e2e_ci?schema=public
+
   checks:
     # Branch protection requires this job by name — don't rename it.
     name: Lint, typecheck, unit tests, module rules

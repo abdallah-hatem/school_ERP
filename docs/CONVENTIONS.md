@@ -326,6 +326,9 @@ browser from a fully loaded list.
   screenshots.
 - The body ends with a **Log entry**: two or three lines for the build log — what changed, decisions
   taken, anything left open.
+- **`Changed tests (fast)` reports first** (owner, 2026-12-03): within a few minutes it says whether
+  the PR's new or changed tests pass (Where tests run). Fix a failure there without waiting for the
+  full run. It is an early signal only: merging still needs every full check green.
 - **Merging (CLAUDE.md rule 5, 2026-11-20):** into `dev`, the owner or Claude on his behalf — green
   CI and a `CODEOWNERS` approval. Claude merges its own checked PRs with the admin bypass, and
   reviews, approves and merges other contributors' PRs when clean. `testing`, `production` and
@@ -346,6 +349,25 @@ team as usual. **On the owner's machine they run on GitHub CI only** (owner, 202
 refuse to start there unless `GITHUB_ACTIONS=true` — which also covers every Claude agent on that
 machine. A failure is fixed from CI's logs and artifacts. Review screenshots come from a short headless
 capture script on a throwaway stack, not the suites.
+
+**A fast early run of the PR's own tests** (owner, 2026-12-03). A PR's new or changed tests used to
+run for the first time in the full CI (15–25 minutes), so one small mistake in a test cost a whole
+cycle. The `Changed tests (fast)` job (`scripts/changed-tests.mjs`) reports in a few minutes. It
+diffs the PR against its base and runs, per package:
+
+- every added or changed test file: API unit (`apps/api/src/**/*.spec.ts`), API e2e
+  (`apps/api/test/*.e2e-spec.ts`, on a Postgres service set up like the API e2e job's), web and
+  website (`src/**/*.test.ts(x)`) and shared (`*.spec.ts`);
+- plus the unit tests that import a changed source file of the same package (`jest
+  --findRelatedTests`, `vitest related`), when 25 source files or fewer changed in that package —
+  above that, only the changed test files. A change in `packages/shared` doesn't pull in api or web
+  tests, and e2e specs run only when they changed themselves;
+- not the smoke specs (they need the whole stack built).
+
+A PR with nothing to run (docs only, config) passes in seconds with "nothing to run". The job
+summary lists each package: what ran, how many files and tests, pass or fail. **It is an early
+signal only.** It runs alongside the full jobs, nothing waits on it and it isn't required; the full
+jobs still run every test, and merging still needs every one of them green. Nothing is skipped.
 
 **Streamed pages: read only after the stream settles** (2026-11-22). Next.js streams a page's content
 after its shell: the content arrives as a hidden copy (`<div hidden id="S:0">`) and React swaps it in
