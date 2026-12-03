@@ -3,6 +3,7 @@ import { DiscoveryService } from '@nestjs/core';
 import { reportError } from '../../common/error-tracking';
 import { JobRunsRepository } from './repositories/job-runs.repository';
 import {
+  JobRunFailedError,
   ScheduledJob,
   type JobDefinition,
   type JobHandler,
@@ -82,12 +83,18 @@ export class JobRunner implements OnModuleInit {
     const startedAt = now();
     // What the failed run threw, for error tracking (the text below is what job_runs keeps).
     let thrown: unknown;
+    // What the run reported it did (its row's `summary`), when it said.
+    let summary: string | null = null;
     // The job's error text, null when it succeeded, 'idle' when it had nothing to do.
     const attempt = async (): Promise<string | null | typeof IDLE> => {
       try {
-        return (await job.handler.run()) === 'idle' ? IDLE : null;
+        const result = await job.handler.run();
+        if (result === 'idle') return IDLE;
+        if (result && typeof result.summary === 'string') summary = result.summary;
+        return null;
       } catch (e) {
         thrown = e;
+        if (e instanceof JobRunFailedError) summary = e.summary;
         return jobErrorText(e);
       }
     };
@@ -116,7 +123,7 @@ export class JobRunner implements OnModuleInit {
       reportError(thrown ?? new Error(error), { tags: { job: name, error_code: 'JOB_FAILED' } });
     }
     try {
-      await this.runs.record({ jobName: name, startedAt, finishedAt: now(), status, error });
+      await this.runs.record({ jobName: name, startedAt, finishedAt: now(), status, error, summary });
     } catch (e) {
       this.logger.error(`Job "${name}": could not record the run`, jobErrorText(e));
     }

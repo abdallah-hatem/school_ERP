@@ -80,6 +80,32 @@ export class FileStorageService {
     }
   }
 
+  /**
+   * Deletes the file a `urlFor` path points at, and **throws when it is there but can't be deleted**
+   * (a disk error, a permission) — for a caller that must know, and retries later (recruitment's
+   * `cv_pending_delete`). A missing file is already gone; a malformed or unsafe address was never a
+   * stored file: both are done, not errors.
+   */
+  async discard(url: string): Promise<void> {
+    const match = /^\/files\/([^/]+)\/([^/]+)$/.exec(url);
+    if (!match || !SAFE_FOLDER.test(match[1]) || !SAFE_NAME.test(match[2])) return;
+    await rm(this.pathFor(match[1], match[2]), { force: true });
+  }
+
+  /**
+   * The files in a folder with when each was last written (empty when the folder doesn't exist yet;
+   * anything that isn't a plain file with a safe name is left out).
+   */
+  async listWithTimes(folder: string): Promise<{ name: string; url: string; modifiedAt: Date }[]> {
+    const out: { name: string; url: string; modifiedAt: Date }[] = [];
+    for (const name of await this.list(folder)) {
+      if (!SAFE_NAME.test(name)) continue;
+      const info = await stat(this.pathFor(folder, name)).catch(() => null);
+      if (info?.isFile()) out.push({ name, url: FileStorageService.urlFor(folder, name), modifiedAt: info.mtime });
+    }
+    return out;
+  }
+
   /** The bytes of the file a `urlFor` path (or a folder and name) points at; null when it isn't there. */
   async read(folder: string, name: string): Promise<Buffer | null> {
     try {

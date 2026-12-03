@@ -371,7 +371,9 @@ export class PipelineService {
 
   private async removeCv(id: string, cvUrl: string): Promise<void> {
     try {
-      await this.files.remove(cvUrl);
+      // `discard` throws when the file is there but won't go (`remove` would hide it and clear the
+      // link anyway, leaving the file behind with nothing to retry it).
+      await this.files.discard(cvUrl);
       await this.repository.clearCv(id);
     } catch (e) {
       // The record is already cleared; the file stays marked (`cv_pending_delete`) for the nightly retry.

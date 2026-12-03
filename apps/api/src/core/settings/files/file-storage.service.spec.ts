@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdtempSync, writeFileSync, mkdirSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ConfigService } from '@nestjs/config';
@@ -51,5 +51,44 @@ describe('FileStorageService.open — the name and disposition', () => {
     ['', 'attachment; filename="file"'],
   ])('contentDisposition(%j) is %s', (name, header) => {
     expect(contentDisposition('attachment', name)).toBe(header);
+  });
+});
+
+/*
+ * What recruitment's retention purge (plan T7) needs from the files: a delete that says when it
+ * failed (the CV stays marked and is retried the next night), and each file's age (the orphan sweep
+ * keeps anything younger than 24 hours).
+ */
+describe('FileStorageService.discard and listWithTimes', () => {
+  const root = mkdtempSync(join(tmpdir(), 'files-discard-spec-'));
+  const folder = join(root, 'recruitment-cvs');
+  mkdirSync(folder);
+  const storage = new FileStorageService(
+    { getOrThrow: () => root } as unknown as ConfigService,
+    { isKnown: () => true } as unknown as FileFolders,
+  );
+
+  it('deletes a stored file; a missing one and a malformed address are done, not errors', async () => {
+    writeFileSync(join(folder, 'a1.pdf'), '%PDF-');
+    await storage.discard('/files/recruitment-cvs/a1.pdf');
+    expect(existsSync(join(folder, 'a1.pdf'))).toBe(false);
+    await expect(storage.discard('/files/recruitment-cvs/a1.pdf')).resolves.toBeUndefined();
+    await expect(storage.discard('/files/recruitment-cvs/../../etc/passwd')).resolves.toBeUndefined();
+    await expect(storage.discard('not a url')).resolves.toBeUndefined();
+  });
+
+  it('throws when the file is there but cannot be deleted (here: a folder in its place)', async () => {
+    mkdirSync(join(folder, 'stuck.pdf'));
+    await expect(storage.discard('/files/recruitment-cvs/stuck.pdf')).rejects.toThrow();
+    expect(existsSync(join(folder, 'stuck.pdf'))).toBe(true);
+  });
+
+  it('lists plain files with their address and last write; a missing folder is empty', async () => {
+    writeFileSync(join(folder, 'old.docx'), 'x');
+    const at = new Date('2027-08-01T00:00:00Z');
+    utimesSync(join(folder, 'old.docx'), at, at);
+    const listed = await storage.listWithTimes('recruitment-cvs');
+    expect(listed).toEqual([{ name: 'old.docx', url: '/files/recruitment-cvs/old.docx', modifiedAt: at }]);
+    expect(await storage.listWithTimes('no-such-folder')).toEqual([]);
   });
 });

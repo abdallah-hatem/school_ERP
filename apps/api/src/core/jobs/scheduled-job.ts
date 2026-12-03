@@ -16,11 +16,46 @@ export interface JobDefinition {
 }
 
 /**
+ * What a run did, in a line for its `job_runs` row (`summary`): counts and ids, never a value it saw
+ * (Errors: ids and codes). E.g. `purged 3; CV files deleted 3; orphan files deleted 1`.
+ */
+export interface JobRunReport {
+  summary: string;
+}
+
+/**
+ * A run that failed but did part of its work: `summary` is kept on its `job_runs` row next to the
+ * error, like a successful run's report.
+ */
+export class JobRunFailedError extends Error {
+  constructor(
+    message: string,
+    readonly summary: string,
+  ) {
+    super(message);
+    this.name = 'JobRunFailedError';
+  }
+}
+
+/**
  * What a job does. Throwing marks the run `failed`; it never reaches the API. Returning `'idle'`
- * says it found nothing to do: the run is not recorded in `job_runs` (a frequent poll).
+ * says it found nothing to do: the run is not recorded in `job_runs` (a frequent poll). Returning a
+ * `JobRunReport` keeps its summary on the run's row.
  */
 export interface JobHandler {
-  run(): Promise<void | 'idle'>;
+  run(): Promise<void | 'idle' | JobRunReport>;
+}
+
+/**
+ * One item's failure for a run's record: the error's kind, its code (Prisma's `P2002`…) and where it
+ * was thrown — not its message, which may quote a value it saw (a title, a name), and the record
+ * keeps ids and codes only (Errors).
+ */
+export function jobFailureText(e: unknown): string {
+  if (!(e instanceof Error)) return 'a non-Error value';
+  const code = (e as { code?: unknown }).code;
+  const frames = (e.stack ?? '').split('\n').filter((l) => l.trimStart().startsWith('at '));
+  return [`${e.name}${typeof code === 'string' ? ` (${code})` : ''}`, ...frames].join('\n');
 }
 
 /**
