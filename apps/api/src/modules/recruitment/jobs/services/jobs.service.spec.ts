@@ -1,0 +1,579 @@
+import { ErrorCode, JobStatus, jobInputSchema, type PermissionKey } from '@school-erp/shared';
+import { BadRequestException } from '@nestjs/common';
+import { CodedException } from '../../../../common/errors/coded.exception';
+import type { AuditRecordInput, AuditService } from '../../../../core/audit';
+import type { AfterCommit } from '../../../../database/transactions';
+import type { RecruitmentAccessService } from '../../access/recruitment-access.service';
+import type { JobScope } from '../jobs.pure';
+import {
+  emptyCounts,
+  type JobData,
+  type JobRow,
+  type JobsRepository,
+} from '../repositories/jobs.repository';
+import { JobsService } from './jobs.service';
+
+/*
+ * The jobs service (plan T2) with its collaborators faked: each edge case the service decides — the
+ * order of the checks, the no-ops, the stale 409's who and when, the questions lock, archiving,
+ * copying and the scope. The database side (row locks, counts, search, the audit rows) is checked by
+ * the API e2e spec `recruitment-jobs.e2e-spec.ts`.
+ */
+
+const DEPT = '11111111-1111-4111-8111-111111111111';
+const PRIMARY = '22222222-2222-4222-8222-222222222222';
+const KG = '33333333-3333-4333-8333-333333333333';
+
+function row(over: Partial<JobRow> = {}): JobRow {
+  return {
+    id: 'job-1',
+    publicId: 'ab12cd34',
+    titleEn: 'Maths teacher',
+    titleAr: 'مدرس رياضيات',
+    departmentId: DEPT,
+    stageId: PRIMARY,
+    jobTitleId: null,
+    employmentType: 'FULL_TIME',
+    openings: 1,
+    deadline: new Date('2027-01-14T00:00:00.000Z'),
+    descriptionEn: 'Teach maths.',
+    descriptionAr: null,
+    requirementsEn: null,
+    requirementsAr: null,
+    status: JobStatus.DRAFT,
+    publishedAt: null,
+    closedAt: null,
+    closedHow: null,
+    archivedAt: null,
+    statusChangedAt: null,
+    createdAt: new Date('2027-01-04T08:00:00.000Z'),
+    updatedAt: new Date('2027-01-04T08:00:00.000Z'),
+    department: { id: DEPT, nameEn: 'Teaching', nameAr: 'التدريس', isActive: true },
+    stage: { id: PRIMARY, nameEn: 'Primary', nameAr: 'ابتدائي', isActive: true, isNoStage: false },
+    jobTitle: null,
+    questions: [
+      {
+        id: 'q1',
+        labelEn: 'Years?',
+        labelAr: 'سنوات؟',
+        type: 'SHORT_TEXT',
+        required: true,
+        sortOrder: 0,
+      },
+    ],
+    createdBy: { name: 'Mona' },
+    updatedBy: { name: 'Mona' },
+    statusChangedBy: null,
+    ...over,
+  };
+}
+
+function setup(
+  opts: {
+    job?: JobRow | null;
+    scope?: JobScope;
+    hasApplications?: boolean;
+    archive?: { inProgress: number; hiredWithoutEmployee: number };
+    now?: string;
+  } = {},
+) {
+  let current = opts.job === undefined ? row() : opts.job;
+  const recorded: AuditRecordInput[] = [];
+  const updates: JobData[] = [];
+  /* eslint-disable @typescript-eslint/require-await -- the fakes answer as the async collaborators do */
+  const repository = {
+    findById: jest.fn(async () => current),
+    lock: jest.fn(async () => current !== null),
+    listItems: jest.fn(async (ids: Record<string, string | null | undefined>) => {
+      const out: Record<string, { exists: boolean; isActive: boolean }> = {};
+      if (ids.departmentId) out.department = { exists: true, isActive: true };
+      if (ids.stageId) out.stage = { exists: true, isActive: ids.stageId !== 'hidden-stage' };
+      if (ids.jobTitleId) out.jobTitle = { exists: ids.jobTitleId !== 'missing', isActive: true };
+      return out;
+    }),
+    hasApplications: jest.fn(async () => opts.hasApplications ?? false),
+    archiveCounts: jest.fn(async () => opts.archive ?? { inProgress: 0, hiredWithoutEmployee: 0 }),
+    applicationCounts: jest.fn(
+      async (ids: string[]) => new Map(ids.map((id) => [id, emptyCounts()])),
+    ),
+    publicIdTaken: jest.fn(async () => false),
+    create: jest.fn(async (publicId: string, data: JobData) =>
+      row({ ...(data as Partial<JobRow>), id: 'job-new', publicId, status: JobStatus.DRAFT }),
+    ),
+    update: jest.fn(async (_id: string, data: JobData) => {
+      updates.push(data);
+      current = row({ ...current!, ...(data as Partial<JobRow>) });
+      return current;
+    }),
+    replaceQuestions: jest.fn(async () => undefined),
+    delete: jest.fn(async () => undefined),
+  } as unknown as JobsRepository;
+  const scopes: Record<string, JobScope> = {};
+  const access = {
+    scope: jest.fn(async (key: PermissionKey) => scopes[key] ?? opts.scope ?? { kind: 'all' }),
+    scopeOfAll: jest.fn(async () => opts.scope ?? { kind: 'all' }),
+    actorId: () => 'user-1',
+    ownContact: async () => null,
+  } as unknown as RecruitmentAccessService;
+  const audit = {
+    record: jest.fn(async (input: AuditRecordInput) => void recorded.push(input)),
+  } as unknown as AuditService;
+  const afterCommit = {
+    inTransaction: <T>(fn: () => Promise<T>) => fn(),
+  } as unknown as AfterCommit;
+  /* eslint-enable @typescript-eslint/require-await */
+  const service = new JobsService(repository, access, audit, afterCommit);
+  jest.spyOn(service, 'now').mockReturnValue(new Date(opts.now ?? '2027-01-05T08:00:00.000Z'));
+  return { service, repository, recorded, updates };
+}
+
+async function refusal(p: Promise<unknown>): Promise<CodedException> {
+  try {
+    await p;
+  } catch (e) {
+    if (e instanceof CodedException) return e;
+    throw e;
+  }
+  throw new Error('expected a refusal');
+}
+
+const written = (recorded: AuditRecordInput[]) =>
+  recorded.filter((r) => JSON.stringify(r.before) !== JSON.stringify(r.after));
+
+describe('JobsService — publish (F1)', () => {
+  it('E1 — publish with a past deadline: 400 JOB_DEADLINE_PASSED, stays Draft', async () => {
+    const { service, updates } = setup({ now: '2027-01-15T08:00:00.000Z' });
+    const e = await refusal(service.publish('job-1'));
+    expect(e.code).toBe(ErrorCode.JOB_DEADLINE_PASSED);
+    expect(e.getStatus()).toBe(400);
+    expect(updates).toEqual([]);
+  });
+
+  it('E2 — no description in either language: 400 VALIDATION_FAILED naming descriptionEn / descriptionAr', async () => {
+    const { service } = setup({ job: row({ descriptionEn: null }) });
+    await expect(service.publish('job-1')).rejects.toBeInstanceOf(BadRequestException);
+    try {
+      await service.publish('job-1');
+    } catch (e) {
+      const lines = ((e as BadRequestException).getResponse() as { message: string[] }).message;
+      expect(lines.map((l) => l.split(':')[0])).toEqual(['descriptionEn', 'descriptionAr']);
+    }
+  });
+
+  it('S1 — job_publish_validates_fields_and_deadline: fields first, then the deadline, then Open; a fourth press is a no-op', async () => {
+    const { service, recorded } = setup({
+      job: row({
+        titleAr: '',
+        descriptionEn: null,
+        deadline: new Date('2027-01-10T00:00:00.000Z'),
+      }),
+      now: '2027-01-11T08:00:00.000Z',
+    });
+    await expect(service.publish('job-1')).rejects.toBeInstanceOf(BadRequestException);
+    const fixed = setup({
+      job: row({ deadline: new Date('2027-01-10T00:00:00.000Z') }),
+      now: '2027-01-11T08:00:00.000Z',
+    });
+    expect((await refusal(fixed.service.publish('job-1'))).code).toBe(
+      ErrorCode.JOB_DEADLINE_PASSED,
+    );
+    const ok = setup({
+      job: row({ deadline: new Date('2027-01-11T00:00:00.000Z') }),
+      now: '2027-01-11T08:00:00.000Z',
+    });
+    const published = await ok.service.publish('job-1');
+    expect(published.status).toBe(JobStatus.OPEN);
+    expect(published.publishedAt).toBe('2027-01-11T08:00:00.000Z');
+    expect(written(ok.recorded).map((r) => r.action)).toEqual(['recruitment.job.publish']);
+    await ok.service.publish('job-1');
+    expect(written(ok.recorded)).toHaveLength(1);
+    expect(recorded).toEqual([]);
+  });
+
+  it('E3 — publish twice: the second is 200 with no change and no entry', async () => {
+    const { service, updates, recorded } = setup({ job: row({ status: JobStatus.OPEN }) });
+    const job = await service.publish('job-1');
+    expect(job.status).toBe(JobStatus.OPEN);
+    expect(updates).toEqual([]);
+    expect(written(recorded)).toEqual([]);
+    expect(recorded.map((r) => r.action)).toEqual(['recruitment.job.publish']);
+  });
+
+  it('publishing an archived job: 409 JOB_ARCHIVED', async () => {
+    const { service } = setup({ job: row({ status: JobStatus.ARCHIVED }) });
+    expect((await refusal(service.publish('job-1'))).code).toBe(ErrorCode.JOB_ARCHIVED);
+  });
+});
+
+describe('JobsService — stale actions', () => {
+  it('publishing a job someone else closed meanwhile: 409 JOB_STATUS_CHANGED with who and when', async () => {
+    const { service } = setup({
+      job: row({
+        status: JobStatus.CLOSED,
+        closedAt: new Date('2027-01-06T09:00:00.000Z'),
+        closedHow: 'BY_HAND',
+        statusChangedAt: new Date('2027-01-06T09:00:00.000Z'),
+        statusChangedBy: { name: 'Karim' },
+      }),
+    });
+    const e = await refusal(service.publish('job-1'));
+    expect(e.code).toBe(ErrorCode.JOB_STATUS_CHANGED);
+    expect(e.getStatus()).toBe(409);
+    expect(e.params).toEqual({
+      status: JobStatus.CLOSED,
+      by: 'Karim',
+      byKind: 'person',
+      at: '2027-01-06T09:00:00.000Z',
+    });
+  });
+
+  it('a status changed by the system (the deadline close) names "System"', async () => {
+    const { service } = setup({
+      job: row({
+        status: JobStatus.CLOSED,
+        closedAt: new Date('2027-01-14T21:59:59.999Z'),
+        closedHow: 'DEADLINE',
+        statusChangedAt: new Date('2027-01-14T22:05:00.000Z'),
+      }),
+    });
+    expect((await refusal(service.publish('job-1'))).params).toMatchObject({
+      by: 'System',
+      byKind: 'system',
+    });
+  });
+
+  it('archiving an Open job (the screen still showed it Closed): 409 JOB_STATUS_CHANGED', async () => {
+    const { service } = setup({ job: row({ status: JobStatus.OPEN, deadline: null }) });
+    expect((await refusal(service.archive('job-1'))).code).toBe(ErrorCode.JOB_STATUS_CHANGED);
+  });
+
+  it('archiving an Open job past its deadline: 409 JOB_CLOSE_FIRST, not a stale-status message', async () => {
+    const { service, updates } = setup({
+      job: row({ status: JobStatus.OPEN }),
+      now: '2027-01-15T08:00:00.000Z',
+    });
+    const e = await refusal(service.archive('job-1'));
+    expect([e.code, e.getStatus()]).toEqual([ErrorCode.JOB_CLOSE_FIRST, 409]);
+    expect(updates).toEqual([]);
+  });
+});
+
+describe('JobsService — close and reopen', () => {
+  it('close by hand: closed at = now, how = by hand; close again: no-op', async () => {
+    const { service, recorded } = setup({ job: row({ status: JobStatus.OPEN, deadline: null }) });
+    const closed = await service.close('job-1');
+    expect(closed.closedAt).toBe('2027-01-05T08:00:00.000Z');
+    expect(closed.closedHow).toBe('BY_HAND');
+    await service.close('job-1');
+    expect(written(recorded).map((r) => r.action)).toEqual(['recruitment.job.close']);
+  });
+
+  it('G-11 — closing by hand after midnight past the deadline keeps the deadline day’s end', async () => {
+    const { service } = setup({
+      job: row({ status: JobStatus.OPEN }),
+      now: '2027-01-14T22:02:00.000Z', // 15 Jan 00:02 Cairo
+    });
+    const closed = await service.close('job-1');
+    expect(closed.closedAt).toBe('2027-01-14T21:59:59.999Z');
+    expect(closed.closedHow).toBe('DEADLINE');
+  });
+
+  it('E4 — reopen keeping the passed deadline: 400 JOB_DEADLINE_PASSED; with a new one: Open, closed-at cleared', async () => {
+    const job = row({
+      status: JobStatus.CLOSED,
+      closedAt: new Date('2027-01-14T21:59:59.999Z'),
+      closedHow: 'DEADLINE',
+    });
+    const { service } = setup({ job, now: '2027-01-20T08:00:00.000Z' });
+    expect((await refusal(service.reopen('job-1', { deadline: '2027-01-14' }))).code).toBe(
+      ErrorCode.JOB_DEADLINE_PASSED,
+    );
+    const reopened = await service.reopen('job-1', { deadline: '2027-01-31' });
+    expect(reopened.status).toBe(JobStatus.OPEN);
+    expect(reopened.deadline).toBe('2027-01-31');
+    expect(reopened.closedAt).toBeNull();
+    expect(reopened.closedHow).toBeNull();
+  });
+
+  it('S4 — reopen_closed_job_needs_a_valid_deadline: a cleared deadline also reopens', async () => {
+    const { service } = setup({
+      job: row({
+        status: JobStatus.CLOSED,
+        closedAt: new Date('2027-06-30T20:59:59.999Z'),
+        closedHow: 'DEADLINE',
+      }),
+      now: '2027-07-05T08:00:00.000Z',
+    });
+    expect((await service.reopen('job-1', { deadline: null })).status).toBe(JobStatus.OPEN);
+  });
+
+  it('E3 — reopen twice: the second is a no-op (even with another deadline)', async () => {
+    const { service, updates } = setup({ job: row({ status: JobStatus.OPEN }) });
+    await service.reopen('job-1', { deadline: '2027-01-01' });
+    expect(updates).toEqual([]);
+  });
+});
+
+describe('JobsService — archive (G-1)', () => {
+  const closed = () =>
+    row({
+      status: JobStatus.CLOSED,
+      closedAt: new Date('2027-01-20T08:00:00.000Z'),
+      closedHow: 'BY_HAND',
+    });
+
+  it('E5 — 2 in Interview: 409 JOB_HAS_OPEN_APPLICATIONS count 2', async () => {
+    const { service } = setup({
+      job: closed(),
+      archive: { inProgress: 2, hiredWithoutEmployee: 0 },
+    });
+    const e = await refusal(service.archive('job-1'));
+    expect([e.code, e.params]).toEqual([ErrorCode.JOB_HAS_OPEN_APPLICATIONS, { count: 2 }]);
+  });
+
+  it('E6 — a hire without an employee record: 409 JOB_HAS_HIRES_WITHOUT_EMPLOYEE count 1; then archived', async () => {
+    const refused = setup({ job: closed(), archive: { inProgress: 0, hiredWithoutEmployee: 1 } });
+    const e = await refusal(refused.service.archive('job-1'));
+    expect([e.code, e.params]).toEqual([ErrorCode.JOB_HAS_HIRES_WITHOUT_EMPLOYEE, { count: 1 }]);
+    const ok = setup({ job: closed() });
+    const archived = await ok.service.archive('job-1');
+    expect(archived.status).toBe(JobStatus.ARCHIVED);
+    expect(archived.archivedAt).toBe('2027-01-05T08:00:00.000Z');
+    // Archived: fully read-only.
+    expect((await refusal(ok.service.update('job-1', { titleEn: 'x' }))).code).toBe(
+      ErrorCode.JOB_ARCHIVED,
+    );
+    expect((await refusal(ok.service.reopen('job-1', { deadline: null }))).code).toBe(
+      ErrorCode.JOB_ARCHIVED,
+    );
+    expect(() => ok.service.assertNotArchived(archived as never)).toThrow(CodedException);
+  });
+});
+
+describe('JobsService — edit', () => {
+  it('E9 — add a question after the first application: 409 JOB_QUESTIONS_LOCKED; a label fix is saved', async () => {
+    const { service, repository } = setup({
+      job: row({ status: JobStatus.OPEN }),
+      hasApplications: true,
+    });
+    const add = [
+      {
+        id: 'q1',
+        labelEn: 'Years?',
+        labelAr: 'سنوات؟',
+        type: 'SHORT_TEXT' as const,
+        required: true,
+      },
+      { labelEn: 'New', labelAr: 'جديد', type: 'YES_NO' as const, required: false },
+    ];
+    expect((await refusal(service.update('job-1', { questions: add }))).code).toBe(
+      ErrorCode.JOB_QUESTIONS_LOCKED,
+    );
+    const fix = [
+      {
+        id: 'q1',
+        labelEn: 'Years of teaching?',
+        labelAr: 'سنوات؟',
+        type: 'SHORT_TEXT' as const,
+        required: true,
+      },
+    ];
+    await service.update('job-1', { questions: fix });
+    expect(repository.replaceQuestions).toHaveBeenCalledWith('job-1', [
+      expect.objectContaining({ id: 'q1', labelEn: 'Years of teaching?' }),
+    ]);
+  });
+
+  it('a question id from another job: 400', async () => {
+    const { service } = setup();
+    await expect(
+      service.update('job-1', {
+        questions: [
+          { id: 'not-ours', labelEn: 'x', labelAr: 'س', type: 'SHORT_TEXT', required: false },
+        ],
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('save twice: the second changes nothing and writes no entry', async () => {
+    const { service, updates, recorded } = setup();
+    await service.update('job-1', { titleEn: 'Maths teacher', openings: 1 });
+    expect(updates).toEqual([]);
+    expect(written(recorded)).toEqual([]);
+    expect(recorded.map((r) => r.action)).toEqual(['recruitment.job.update']);
+  });
+
+  it('a published job keeps what publishing needs: clearing its only description is 400', async () => {
+    const { service } = setup({ job: row({ status: JobStatus.OPEN }) });
+    await expect(service.update('job-1', { descriptionEn: null })).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+  });
+
+  it('an Open job’s deadline can’t move into the past', async () => {
+    const { service } = setup({
+      job: row({ status: JobStatus.OPEN }),
+      now: '2027-01-10T08:00:00.000Z',
+    });
+    expect((await refusal(service.update('job-1', { deadline: '2027-01-09' }))).code).toBe(
+      ErrorCode.JOB_DEADLINE_PASSED,
+    );
+  });
+
+  it('long texts are recorded as fingerprints, never the text', async () => {
+    const { service, recorded } = setup();
+    await service.update('job-1', { descriptionEn: 'A secret-free but long description.' });
+    const after = recorded[0].after as Record<string, unknown>;
+    expect(after.descriptionEn).toMatch(/^#[0-9a-f]{12}$/);
+    expect(JSON.stringify(recorded)).not.toContain('long description');
+  });
+});
+
+describe('JobsService — hidden list items (G-20)', () => {
+  it('E10c — a hidden stage on a new job: 400 LIST_ITEM_HIDDEN; a missing job title: 400', async () => {
+    const { service } = setup();
+    const input = { ...jobInputSchema.parse({ titleEn: 'x' }), stageId: 'hidden-stage' };
+    expect((await refusal(service.create(input))).code).toBe(ErrorCode.LIST_ITEM_HIDDEN);
+    const missing = jobInputSchema.parse({ titleEn: 'x' });
+    expect((await refusal(service.create({ ...missing, jobTitleId: 'missing' }))).code).toBe(
+      ErrorCode.FOREIGN_KEY_VIOLATION,
+    );
+  });
+
+  it('E10c — a job keeping a stage hidden since saves; changing to a hidden one is refused', async () => {
+    const { service, repository } = setup({
+      job: row({
+        stage: { id: PRIMARY, nameEn: 'P', nameAr: 'ب', isActive: false, isNoStage: false },
+      }),
+    });
+    await service.update('job-1', { titleEn: 'Maths teacher (Grade 4)' });
+    expect(repository.listItems).toHaveBeenLastCalledWith({
+      departmentId: undefined,
+      stageId: undefined,
+      jobTitleId: undefined,
+    });
+    expect((await refusal(service.update('job-1', { stageId: 'hidden-stage' }))).code).toBe(
+      ErrorCode.LIST_ITEM_HIDDEN,
+    );
+  });
+});
+
+describe('JobsService — delete and copy', () => {
+  it('E8 — delete an Open job: 409 JOB_NOT_DRAFT; a draft is deleted with one entry', async () => {
+    const open = setup({ job: row({ status: JobStatus.OPEN }) });
+    expect((await refusal(open.service.remove('job-1'))).code).toBe(ErrorCode.JOB_NOT_DRAFT);
+    const draft = setup();
+    await draft.service.remove('job-1');
+    expect(draft.repository.delete).toHaveBeenCalledWith('job-1');
+    expect(draft.recorded.map((r) => r.action)).toEqual(['recruitment.job.delete']);
+  });
+
+  it('G-17 / G-20 — a copy leaves a stage, department or job title hidden since empty', async () => {
+    const { service, repository } = setup({
+      job: row({
+        jobTitleId: 'jt-1',
+        department: { id: DEPT, nameEn: 'T', nameAr: 'ت', isActive: false },
+        stage: { id: PRIMARY, nameEn: 'P', nameAr: 'ب', isActive: false, isNoStage: false },
+        jobTitle: { id: 'jt-1', nameEn: 'Teacher', nameAr: 'معلم', isActive: false },
+      }),
+    });
+    await service.copy('job-1');
+    const [, data] = (repository.create as jest.Mock).mock.calls[0] as [string, JobData];
+    expect(data).toMatchObject({
+      departmentId: null,
+      stageId: null,
+      jobTitleId: null,
+      titleEn: 'Maths teacher',
+    });
+    // The source is only read: no row lock.
+    expect(repository.lock).not.toHaveBeenCalled();
+  });
+
+  it('G-17 — a copy keeps the visible ones', async () => {
+    const { service, repository } = setup({
+      job: row({
+        jobTitleId: 'jt-1',
+        jobTitle: { id: 'jt-1', nameEn: 'Teacher', nameAr: 'معلم', isActive: true },
+      }),
+    });
+    await service.copy('job-1');
+    const [, data] = (repository.create as jest.Mock).mock.calls[0] as [string, JobData];
+    expect(data).toMatchObject({ departmentId: DEPT, stageId: PRIMARY, jobTitleId: 'jt-1' });
+  });
+
+  it('E10b / G-17 — copy an Open job with a deadline, and an Archived one: drafts with every field but the deadline', async () => {
+    for (const status of [JobStatus.OPEN, JobStatus.ARCHIVED]) {
+      const { service, repository, recorded } = setup({ job: row({ status }) });
+      const copy = await service.copy('job-1');
+      expect(copy.status).toBe(JobStatus.DRAFT);
+      expect(copy.deadline).toBeNull();
+      expect(copy.publishedAt).toBeNull();
+      const [, data, questions] = (repository.create as jest.Mock).mock.calls[0] as [
+        string,
+        JobData,
+        unknown[],
+      ];
+      expect(data).toMatchObject({
+        titleEn: 'Maths teacher',
+        departmentId: DEPT,
+        stageId: PRIMARY,
+        deadline: null,
+        openings: 1,
+      });
+      expect(questions).toEqual([
+        { labelEn: 'Years?', labelAr: 'سنوات؟', type: 'SHORT_TEXT', required: true },
+      ]);
+      expect(recorded[0]).toMatchObject({
+        action: 'recruitment.job.copy',
+        after: expect.objectContaining({ copiedFrom: 'Maths teacher' }),
+      });
+    }
+  });
+});
+
+describe('JobsService — scope (§2)', () => {
+  it('E10 — a job outside the caller’s stages: 404 JOB_NOT_FOUND on read and write', async () => {
+    const { service } = setup({ scope: { kind: 'stages', stageIds: [KG] } });
+    expect((await refusal(service.get('job-1'))).code).toBe(ErrorCode.JOB_NOT_FOUND);
+    expect((await refusal(service.publish('job-1'))).getStatus()).toBe(404);
+    expect((await refusal(service.copy('job-1'))).code).toBe(ErrorCode.JOB_NOT_FOUND);
+  });
+
+  it('E10 — a job with no stage is outside every stage scope', async () => {
+    const { service } = setup({
+      job: row({ stageId: null, stage: null }),
+      scope: { kind: 'stages', stageIds: [PRIMARY] },
+    });
+    expect((await refusal(service.get('job-1'))).code).toBe(ErrorCode.JOB_NOT_FOUND);
+  });
+
+  it('a stage-scoped manager can’t move a job’s stage out of their reach (404), nor clear it', async () => {
+    const { service, updates } = setup({ scope: { kind: 'stages', stageIds: [PRIMARY] } });
+    expect((await refusal(service.update('job-1', { stageId: KG }))).code).toBe(
+      ErrorCode.JOB_NOT_FOUND,
+    );
+    expect((await refusal(service.update('job-1', { stageId: null }))).code).toBe(
+      ErrorCode.JOB_NOT_FOUND,
+    );
+    expect(updates).toEqual([]);
+  });
+
+  it('a stage-scoped manager can’t create a job outside their stages', async () => {
+    const { service } = setup({ scope: { kind: 'stages', stageIds: [PRIMARY] } });
+    expect((await refusal(service.create(jobInputSchema.parse({ stageId: KG })))).code).toBe(
+      ErrorCode.JOB_NOT_FOUND,
+    );
+    expect((await refusal(service.create(jobInputSchema.parse({})))).code).toBe(
+      ErrorCode.JOB_NOT_FOUND,
+    );
+    await expect(service.create(jobInputSchema.parse({ stageId: PRIMARY }))).resolves.toMatchObject(
+      { status: JobStatus.DRAFT },
+    );
+  });
+
+  it('unknown id: 404 JOB_NOT_FOUND', async () => {
+    const { service } = setup({ job: null });
+    expect((await refusal(service.get('nope'))).code).toBe(ErrorCode.JOB_NOT_FOUND);
+    expect((await refusal(service.close('nope'))).code).toBe(ErrorCode.JOB_NOT_FOUND);
+  });
+});

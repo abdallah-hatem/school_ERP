@@ -20,36 +20,39 @@ will be built unless the owner or the school's HR changes them.
 
 ## Job posts
 
-- **GUESS** — A job post has: a title (English and Arabic, both required), a department, optionally a
+- **GUESS** (enforced, plan T2, 2026-12-03) — A job post has: a title (English and Arabic, both required), a department, optionally a
   stage (where the job is) and a job title, the employment type (full-time or part-time 4, 3 or 2
   days), the number of openings (shown on the website), an optional deadline, a description and
   requirements in English and/or Arabic, and up to 10 questions for applicants (short answer, long
   answer or yes/no; required or optional).
-- **DECIDED** (lead, 2026-12-03) — A stage, department or job title hidden later stays on the jobs
+- **DECIDED** (lead, 2026-12-03; enforced, plan T2) — A stage, department or job title hidden later stays on the jobs
   that have it; new jobs can't pick a hidden one. One in use by a job can't be deleted, only hidden
   (the rule for every list, §3).
 - **GUESS** — Descriptions are **plain text**: paragraphs, and lines starting with "- " shown as
   bullets. No bold or links for now. A description in only one language is shown in that language on
   both language versions of the website.
-- **GUESS** — A job is **Draft** (not on the website) → **Open** (on the website) → **Closed** (off
+- **GUESS** (enforced, plan T2, 2026-12-03) — A job is **Draft** (not on the website) → **Open** (on the website) → **Closed** (off
   the list; HR keeps working its applications) → **Archived**. A closed job can be reopened (with a
   deadline that hasn't passed, or none). A draft can be deleted.
-- **DECIDED** (lead, 2026-12-03) — A closed job can be archived only when **every application is
+- **DECIDED** (lead, 2026-12-03; enforced, plan T2) — A closed job can be archived only when **every application is
   decided** and **every hired applicant has their employee record** (otherwise the screen says how
   many and why). An archived job is **fully read-only**: no edits, moves, notes, ratings or
   reopening.
-- **DECIDED** (lead, 2026-12-03) — **Any job can be copied**, whatever its status: the copy is a new
-  draft with everything except the deadline (left empty) and the applications (never copied).
+- **DECIDED** (lead, 2026-12-03; enforced, plan T2) — **Any job can be copied**, whatever its status: the copy is a new
+  draft with everything except the deadline (left empty) and the applications (never copied). A
+  stage, department or job title hidden since is left empty on the copy, so HR chooses again
+  (lead, 2026-12-03).
 - **GUESS** — The deadline is the **last day** applications are accepted, until the end of that day
   (Cairo time). The next night the job closes by itself and HR is told. Without a deadline the job
   stays open until HR closes it.
 - **DECIDED** (lead, 2026-12-03) — After it closes, the job's page on the website stays for **30
   days** (Cairo calendar days, counted from the closing) saying it no longer accepts applications,
   then disappears. Reopening the job ends that. A job closed by its deadline counts as closed at the
-  end of its deadline day.
+  end of its deadline day — also when HR closes it by hand after that day, before the night's
+  automatic close (lead, 2026-12-03): HR is then told it closed at its deadline, as usual.
 - **GUESS** — When the job's openings are all filled, its page suggests closing it; nothing closes
   by itself.
-- **GUESS** — Once a job has its first application, its questions can't be added, removed or changed
+- **GUESS** (enforced, plan T2, 2026-12-03) — Once a job has its first application, its questions can't be added, removed or changed
   in type (their wording can still be corrected).
 
 ## Applying (the website)

@@ -1,4 +1,12 @@
 import { Module } from '@nestjs/common';
+import { AuditModule } from '../../core/audit';
+import { PermissionsModule } from '../../core/permissions';
+import { RecruitmentAccessService } from './access/recruitment-access.service';
+import { RecruitmentAuditAccess } from './access/recruitment-audit-access';
+import { RecruitmentContactRepository } from './access/recruitment-contact.repository';
+import { JobsController } from './jobs/controllers/jobs.controller';
+import { JobsRepository } from './jobs/repositories/jobs.repository';
+import { JobsService } from './jobs/services/jobs.service';
 
 /**
  * Recruitment (§12, spec docs/specs/2026-12-03-recruitment.md, plan
@@ -7,9 +15,25 @@ import { Module } from '@nestjs/common';
  * calls `EmployeesService` to create a hired applicant's record; nothing below depends on it
  * (`.dependency-cruiser.cjs`). Accounting stays the top.
  *
- * T1 (foundation) is the data model, keys, settings and words; the services, endpoints and jobs
- * join this module task by task (T2 jobs, T3 the deadline close, T4 intake, T5 the pipeline, T6
- * hired → employee, T7 retention and settings, T9 the website's API).
+ * T1 (foundation) is the data model, keys, settings and words; T2 the job posts. The rest join task
+ * by task (T3 the deadline close, T4 intake, T5 the pipeline, T6 hired → employee, T7 retention and
+ * settings, T9 the website's API).
  */
-@Module({})
+@Module({
+  imports: [PermissionsModule, AuditModule],
+  controllers: [
+    // job posts (T2)
+    JobsController,
+  ],
+  providers: [
+    // who sees which jobs (§2): the job's stage; one's own application (G-6)
+    RecruitmentAccessService,
+    RecruitmentContactRepository,
+    // which recruitment records' audit entries the viewer may read
+    RecruitmentAuditAccess,
+    // job posts (T2)
+    JobsRepository,
+    JobsService,
+  ],
+})
 export class RecruitmentModule {}

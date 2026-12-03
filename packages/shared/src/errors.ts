@@ -287,6 +287,14 @@ export const ErrorCode = {
   JOB_HAS_OPEN_APPLICATIONS: 'JOB_HAS_OPEN_APPLICATIONS',
   /** Archive refused: hired applications without their employee record (G-1). `params.count`. */
   JOB_HAS_HIRES_WITHOUT_EMPLOYEE: 'JOB_HAS_HIRES_WITHOUT_EMPLOYEE',
+  /**
+   * A status action that no longer fits the job's status (the screen was stale: someone else
+   * published, closed or archived it since). `params.status`, `params.by` (a name, or empty for the
+   * system), `params.at` (ISO instant).
+   */
+  JOB_STATUS_CHANGED: 'JOB_STATUS_CHANGED',
+  /** Archive refused on an Open job whose deadline has passed (the nightly close hasn't run): close it first. */
+  JOB_CLOSE_FIRST: 'JOB_CLOSE_FIRST',
   /** Only a draft can be deleted (it never had an application). */
   JOB_NOT_DRAFT: 'JOB_NOT_DRAFT',
   /** After the first application only the questions' labels may change (edge case 7). */

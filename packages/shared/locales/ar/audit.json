@@ -406,7 +406,19 @@
         "perIpPerHour": "عدد الطلبات في الساعة من عنوان إنترنت واحد",
         "perIpEmailPerHour": "عدد الطلبات في الساعة من عنوان واحد بالبريد نفسه"
       }
-    }
+    },
+    "titleEn": "المسمى (بالإنجليزية)",
+    "titleAr": "المسمى (بالعربية)",
+    "employmentType": "نوع التوظيف",
+    "openings": "عدد الشواغر",
+    "deadline": "آخر موعد للتقديم",
+    "descriptionEn": "الوصف (بالإنجليزية)",
+    "descriptionAr": "الوصف (بالعربية)",
+    "requirementsEn": "المتطلبات (بالإنجليزية)",
+    "requirementsAr": "المتطلبات (بالعربية)",
+    "questions": "الأسئلة",
+    "closedHow": "طريقة الإغلاق",
+    "copiedFrom": "منسوخة من"
   },
   "totals": {
     "net": "الصافي",
