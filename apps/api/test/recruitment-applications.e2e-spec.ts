@@ -385,7 +385,7 @@ describe('Recruitment applications — the pipeline (e2e)', () => {
       expect((await reject(id, 'HIRED').expect(409)).body.error).toBe(ErrorCode.APPLICATION_MOVE_NOT_ALLOWED);
     });
 
-    it('E29 / G-1 — on an archived job every write is 409 JOB_ARCHIVED (reopen, note, rating)', async () => {
+    it('E29 / G-1 — on an archived job every write but Delete now is 409 JOB_ARCHIVED (reopen, note, rating)', async () => {
       const job = await openJob();
       const id = await apply(job);
       await withdraw(id, 'NEW').expect(200);
@@ -399,7 +399,97 @@ describe('Recruitment applications — the pipeline (e2e)', () => {
         expect(res.status).toBe(409);
         expect(res.body.error).toBe(ErrorCode.JOB_ARCHIVED);
       }
-      expect((await detail(id)).actions).toEqual({ moves: [], reject: false, withdraw: false, reopen: false, deleteNow: false });
+      // Read-only except Delete now (a privacy request is honoured on any job).
+      expect((await detail(id)).actions).toEqual({ moves: [], reject: false, withdraw: false, reopen: false, deleteNow: true });
+    });
+
+    it('G-1 / E6 — Delete now on an archived job succeeds and is audited; every other write there stays 409 JOB_ARCHIVED', async () => {
+      clock = cairo('2027-05-02T10:00:00');
+      const job = await openJob();
+      const id = await apply(job);
+      await reject(id, 'NEW', 'POSITION_FILLED').expect(200);
+      await http(app).post(`/recruitment/jobs/${job.id}/close`).expect(200);
+      await http(app).post(`/recruitment/jobs/${job.id}/archive`).expect(200);
+      for (const res of [
+        await reopen(id, 'REJECTED'),
+        await move(id, 'REJECTED', 'NEW'),
+        await http(app).post(`/recruitment/applications/${id}/notes`).send({ text: 'x' }),
+        await http(app).put(`/recruitment/applications/${id}/rating`).send({ stars: 2 }),
+        await bulk(job.id, [{ id, fromStage: 'REJECTED' }]),
+      ]) {
+        expect(res.status).toBe(409);
+        expect(res.body.error).toBe(ErrorCode.JOB_ARCHIVED);
+      }
+      const deleted = await as(who.hana, async () =>
+        (await http(app).post(`/recruitment/applications/${id}/delete-now`).send({ reason: 'APPLICANT_REQUEST' }).expect(200)).body.data as Application,
+      );
+      expect(deleted).toMatchObject({ deletionReason: 'APPLICANT_REQUEST', deletedAt: clock.toISOString(), fullName: null });
+      const purge = (await entries(id)).filter((e) => e.action === 'recruitment.application.purge');
+      expect(purge).toHaveLength(1);
+      expect(purge[0].actorId).toBe(who.hana);
+      expect(JSON.stringify(purge[0].changes)).toContain('APPLICANT_REQUEST');
+      expect((await http(app).get(`/recruitment/jobs/${job.id}`).expect(200)).body.data.status).toBe('ARCHIVED');
+    });
+
+    it('a late Reopen after the application was reopened and moved on (even back) → 409 APPLICATION_STAGE_CHANGED with who and when', async () => {
+      clock = cairo('2027-05-03T09:00:00');
+      const job = await openJob();
+      const id = await apply(job);
+      await move(id, 'NEW', 'SHORTLISTED').expect(200);
+      await reject(id, 'SHORTLISTED').expect(200);
+      await reopen(id, 'REJECTED').expect(200);
+      clock = cairo('2027-05-03T11:00:00');
+      await as(who.mona, async () => {
+        await move(id, 'SHORTLISTED', 'INTERVIEW').expect(200);
+        await move(id, 'INTERVIEW', 'SHORTLISTED').expect(200);
+      });
+      // A second tab still showing Rejected presses Reopen.
+      const res = await reopen(id, 'REJECTED').expect(409);
+      expect(res.body.error).toBe(ErrorCode.APPLICATION_STAGE_CHANGED);
+      expect(res.body.params).toEqual({ stage: 'SHORTLISTED', by: 'Mona', at: clock.toISOString() });
+      expect((await actions(id)).filter((a) => a === 'recruitment.application.reopen')).toHaveLength(1);
+    });
+
+    it('a stale 409 on an application nobody has moved yet: `by` is null (the client words it)', async () => {
+      clock = cairo('2027-05-04T09:00:00');
+      const job = await openJob();
+      const id = await apply(job);
+      const res = await reject(id, 'SHORTLISTED').expect(409);
+      expect(res.body.error).toBe(ErrorCode.APPLICATION_STAGE_CHANGED);
+      expect(res.body.data).toEqual({ stage: 'NEW', by: null, at: clock.toISOString() });
+      expect(res.body.params).toEqual({ stage: 'NEW', at: clock.toISOString() });
+    });
+  });
+
+  describe('interview date and place', () => {
+    it('at Interview, a changed date or place updates them with one "changed" entry; the same values stay a no-op', async () => {
+      clock = cairo('2027-05-05T09:00:00');
+      const job = await openJob();
+      const id = await apply(job);
+      await move(id, 'NEW', 'SHORTLISTED').expect(200);
+      await move(id, 'SHORTLISTED', 'INTERVIEW', { interviewAt: '2027-05-10T10:00:00+02:00', interviewPlace: 'Room 12' }).expect(200);
+      const countMoves = async () => (await actions(id)).filter((a) => a === 'recruitment.application.move').length;
+      expect(await countMoves()).toBe(2);
+
+      // The same values again: nothing written.
+      await move(id, 'INTERVIEW', 'INTERVIEW', { interviewAt: '2027-05-10T10:00:00+02:00', interviewPlace: 'Room 12' }).expect(200);
+      expect(await countMoves()).toBe(2);
+
+      // A new time and room.
+      const res = (await move(id, 'INTERVIEW', 'INTERVIEW', { interviewAt: '2027-05-11T12:30:00+02:00', interviewPlace: 'Room 7' }).expect(200)).body
+        .data as Application;
+      expect(res).toMatchObject({ stage: 'INTERVIEW', interviewAt: '2027-05-11T10:30:00.000Z', interviewPlace: 'Room 7' });
+      expect(await countMoves()).toBe(3);
+      const last = (await entries(id)).filter((e) => e.action === 'recruitment.application.move').at(-1)!;
+      const text = JSON.stringify(last.changes);
+      expect(text).toContain('changed');
+      expect(text).not.toContain('Room 7');
+      expect(text).not.toContain('"stage"');
+
+      // Only the place sent: the time stays.
+      const placeOnly = (await move(id, 'INTERVIEW', 'INTERVIEW', { interviewPlace: 'Hall' }).expect(200)).body.data as Application;
+      expect(placeOnly).toMatchObject({ interviewAt: '2027-05-11T10:30:00.000Z', interviewPlace: 'Hall' });
+      expect(await countMoves()).toBe(4);
     });
   });
 
@@ -532,6 +622,34 @@ describe('Recruitment applications — the pipeline (e2e)', () => {
       });
       // The test user (no linked employee) sees everything.
       expect((await listOf(job.id)).total).toBe(1);
+    });
+    it('T5 review — the raw-SQL "all but mine" path: Karim’s summary, people picker and day totals leave out his own application’s entries', async () => {
+      const job = await openJob();
+      const zedName = unique('Zed');
+      const zed = await newUser(zedName, ['hr_officer']);
+      const dbNow = async () => (await db.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`)[0].now;
+      const from = await dbNow();
+      // Only these two entries fall in the window: the website's "received" and Zed's move, both on Karim's own application.
+      const own = await apply(job, { phone: KARIM_PHONE, email: `${unique('karim-own')}@mail.test` });
+      await as(zed, () => move(own, 'NEW', 'SHORTLISTED').expect(200));
+      const to = new Date((await dbNow()).getTime() + 1);
+      const period = `${from.toISOString()}/${to.toISOString()}`;
+
+      const read = async () => ({
+        summary: (await http(app).get('/audit/summary').query({ from: from.toISOString(), to: to.toISOString() }).expect(200)).body
+          .data as { actions: number; people: number },
+        actors: ((await http(app).get('/audit/actors').query({ search: zedName }).expect(200)).body.data as { id: string }[]).map((a) => a.id),
+        days: (await http(app).get('/audit/day-totals').query({ periods: period }).expect(200)).body.data as number[],
+      });
+      const hana = await as(who.hana, read);
+      expect(hana.summary.actions).toBe(2);
+      expect(hana.actors).toContain(zed);
+      expect(hana.days).toEqual([2]);
+
+      const karim = await as(who.karim, read);
+      expect(karim.summary).toMatchObject({ actions: 0, people: 0 });
+      expect(karim.actors).not.toContain(zed);
+      expect(karim.days).toEqual([0]);
     });
   });
 

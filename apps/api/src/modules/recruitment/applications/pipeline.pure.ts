@@ -62,7 +62,11 @@ const NOT_ALLOWED = { kind: 'refuse', code: ErrorCode.APPLICATION_MOVE_NOT_ALLOW
 /** What the server holds when deciding (under the application's row lock). */
 export interface PipelineRow {
   stage: ApplicationStage;
-  /** The stage a decision left (Reopen's target). */
+  /**
+   * The stage the last rejection or withdrawal left (Reopen's target). A reopen keeps it (so a
+   * second Reopen finds the application there: a no-op); any move clears it (so a Reopen sent after
+   * the application was reopened and moved on is stale, not a no-op).
+   */
   decidedFromStage: ApplicationStage | null;
   /** An employee record was created from it (hired only). */
   hasEmployee: boolean;
@@ -82,8 +86,21 @@ function decide(row: PipelineRow, fromStage: ApplicationStage, target: Applicati
   return allowed ? APPLY : NOT_ALLOWED;
 }
 
-/** A move to one of the pipeline's own stages (`MOVES`). Hired → Offer is refused once an employee exists. */
-export function moveOutcome(row: PipelineRow, fromStage: ApplicationStage, to: MoveTargetStage): PipelineOutcome {
+/**
+ * A move to one of the pipeline's own stages (`MOVES`). Hired → Offer is refused once an employee
+ * exists. At Interview, "move to Interview" with a changed date / time or place
+ * (`interviewChanged`) is an edit of the interview — applied from a screen that showed Interview,
+ * stale from one that didn't; with the same values it stays a no-op.
+ */
+export function moveOutcome(
+  row: PipelineRow,
+  fromStage: ApplicationStage,
+  to: MoveTargetStage,
+  interviewChanged = false,
+): PipelineOutcome {
+  if (row.stage === to && to === ApplicationStage.INTERVIEW && interviewChanged) {
+    return row.stage === fromStage ? APPLY : STALE;
+  }
   const outcome = decide(row, fromStage, to, MOVES[row.stage].includes(to));
   if (outcome.kind === 'apply' && row.stage === ApplicationStage.HIRED && row.hasEmployee) {
     return { kind: 'refuse', code: ErrorCode.APPLICATION_HAS_EMPLOYEE };
@@ -101,27 +118,28 @@ export function withdrawOutcome(row: PipelineRow, fromStage: ApplicationStage): 
   return decide(row, fromStage, ApplicationStage.WITHDRAWN, canDecideFrom(row.stage));
 }
 
+/** A reopen's verdict: when it applies, the stage it goes back to. */
+export type ReopenOutcome = Exclude<PipelineOutcome, { kind: 'apply' }> | { kind: 'apply'; to: ApplicationStage };
+
 /**
- * Reopen a Rejected or Withdrawn application, back to the stage it left (`decidedFromStage`). The
- * stage it left is kept after the reopen, so a second click finds the application already there: a
- * no-op. From any other stage (it was moved since) → stale; never decided → not allowed.
+ * Reopen a Rejected or Withdrawn application, back to the stage it left (`decidedFromStage`), with
+ * the stage the screen showed (Rejected or Withdrawn):
+ * - still decided, as the screen showed → back to the stage it left;
+ * - already reopened and not moved since (it sits at the stage it left, which a move would have
+ *   cleared) → a no-op;
+ * - reopened and moved on since, or decided differently → stale (409 naming who and when);
+ * - never decided, from a screen that showed its stage → not allowed.
  */
-export function reopenOutcome(row: PipelineRow, fromStage: ApplicationStage): PipelineOutcome {
-  const decided = row.stage === ApplicationStage.REJECTED || row.stage === ApplicationStage.WITHDRAWN;
-  if (!decided) {
-    if (row.decidedFromStage !== null && row.stage === row.decidedFromStage && isDecisionLeft(fromStage)) return NOOP;
-    return row.stage === fromStage ? NOT_ALLOWED : STALE;
+export function reopenOutcome(row: PipelineRow, fromStage: ApplicationStage): ReopenOutcome {
+  if (isDecisionLeft(row.stage)) {
+    if (row.stage !== fromStage) return STALE;
+    return row.decidedFromStage ? { kind: 'apply', to: row.decidedFromStage } : NOT_ALLOWED;
   }
-  if (row.stage !== fromStage) return STALE;
-  return row.decidedFromStage ? APPLY : NOT_ALLOWED;
+  if (isDecisionLeft(fromStage) && row.decidedFromStage !== null && row.stage === row.decidedFromStage) return NOOP;
+  return row.stage === fromStage ? NOT_ALLOWED : STALE;
 }
 
 const isDecisionLeft = (s: ApplicationStage) => s === ApplicationStage.REJECTED || s === ApplicationStage.WITHDRAWN;
-
-/** Where a reopen goes: the stage the decision left (New for an old row that never recorded one). */
-export function reopenTarget(row: Pick<PipelineRow, 'decidedFromStage'>): ApplicationStage {
-  return row.decidedFromStage ?? ApplicationStage.NEW;
-}
 
 /**
  * "Decided at" after reaching `to` (G-8): set to `now` on reaching Hired, Rejected or Withdrawn;
@@ -133,10 +151,15 @@ export function decidedAtAfter(from: ApplicationStage, to: ApplicationStage, now
   return undefined;
 }
 
-/** What the application's page offers from its stage (the stage table), before permissions. */
+/**
+ * What the application's page offers from its stage (the stage table), before permissions. A deleted
+ * application offers nothing. An archived job is read-only (G-1) **except Delete now** on a rejected
+ * or withdrawn application: a privacy request is honoured on any job (lead, 2026-12-03).
+ */
 export function availableActions(row: PipelineRow & { deleted: boolean; jobArchived: boolean }): ApplicationActions {
-  if (row.deleted || row.jobArchived) return { moves: [], reject: false, withdraw: false, reopen: false, deleteNow: false };
-  const decided = row.stage === ApplicationStage.REJECTED || row.stage === ApplicationStage.WITHDRAWN;
+  const decided = isDecisionLeft(row.stage);
+  if (row.deleted) return { moves: [], reject: false, withdraw: false, reopen: false, deleteNow: false };
+  if (row.jobArchived) return { moves: [], reject: false, withdraw: false, reopen: false, deleteNow: decided };
   return {
     moves: MOVES[row.stage].filter((to) => !(row.stage === ApplicationStage.HIRED && to === ApplicationStage.OFFER && row.hasEmployee)),
     reject: canDecideFrom(row.stage),

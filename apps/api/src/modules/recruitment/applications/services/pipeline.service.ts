@@ -31,9 +31,9 @@ import {
   planBulkReject,
   rejectOutcome,
   reopenOutcome,
-  reopenTarget,
   withdrawOutcome,
   type PipelineOutcome,
+  type ReopenOutcome,
 } from '../pipeline.pure';
 import { ApplicationsRepository, type ApplicationRow, type StageData } from '../repositories/applications.repository';
 import { ApplicationsService } from './applications.service';
@@ -94,34 +94,68 @@ export class PipelineService {
 
   /**
    * One step forward or back (`MOVES`). A move to Interview may set its date and time and place
-   * (left as they were when not sent). Reaching Hired sets "decided at"; Hired → Offer clears it (G-8)
-   * and is refused once an employee record exists (409 `APPLICATION_HAS_EMPLOYEE`).
+   * (left as they were when not sent). At Interview, the same move with a changed date / time or place
+   * edits the interview (one entry, the changed fields as "changed"); with the same values it is a
+   * no-op. Reaching Hired sets "decided at"; Hired → Offer clears it (G-8) and is refused once an
+   * employee record exists (409 `APPLICATION_HAS_EMPLOYEE`). A move clears the stage a past decision
+   * left, so a late Reopen is stale rather than a no-op.
    */
   async move(id: string, input: ApplicationMoveParsed): Promise<Application> {
     return this.afterCommit.inTransaction(async () => {
       const { row } = await this.lockForWrite(id, MANAGE);
-      const outcome = moveOutcome(this.pipelineRow(row), input.fromStage, input.toStage);
+      const interview = this.interviewChange(row, input);
+      const changed = Object.keys(interview.data).length > 0;
+      const outcome = moveOutcome(this.pipelineRow(row), input.fromStage, input.toStage, changed);
       if (!(await this.proceed(row, outcome, 'recruitment.application.move'))) return this.applications.get(id);
+
+      if (row.stage === input.toStage) {
+        // Already at Interview: only its date / time or place change.
+        await this.repository.updateStage(id, interview.data);
+        await this.record('recruitment.application.move', row, interview.before, interview.after);
+        return this.applications.get(id);
+      }
       const now = this.jobs.now();
-      const data: StageData = { stage: input.toStage, ...this.stamp(now) };
+      const data: StageData = { stage: input.toStage, decidedFromStage: null, ...interview.data, ...this.stamp(now) };
       const decidedAt = decidedAtAfter(row.stage, input.toStage, now);
       if (decidedAt !== undefined) data.decidedAt = decidedAt;
-      const interview: Record<string, string> = {};
-      if (input.toStage === ApplicationStage.INTERVIEW) {
-        if (input.interviewAt !== undefined) {
-          data.interviewAt = input.interviewAt ? new Date(input.interviewAt) : null;
-          if (input.interviewAt) interview.interviewAt = 'set';
-        }
-        if (input.interviewPlace !== undefined) {
-          data.interviewPlace = input.interviewPlace ?? null;
-          if (input.interviewPlace) interview.interviewPlace = 'set';
-        }
-      }
+      const set = Object.fromEntries(Object.entries(interview.data).filter(([, v]) => v !== null).map(([k]) => [k, 'set']));
       await this.repository.updateStage(id, data);
-      await this.record('recruitment.application.move', row, { stage: row.stage }, { stage: input.toStage, ...interview });
+      await this.record('recruitment.application.move', row, { stage: row.stage }, { stage: input.toStage, ...set });
       await this.leftNew(row);
       return this.applications.get(id);
     });
+  }
+
+  /**
+   * The interview fields a move to Interview sends that differ from what is stored (undefined = not
+   * sent = unchanged), and how the entry shows them: "set" before when there was a value, "changed"
+   * after (the values themselves stay off the log).
+   */
+  private interviewChange(
+    row: ApplicationRow,
+    input: ApplicationMoveParsed,
+  ): { data: Pick<StageData, 'interviewAt' | 'interviewPlace'>; before: Record<string, string | null>; after: Record<string, string | null> } {
+    const data: Pick<StageData, 'interviewAt' | 'interviewPlace'> = {};
+    const before: Record<string, string | null> = {};
+    const after: Record<string, string | null> = {};
+    if (input.toStage !== ApplicationStage.INTERVIEW) return { data, before, after };
+    if (input.interviewAt !== undefined) {
+      const next = input.interviewAt ? new Date(input.interviewAt) : null;
+      if ((next?.getTime() ?? null) !== (row.interviewAt?.getTime() ?? null)) {
+        data.interviewAt = next;
+        before.interviewAt = row.interviewAt ? 'set' : null;
+        after.interviewAt = next ? 'changed' : null;
+      }
+    }
+    if (input.interviewPlace !== undefined) {
+      const next = input.interviewPlace ?? null;
+      if (next !== row.interviewPlace) {
+        data.interviewPlace = next;
+        before.interviewPlace = row.interviewPlace ? 'set' : null;
+        after.interviewPlace = next ? 'changed' : null;
+      }
+    }
+    return { data, before, after };
   }
 
   /** Reject with a reason (the note required with "other", checked by the schema — G-7). From New to Offer. */
@@ -179,9 +213,11 @@ export class PipelineService {
     return this.afterCommit.inTransaction(async () => {
       const { row } = await this.lockForWrite(id, MANAGE);
       const outcome = reopenOutcome(this.pipelineRow(row), fromStage);
-      if (!(await this.proceed(row, outcome, 'recruitment.application.reopen'))) return this.applications.get(id);
+      if (!(await this.proceed(row, outcome, 'recruitment.application.reopen')) || outcome.kind !== 'apply') {
+        return this.applications.get(id);
+      }
       const now = this.jobs.now();
-      const to = reopenTarget(row);
+      const to = outcome.to;
       await this.repository.updateStage(id, {
         stage: to,
         decidedAt: null,
@@ -212,7 +248,7 @@ export class PipelineService {
       const job = await this.jobs.findInScope(jobId, VIEW, MANAGE);
       await this.repository.lockJobShared(job.id);
       const ids = input.items.map((i) => i.id);
-      await this.repository.lock(ids);
+      await this.repository.lock(ids, job.id);
       const locked = await this.jobs.findInScope(job.id, VIEW, MANAGE);
       if (locked.status === JobStatus.ARCHIVED) throw refused(HttpStatus.CONFLICT, ErrorCode.JOB_ARCHIVED);
       const rows = await this.repository.findForBulk(job.id, ids);
@@ -320,7 +356,8 @@ export class PipelineService {
         throw refused(HttpStatus.CONFLICT, ErrorCode.APPLICATION_MOVE_NOT_ALLOWED);
       }
       const now = this.jobs.now();
-      const { cvUrl } = await this.repository.purge(id, { at: now, reason: input.reason, note: input.note ?? null });
+      const cvUrl = row.cvUrl;
+      await this.repository.purge(id, { at: now, reason: input.reason, note: input.note ?? null, hasCv: cvUrl !== null });
       await this.record(
         'recruitment.application.purge',
         row,
@@ -347,7 +384,7 @@ export class PipelineService {
   /**
    * Reads, scopes and locks one application for a write (see the class): within reach of `key`,
    * `recruitment.applications.view` and any `extraKeys` (else 404); the job's row locked shared, then
-   * the application's for update; one's own → 409 `OWN_APPLICATION`; an archived job → 409
+   * the application's for update — before the archived check (EVENTS.md's rule); one's own → 409 `OWN_APPLICATION`; an archived job → 409
    * `JOB_ARCHIVED`; a deleted application → 409 `APPLICATION_DELETED` (unless `rules` allow them).
    */
   async lockForWrite(
@@ -384,19 +421,22 @@ export class PipelineService {
    * snapshots) but satisfies `@Audited`. Throws the refusal otherwise; a stale screen names who
    * moved it and when (`params.stage`, `params.by`, `params.at`; the same in `data`).
    */
-  private async proceed(row: ApplicationRow, outcome: PipelineOutcome, action: AuditAction): Promise<boolean> {
+  private async proceed(row: ApplicationRow, outcome: PipelineOutcome | ReopenOutcome, action: AuditAction): Promise<boolean> {
     if (outcome.kind === 'apply') return true;
     if (outcome.kind === 'noop') {
       await this.record(action, row, { stage: row.stage }, { stage: row.stage });
       return false;
     }
     if (outcome.kind === 'stale') {
-      const params = {
-        stage: row.stage,
-        by: row.stageChangedBy?.name ?? '',
-        at: (row.stageChangedAt ?? row.appliedAt).toISOString(),
-      };
-      throw CodedException.withData(HttpStatus.CONFLICT, ErrorCode.APPLICATION_STAGE_CHANGED, params, params);
+      // `by` is null when nobody has moved it yet (only the website's submission): the client words it.
+      const by = row.stageChangedBy?.name ?? null;
+      const at = (row.stageChangedAt ?? row.appliedAt).toISOString();
+      throw CodedException.withData(
+        HttpStatus.CONFLICT,
+        ErrorCode.APPLICATION_STAGE_CHANGED,
+        { stage: row.stage, at, ...(by !== null ? { by } : {}) },
+        { stage: row.stage, by, at },
+      );
     }
     throw refused(HttpStatus.CONFLICT, outcome.code);
   }

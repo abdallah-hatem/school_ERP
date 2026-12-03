@@ -36,8 +36,9 @@ will be built unless the owner or the school's HR changes them.
   deadline that hasn't passed, or none). A draft can be deleted.
 - **DECIDED** (lead, 2026-12-03; enforced, plan T2) — A closed job can be archived only when **every application is
   decided** and **every hired applicant has their employee record** (otherwise the screen says how
-  many and why). An archived job is **fully read-only**: no edits, moves, notes, ratings or
-  reopening.
+  many and why). An archived job is **read-only**: no edits, moves, notes, ratings or
+  reopening — **except Delete now** on a rejected or withdrawn application, for a privacy request
+  (lead, 2026-12-03; enforced, plan T5).
 - **DECIDED** (lead, 2026-12-03; enforced, plan T2) — **Any job can be copied**, whatever its status: the copy is a new
   draft with everything except the deadline (left empty) and the applications (never copied). A
   stage, department or job title hidden since is left empty on the copy, so HR chooses again
@@ -165,7 +166,7 @@ will be built unless the owner or the school's HR changes them.
 - **DECIDED** (lead, 2026-12-03; enforced, plan T5) — An HR manager can delete a rejected or withdrawn application
   earlier with **Delete now**, picking the reason: **the applicant's request**, **entered by
   mistake**, or **other** (with a note). The reason shows on the deleted line. It works on an
-  archived job too (a privacy request is honoured on any job; lead's call pending — plan T5).
+  archived job too (a privacy request is honoured on any job; lead, 2026-12-03).
 - **GUESS** (enforced, plan T4, 2026-12-03) — **CVs open only for those who may view applications** of that job, and **each opening is
   recorded** (like contract documents). Word files are only downloaded, never opened in the browser.
   No CV is ever reachable from the website or the internet.

@@ -10,7 +10,6 @@ import {
   planBulkReject,
   rejectOutcome,
   reopenOutcome,
-  reopenTarget,
   withdrawOutcome,
   type BulkRow,
   type PipelineRow,
@@ -98,6 +97,15 @@ describe('what a second click does (spec → What a second click does)', () => {
     expect(moveOutcome(row(S.INTERVIEW), S.SHORTLISTED, S.NEW)).toEqual(STALE);
   });
 
+  it('at Interview, a move to Interview with a changed date or place edits the interview; the same values stay a no-op', () => {
+    expect(moveOutcome(row(S.INTERVIEW), S.INTERVIEW, S.INTERVIEW, true)).toEqual(APPLY);
+    expect(moveOutcome(row(S.INTERVIEW), S.INTERVIEW, S.INTERVIEW, false)).toEqual(NOOP);
+    // The screen still showed Shortlisted while a colleague set another time: reload first.
+    expect(moveOutcome(row(S.INTERVIEW), S.SHORTLISTED, S.INTERVIEW, true)).toEqual(STALE);
+    // Only at Interview: elsewhere the flag changes nothing.
+    expect(moveOutcome(row(S.SHORTLISTED), S.SHORTLISTED, S.INTERVIEW, true)).toEqual(APPLY);
+  });
+
   it('S20 — the colleague did the very same move: a no-op, not a conflict', () => {
     expect(moveOutcome(row(S.INTERVIEW), S.SHORTLISTED, S.INTERVIEW)).toEqual(NOOP);
   });
@@ -111,20 +119,24 @@ describe('what a second click does (spec → What a second click does)', () => {
 
 describe('reopen (G-8)', () => {
   it('S18 — back to the stage it left', () => {
-    const rejected = row(S.REJECTED, { decidedFromStage: S.INTERVIEW });
-    expect(reopenOutcome(rejected, S.REJECTED)).toEqual(APPLY);
-    expect(reopenTarget(rejected)).toBe(S.INTERVIEW);
-    expect(reopenTarget(row(S.WITHDRAWN, { decidedFromStage: S.OFFER }))).toBe(S.OFFER);
+    expect(reopenOutcome(row(S.REJECTED, { decidedFromStage: S.INTERVIEW }), S.REJECTED)).toEqual({ kind: 'apply', to: S.INTERVIEW });
+    expect(reopenOutcome(row(S.WITHDRAWN, { decidedFromStage: S.OFFER }), S.WITHDRAWN)).toEqual({ kind: 'apply', to: S.OFFER });
   });
 
-  it('reopen twice: the second finds it back at the stage it left — a no-op', () => {
+  it('reopen twice: the second finds it back at the stage it left, not moved since — a no-op', () => {
     expect(reopenOutcome(row(S.INTERVIEW, { decidedFromStage: S.INTERVIEW }), S.REJECTED)).toEqual(NOOP);
   });
 
-  it('moved on since the reopen: stale; never decided: not allowed', () => {
-    expect(reopenOutcome(row(S.OFFER, { decidedFromStage: S.INTERVIEW }), S.REJECTED)).toEqual(STALE);
+  it('reopened and moved on since (a move clears the stage it left): stale, even when it came back', () => {
+    expect(reopenOutcome(row(S.OFFER, { decidedFromStage: null }), S.REJECTED)).toEqual(STALE);
+    // Reopened to Interview, moved to Offer, then back to Interview: the late Reopen is stale.
+    expect(reopenOutcome(row(S.INTERVIEW, { decidedFromStage: null }), S.REJECTED)).toEqual(STALE);
+  });
+
+  it('never decided: not allowed; decided the other way since the screen loaded: stale', () => {
     expect(reopenOutcome(row(S.NEW), S.NEW)).toEqual(NOT_ALLOWED);
     expect(reopenOutcome(row(S.WITHDRAWN, { decidedFromStage: S.NEW }), S.REJECTED)).toEqual(STALE);
+    expect(reopenOutcome(row(S.REJECTED), S.REJECTED)).toEqual(NOT_ALLOWED);
   });
 
   it('S17 / S18 / G-8 — decided at: set on reaching a decision, cleared on leaving one, else unchanged', () => {
@@ -162,10 +174,20 @@ describe('the actions an application page offers', () => {
     expect(availableActions({ ...row(S.HIRED), ...base }).moves).toEqual([S.OFFER]);
   });
 
-  it('E29 / G-1 — a deleted application or an archived job offers nothing', () => {
+  it('E29 — a deleted application offers nothing', () => {
     const none = { moves: [], reject: false, withdraw: false, reopen: false, deleteNow: false };
     expect(availableActions({ ...row(S.REJECTED), deleted: true, jobArchived: false })).toEqual(none);
-    expect(availableActions({ ...row(S.WITHDRAWN), deleted: false, jobArchived: true })).toEqual(none);
+  });
+
+  it('G-1 / E6 — an archived job is read-only except Delete now on a rejected or withdrawn application (privacy)', () => {
+    expect(availableActions({ ...row(S.WITHDRAWN), deleted: false, jobArchived: true })).toEqual({
+      moves: [],
+      reject: false,
+      withdraw: false,
+      reopen: false,
+      deleteNow: true,
+    });
+    expect(availableActions({ ...row(S.HIRED, { hasEmployee: true }), deleted: false, jobArchived: true }).deleteNow).toBe(false);
   });
 });
 

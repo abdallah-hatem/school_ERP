@@ -15,7 +15,9 @@ rules below are now enforced by the API:
 - **§12** — Notes are added and never edited or deleted; each person gives and changes (or clears)
   their own 1–5 stars, and the application shows the average and each person's stars.
 - **§12** — Delete now (HR manager) deletes a rejected or withdrawn application at once with its
-  reason; the reason shows on the deleted line. It also works on an archived job (privacy request).
+  reason; the reason shows on the deleted line. It also works on an archived job (privacy request) —
+  the one exception to an archived job being read-only.
+- **§12** — At Interview, a new date and time or place can be saved; the same values change nothing.
 - **§12 / §2** — A person's own application (their linked employee's email or phone) is left out of
   their lists, counts, searches and Activity; opening it is "not found" and acting on it is refused.
   A deleted application, which keeps no email or phone, is nobody's own.

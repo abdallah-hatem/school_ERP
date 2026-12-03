@@ -162,12 +162,16 @@ export class ApplicationsRepository {
     await this.db.$queryRaw`SELECT "id" FROM "recruitment_jobs" WHERE "id" = ${jobId}::uuid FOR SHARE`;
   }
 
-  /** Locks the applications' rows for the rest of the transaction, in id order (two bulk actions never deadlock). */
-  async lock(ids: readonly string[]): Promise<void> {
+  /**
+   * Locks the applications' rows for the rest of the transaction, in id order (two bulk actions never
+   * deadlock) — only those of `jobId` when given (bulk reject never locks another job's rows).
+   */
+  async lock(ids: readonly string[], jobId?: string): Promise<void> {
     if (ids.length === 0) return;
+    const ofJob = jobId ? Prisma.sql`AND "job_id" = ${jobId}::uuid` : Prisma.empty;
     await this.db.$queryRaw`
       SELECT "id" FROM "recruitment_applications"
-      WHERE "id" = ANY(${[...ids]}::uuid[])
+      WHERE "id" = ANY(${[...ids]}::uuid[]) ${ofJob}
       ORDER BY "id"
       FOR UPDATE`;
   }
@@ -354,12 +358,12 @@ export class ApplicationsRepository {
    */
   async purge(
     id: string,
-    data: { at: Date; reason: ApplicationDeletionReason; note: string | null },
-  ): Promise<{ cvUrl: string | null }> {
+    data: { at: Date; reason: ApplicationDeletionReason; note: string | null; hasCv: boolean },
+  ): Promise<void> {
     await this.db.recruitmentApplicationAnswer.deleteMany({ where: { applicationId: id } });
     await this.db.recruitmentApplicationNote.deleteMany({ where: { applicationId: id } });
     await this.db.recruitmentApplicationRating.deleteMany({ where: { applicationId: id } });
-    const row = await this.db.recruitmentApplication.update({
+    await this.db.recruitmentApplication.update({
       where: { id },
       data: {
         fullName: null,
@@ -373,13 +377,9 @@ export class ApplicationsRepository {
         deletedAt: data.at,
         deletionReason: data.reason,
         deletionNote: data.note,
+        cvPendingDelete: data.hasCv,
       },
-      select: { cvUrl: true },
     });
-    if (row.cvUrl) {
-      await this.db.recruitmentApplication.update({ where: { id }, data: { cvPendingDelete: true } });
-    }
-    return { cvUrl: row.cvUrl };
   }
 
   /** The CV file is gone: the link and its details are cleared. */
