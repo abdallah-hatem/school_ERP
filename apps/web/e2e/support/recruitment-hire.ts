@@ -66,6 +66,9 @@ async function hiredApplication(api: Api, job: Job, applicant: { fullName: strin
 // wraps where the skeleton's does.
 const SKELETON_HIRE_JOB = 'Skeleton hire job';
 
+/** A field's label as a pattern that matches it literally ("Basic monthly salary (net)" has brackets). */
+const named = (label: string) => new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+
 /**
  * The hired application the skeleton spec opens Create employee record for
  * (`recruitment-application-employee`): an Open job with one Hired application without a record,
@@ -99,7 +102,7 @@ export async function skeletonHiredApplication(api: Api): Promise<{ id: string }
 
 /** Picks a day in a date field's calendar: the year from its menu, the month by its place, the day. */
 async function pickDate(page: Page, locale: Language, field: string, date: { year: number; monthIndex: number; day: number }) {
-  await page.getByRole('button', { name: new RegExp(t(locale, field)) }).click();
+  await page.getByRole('button', { name: named(t(locale, field)) }).click();
   const picker = page.getByRole('dialog');
   await picker.getByRole('combobox', { name: t(locale, 'ui.form.year') }).click();
   await page.getByRole('option', { name: String(date.year), exact: true }).click();
@@ -143,8 +146,8 @@ export async function checkHire(page: Page, info: TestInfo, locale: Language, ta
     // ── Create employee record: HR's form, pre-filled ───────────────────────
     await hire.getByRole('link', { name: t(locale, 'recruitment.application.employee.create'), exact: true }).click();
     await expect(page.getByRole('heading', { level: 1, name: t(locale, 'recruitment.application.employee.formTitle') })).toBeVisible();
-    const nameEn = page.getByRole('textbox', { name: new RegExp(t(locale, 'employees.fields.nameEn')) });
-    const nameAr = page.getByRole('textbox', { name: new RegExp(t(locale, 'employees.fields.nameAr')) });
+    const nameEn = page.getByRole('textbox', { name: named(t(locale, 'employees.fields.nameEn')) });
+    const nameAr = page.getByRole('textbox', { name: named(t(locale, 'employees.fields.nameAr')) });
     await expect(locale === 'ar' ? nameAr : nameEn).toHaveValue(fullName);
     await expect(locale === 'ar' ? nameEn : nameAr).toHaveValue('');
     await expect(page.getByText(t(locale, 'recruitment.application.employee.hireDateHint'))).toBeVisible();
@@ -153,12 +156,12 @@ export async function checkHire(page: Page, info: TestInfo, locale: Language, ta
 
     // HR completes the rest (§3): the other name, gender, birth and hire dates, salary, bank account.
     await (locale === 'ar' ? nameEn : nameAr).fill(other);
-    await page.getByRole('combobox', { name: new RegExp(t(locale, 'employees.fields.gender')) }).click();
+    await page.getByRole('combobox', { name: named(t(locale, 'employees.fields.gender')) }).click();
     await page.getByRole('option', { name: t(locale, 'common.enums.gender.FEMALE'), exact: true }).click();
     await pickDate(page, locale, 'employees.fields.dateOfBirth', { year: 1992, monthIndex: 3, day: 15 });
     await pickDate(page, locale, 'employees.fields.hireDate', { year: new Date().getFullYear() - 1, monthIndex: 0, day: 15 });
-    await page.getByRole('textbox', { name: new RegExp(t(locale, 'employees.fields.basicSalary')) }).fill('8000');
-    await page.getByRole('textbox', { name: new RegExp(t(locale, 'employees.fields.bankAccountNumber')) }).fill('1234567890');
+    await page.getByRole('textbox', { name: named(t(locale, 'employees.fields.basicSalary')) }).fill('8000');
+    await page.getByRole('textbox', { name: named(t(locale, 'employees.fields.bankAccountNumber')) }).fill('1234567890');
     await page.getByRole('button', { name: t(locale, 'employees.create.submit'), exact: true }).click();
 
     // ── Back on the application: the employee record, linked ────────────────
