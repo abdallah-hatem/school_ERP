@@ -905,6 +905,15 @@ phase live in `docs/build-log/`.
   stages; a hand close past the deadline notifies the same way; resolved on reopen or archive. Failed runs
   record job ids first, never titles.
 
+- 2026-12-04 — Merged into `dev`: **#374 recruitment T10, jobs screens** — Recruitment → Jobs (server-paged,
+  search, status/stage/department filters, order: newest / nearest deadline / title), actions by status with
+  no button that refuses on click (Publish held with what's missing, Archive held by in-progress
+  applications or hires without an employee record), the stale notice with who/when and Reload for every
+  concurrent refusal, the job form (both languages, plain-text preview, up to 10 questions locked after the
+  first application), loading skeletons. Shared: the translator now uses `zero` forms in every language
+  ("No applications"); a disabled switch looks disabled app-wide. Copy link moves to T20/T11; "Reject the
+  remaining N" to T11. The sidebar entry waits for T14.
+
 ## Next up
 
 - **Contracts round 3** (owner, 2026-11-24): fix the rest of the time-walk review's findings (B1 done in
