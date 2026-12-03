@@ -8,6 +8,7 @@ import {
   MAX_VIOLATION_LEVELS,
   MIN_VIOLATION_LEVELS,
   NOTIFICATION_RETENTION_LIMITS,
+  RECRUITMENT_LIMITS,
   type PenaltyEffect,
   type ViolationLevelInput,
   RepetitionWindow,
@@ -141,6 +142,30 @@ export const accountingRulesSchema = z.object({
     }),
 });
 export type AccountingRulesFormValues = z.infer<typeof accountingRulesSchema>;
+
+// ── Recruitment (§12, plan T13) ──────────────────────────────────────────────
+
+const R = RECRUITMENT_LIMITS;
+/** The privacy notice in one language: required, at most 5,000 characters (the API's rule). */
+const notice = z.string().trim().min(1, 'settings.errors.noticeRequired').max(R.privacyNoticeMax, 'settings.errors.noticeMax');
+/** The careers intro in one language: optional ('' = none), at most 1,000 characters. */
+const intro = z.string().trim().max(R.careersIntroMax, 'settings.errors.introMax');
+
+/**
+ * Settings → Recruitment: the same fields and limits as the API's `recruitmentSettingsSchema`, with
+ * the messages as translation keys. The notice version isn't edited: the API makes a new one.
+ */
+export const recruitmentSettingsFormSchema = z.object({
+  privacyNoticeEn: notice,
+  privacyNoticeAr: notice,
+  careersIntroEn: intro,
+  careersIntroAr: intro,
+  retentionMonths: wholeNumber(R.retentionMonthsMin, R.retentionMonthsMax, 'settings.errors.retentionMonths'),
+  captchaEnabled: z.boolean(),
+  perIpPerHour: wholeNumber(R.perIpPerHourMin, R.perIpPerHourMax, 'settings.errors.perIpPerHour'),
+  perIpEmailPerHour: wholeNumber(R.perIpEmailPerHourMin, R.perIpEmailPerHourMax, 'settings.errors.perIpEmailPerHour'),
+});
+export type RecruitmentSettingsFormValues = z.infer<typeof recruitmentSettingsFormSchema>;
 
 // ── Violation (catalogue) ────────────────────────────────────────────────────
 

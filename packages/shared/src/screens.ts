@@ -24,6 +24,8 @@ export const SETTINGS_SECTION_ACCESS = {
   catalogue: 'hr.penalty_catalogue.view',
   // Contract templates (spec 2026-11-24-contract-templates): one key, no view-only reader.
   contractTemplates: 'hr.contract_templates.manage',
+  // Recruitment (§12, plan T13): every recruitment role reads it; `recruitment.settings.edit` changes it.
+  recruitment: 'recruitment.jobs.view',
   // The payroll tax rule (§10): the Accountant's section.
   accounting: 'accounting.settings.view',
   // The school's notification defaults, reminder timing and retention (§11): the System admin

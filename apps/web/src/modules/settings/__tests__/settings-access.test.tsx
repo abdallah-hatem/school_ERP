@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@/test/dom-polyfills';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
-import { BUILT_IN_ROLES, DEFAULT_TAX_RULE, type BuiltInRole, type SessionUser } from '@school-erp/shared';
+import { BUILT_IN_ROLES, DEFAULT_PRIVACY_NOTICE, DEFAULT_TAX_RULE, type BuiltInRole, type SessionUser } from '@school-erp/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const api = vi.hoisted(() => ({
@@ -15,6 +15,8 @@ const api = vi.hoisted(() => ({
   UPDATE_LIST_ITEM: vi.fn(),
   GET_ACCOUNTING_SETTINGS: vi.fn(),
   UPDATE_ACCOUNTING_SETTINGS: vi.fn(),
+  GET_RECRUITMENT_SETTINGS: vi.fn(),
+  UPDATE_RECRUITMENT_SETTINGS: vi.fn(),
   GET_PENALTY_GROUPS: vi.fn(),
   GET_PENALTY_ACTIONS: vi.fn(),
   GET_PENALTY_ACTION_CHOICES: vi.fn(),
@@ -74,6 +76,19 @@ describe('Settings — who sees which section', () => {
     api.GET_LIST_ITEMS.mockImplementation(() => ok([]));
     api.GET_PENALTY_GROUPS.mockImplementation(() => ok([]));
     api.GET_ACCOUNTING_SETTINGS.mockImplementation(() => ok({ payroll: DEFAULT_TAX_RULE }));
+    api.GET_RECRUITMENT_SETTINGS.mockImplementation(() =>
+      ok({
+        privacyNoticeEn: DEFAULT_PRIVACY_NOTICE.en,
+        privacyNoticeAr: DEFAULT_PRIVACY_NOTICE.ar,
+        privacyNoticeVersion: 1,
+        careersIntroEn: '',
+        careersIntroAr: '',
+        retentionMonths: 6,
+        captchaEnabled: false,
+        perIpPerHour: 60,
+        perIpEmailPerHour: 3,
+      }),
+    );
   });
   afterEach(() => {
     cleanup();
@@ -103,6 +118,22 @@ describe('Settings — who sees which section', () => {
     await waitFor(() => expect(api.GET_LIST_ITEMS).toHaveBeenCalledWith('stages', { page: 1, limit: 10 }));
     expect(api.GET_ACCOUNTING_SETTINGS).not.toHaveBeenCalled();
     expect(screen.queryByText("This couldn't load")).toBeNull();
+  });
+
+  it('Recruitment (plan T13): the HR officer sees it read-only, the HR manager can edit it', async () => {
+    renderScreen(sessionOf('hr_officer'), 'recruitment');
+    expect(listed()).toContain('Recruitment');
+    expect(await screen.findByText('Privacy notice')).toBeTruthy();
+    await waitFor(() => expect(document.querySelector('[aria-busy="true"]')).toBeNull());
+    expect(screen.getByRole('textbox', { name: /Notice in English/ })).toHaveProperty('disabled', true);
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    cleanup();
+
+    renderScreen(sessionOf('hr_manager'), 'recruitment');
+    expect(await screen.findByText('Privacy notice')).toBeTruthy();
+    await waitFor(() => expect(document.querySelector('[aria-busy="true"]')).toBeNull());
+    expect(screen.getByRole('textbox', { name: /Notice in English/ })).toHaveProperty('disabled', false);
+    expect(screen.getByRole('button', { name: 'Save' })).toBeTruthy();
   });
 
   it('a view-only Accounting user sees the rule read-only', async () => {

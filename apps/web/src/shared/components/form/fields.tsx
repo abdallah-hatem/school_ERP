@@ -186,7 +186,17 @@ export function TextareaField<T extends FieldValues>({
   placeholder,
   rows = 4,
   maxLength,
-}: BaseFieldProps<T> & { placeholder: string; rows?: number; maxLength?: number }) {
+  fixedHeight,
+}: BaseFieldProps<T> & {
+  placeholder: string;
+  rows?: number;
+  maxLength?: number;
+  /**
+   * Keep `rows` lines whatever the text (it scrolls inside), instead of growing with it — for a long
+   * text whose loading skeleton must stand as tall as the loaded field.
+   */
+  fixedHeight?: boolean;
+}) {
   const { t } = useTranslation();
   const id = useFieldId(name);
   const { field, fieldState } = useController({ control, name });
@@ -211,6 +221,7 @@ export function TextareaField<T extends FieldValues>({
           disabled={disabled}
           maxLength={maxLength}
           placeholder={placeholder}
+          className={fixedHeight ? 'field-sizing-fixed' : undefined}
           value={value}
           onChange={(e) => field.onChange(e.target.value)}
           onBlur={field.onBlur}
