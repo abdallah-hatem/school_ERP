@@ -395,6 +395,14 @@ export interface AuditChange {
   hidden?: true;
 }
 
+/**
+ * The services that write with a service key rather than a session (`@ServiceKey`), recorded as the
+ * actor of what they change (actor kind `service`, no IP or device): `website` — the school's
+ * public website (the careers pages), shown as "Careers website".
+ */
+export const AUDIT_SERVICE_ACTORS = ['website'] as const;
+export type AuditServiceActor = (typeof AUDIT_SERVICE_ACTORS)[number];
+
 /** A record's name in both languages; the timeline shows the one matching the screen. */
 export interface AuditLabel {
   en: string;
@@ -419,6 +427,11 @@ export interface AuditEntry {
    * `employeeId` is the employee the user is linked to today (null when none), for a profile link.
    */
   actor: { id: Uuid; name: string; employeeId: Uuid | null } | null;
+  /**
+   * Set when a service made the change with its key instead of a person (`actor` is then null):
+   * `website` — the careers website (ARCHITECTURE → Public website). Absent or null otherwise.
+   */
+  service?: AuditServiceActor | null;
   changes: AuditChange[];
   meta: { ip: string | null; userAgent: string | null };
   at: IsoDateTime;

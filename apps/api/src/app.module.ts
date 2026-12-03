@@ -6,6 +6,7 @@ import { RateLimitGuard, RateLimitModule } from './common/rate-limit';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor';
 import { AppConfigModule, errorTrackingConfig } from './config';
 import { CoreModule } from './core';
+import { ServiceKeyGuard } from './core/auth';
 import { DiagnosticsModule } from './core/diagnostics';
 import { PermissionGuard } from './core/permissions';
 import { DatabaseModule } from './database/database.module';
@@ -32,8 +33,10 @@ import { AccountingModule } from './modules/accounting';
   providers: [
     { provide: APP_INTERCEPTOR, useClass: ResponseInterceptor },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
-    // Global guards run in this order: who you are (401), how often you may ask (429, counted by
-    // user once known), then what you may do (403).
+    // Global guards run in this order: which of our servers is calling with its key (401 on
+    // `@ServiceKey` routes, and on a key sent anywhere else), who you are (401), how often you may
+    // ask (429, counted by user once known), then what you may do (403).
+    { provide: APP_GUARD, useClass: ServiceKeyGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RateLimitGuard },
     { provide: APP_GUARD, useClass: PermissionGuard },

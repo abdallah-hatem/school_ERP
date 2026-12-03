@@ -233,6 +233,11 @@ The API refuses anything undeclared (403) and CI fails on it (`docs/ARCHITECTURE
    `useCan()`, and give a menu item its `anyOf`. This is only the view — the guard still decides.
 5. `@SignedIn()` (any signed-in user) and `@Public()` (no session) are rare and reviewed: the scan
    lists them, so adding one changes a test.
+6. A route our own website's server calls (never a browser) is `@ServiceKey('website')` instead of
+   any of the three, under `/internal/website/v1/` and nowhere else, and its writes are
+   `@Audited` (the actor is then the website). The scans fail on a misplaced one, on one combined
+   with another declaration, and on an unaudited write (`docs/ARCHITECTURE.md` → Public website and
+   the internal service API).
 
 ## Security: origins, uploads, limits (2026-11-22)
 

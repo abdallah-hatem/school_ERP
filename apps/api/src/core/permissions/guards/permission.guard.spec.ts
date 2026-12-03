@@ -5,6 +5,7 @@ import {
   AllowedBeforePasswordChange,
   Permission,
   Public,
+  ServiceKey,
   SignedIn,
 } from '../decorators/permission.decorator';
 import type { PermissionsService } from '../permissions.service';
@@ -31,6 +32,8 @@ class ThingsController {
   @Get('approve') @Permission('hr.penalties.view', 'hr.penalties.approve') approve(): void {}
   @Get('forgot') forgot(): void {}
   @Get('both') @Public() @Permission('hr.penalties.view') both(): void {}
+  @Get('website') @ServiceKey('website') website(): void {}
+  @Get('website-and-key') @ServiceKey('website') @Permission('hr.penalties.view') keyAndPermission(): void {}
 }
 
 @Controller('guarded')
@@ -42,12 +45,17 @@ class GuardedController {
 
 type Handler = keyof ThingsController | keyof GuardedController;
 
-function context(handler: Handler, user?: AuthUser, controller: object = ThingsController) {
+function context(
+  handler: Handler,
+  user?: AuthUser,
+  controller: object = ThingsController,
+  serviceCaller?: string,
+) {
   const proto = (controller as { prototype: Record<string, unknown> }).prototype;
   return {
     getHandler: () => proto[handler],
     getClass: () => controller,
-    switchToHttp: () => ({ getRequest: () => ({ user }) }),
+    switchToHttp: () => ({ getRequest: () => ({ user, serviceCaller }) }),
   } as unknown as ExecutionContext;
 }
 
@@ -120,6 +128,27 @@ describe('PermissionGuard (R3, closed by default)', () => {
 
     it('once the password is changed the same user is back to normal', async () => {
       await expect(run('list', { ...fresh, mustChangePassword: false })).resolves.toBe(true);
+    });
+  });
+
+  describe('@ServiceKey (recruitment T8)', () => {
+    const refusal = { response: { error: 'SERVICE_KEY_INVALID', statusCode: 401 } };
+
+    it('passes once ServiceKeyGuard accepted the website’s key, without reading permissions', async () => {
+      permissions.permissionsFor.mockClear();
+      await expect(guard.canActivate(context('website', undefined, ThingsController, 'website'))).resolves.toBe(true);
+      expect(permissions.permissionsFor).not.toHaveBeenCalled();
+    });
+
+    it('E47 — a signed-in user (even the System admin) without the key → 401', async () => {
+      await expect(run('website', admin)).rejects.toMatchObject(refusal);
+      await expect(run('website')).rejects.toMatchObject(refusal);
+    });
+
+    it('E48 — @ServiceKey with @Permission is a conflict → 403 for everyone', async () => {
+      await expect(
+        guard.canActivate(context('keyAndPermission', admin, ThingsController, 'website')),
+      ).rejects.toThrow(ForbiddenException);
     });
   });
 

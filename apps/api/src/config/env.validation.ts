@@ -168,6 +168,25 @@ export class EnvironmentVariables {
   RATE_LIMIT_HEAVY: number = 20;
 
   /**
+   * The service key the school's website calls the internal API with (`Authorization: Service
+   * <key>`, docs/ARCHITECTURE.md → Public website): at least 32 bytes — `openssl rand -base64 48`.
+   * Unset = this deployment has no website, and every `/internal/*` route answers 404. Never committed.
+   */
+  @IsOptional()
+  @Transform(emptyToUndefined)
+  @IsString()
+  WEBSITE_SERVICE_KEY?: string;
+
+  /**
+   * During a key rotation only: the new key, accepted beside `WEBSITE_SERVICE_KEY` until the website
+   * sends it and it moves into `WEBSITE_SERVICE_KEY` (then clear this). Same rules.
+   */
+  @IsOptional()
+  @Transform(emptyToUndefined)
+  @IsString()
+  WEBSITE_SERVICE_KEY_NEXT?: string;
+
+  /**
    * Contract PDFs (headless Chromium, contract templates spec): the browser to launch — the image's
    * Chromium headless shell; unset = playwright-core's own download (dev, CI).
    */
@@ -288,6 +307,45 @@ export function vapidFrom(
   return { publicKey, privateKey, subject };
 }
 
+/** The keys a deployment accepts for one service: the current one and, mid-rotation, the next. */
+export interface ServiceKeys {
+  current: string;
+  next: string | null;
+}
+
+/** The shortest service key the API accepts, in bytes (`openssl rand -base64 48` gives 64). */
+export const SERVICE_KEY_MIN_BYTES = 32;
+
+/**
+ * The website's service keys, or null when `WEBSITE_SERVICE_KEY` is unset (no website on this
+ * deployment: the internal routes answer 404). A key under 32 bytes or containing spaces, or a
+ * next key without a current one, is an error at boot — the API refuses to start.
+ */
+export function websiteServiceKeysFrom(
+  env: Pick<EnvironmentVariables, 'WEBSITE_SERVICE_KEY' | 'WEBSITE_SERVICE_KEY_NEXT'>,
+): ServiceKeys | null {
+  const current = env.WEBSITE_SERVICE_KEY?.trim() || null;
+  const next = env.WEBSITE_SERVICE_KEY_NEXT?.trim() || null;
+  const problems: string[] = [];
+  for (const [name, value] of [
+    ['WEBSITE_SERVICE_KEY', current],
+    ['WEBSITE_SERVICE_KEY_NEXT', next],
+  ] as const) {
+    if (value === null) continue;
+    if (/\s/.test(value)) problems.push(`${name} must not contain spaces`);
+    if (Buffer.byteLength(value, 'utf8') < SERVICE_KEY_MIN_BYTES) {
+      problems.push(`${name} must be at least ${SERVICE_KEY_MIN_BYTES} bytes`);
+    }
+  }
+  if (current === null && next !== null) {
+    problems.push('WEBSITE_SERVICE_KEY_NEXT is set without WEBSITE_SERVICE_KEY');
+  }
+  if (problems.length > 0) {
+    throw new Error(`Invalid environment configuration — ${problems.join('; ')}`);
+  }
+  return current === null ? null : { current, next };
+}
+
 /** Used by `ConfigModule.forRoot({ validate })`. Throws with every problem listed. */
 export function validateEnv(config: Record<string, unknown>): EnvironmentVariables {
   const env = plainToInstance(EnvironmentVariables, config, { enableImplicitConversion: false });
@@ -300,5 +358,6 @@ export function validateEnv(config: Record<string, unknown>): EnvironmentVariabl
       .join('; ');
     throw new Error(`Invalid environment configuration — ${details}`);
   }
+  websiteServiceKeysFrom(env);
   return env;
 }

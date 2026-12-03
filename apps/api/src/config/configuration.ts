@@ -1,6 +1,12 @@
 import { parseTrustProxy } from '../common/security/client-ip';
 import type { RateLimits } from '../common/rate-limit/rate-limit.pure';
-import { validateEnv, vapidFrom, type NodeEnv } from './env.validation';
+import {
+  validateEnv,
+  vapidFrom,
+  websiteServiceKeysFrom,
+  type NodeEnv,
+  type ServiceKeys,
+} from './env.validation';
 
 /** Typed application config. The only place `process.env` is read (house lint rule). */
 export interface AppConfig {
@@ -33,6 +39,11 @@ export interface AppConfig {
   pdf: { chromiumPath: string | null; concurrency: number; timeoutMs: number; queueSize: number; queueWaitMs: number };
   /** Web Push (VAPID); null: push alerts are off on this server. */
   push: { publicKey: string; privateKey: string; subject: string } | null;
+  /**
+   * The keys our own servers call the internal API with (core/auth `ServiceKeyGuard`). `website`
+   * null: no website on this deployment, every `/internal/*` route answers 404.
+   */
+  serviceKeys: { website: ServiceKeys | null };
 }
 
 export const configuration = (): AppConfig => {
@@ -72,5 +83,6 @@ export const configuration = (): AppConfig => {
       queueWaitMs: env.PDF_RENDER_QUEUE_WAIT_MS,
     },
     push: vapidFrom(env),
+    serviceKeys: { website: websiteServiceKeysFrom(env) },
   };
 };

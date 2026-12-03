@@ -401,6 +401,9 @@ model AuditEntry {
   entityLabel   String   @map("entity_label")
   /// …and Arabic, when the record has one. Null on one-name records and on older entries.
   entityLabelAr String?  @map("entity_label_ar")
+  /// `user` (a person, or the system when actor_id is null) or `service` (one of our servers with
+  /// its key — actor_name names it, e.g. `website`; no actor_id, IP or device).
+  actorKind     String   @default("user") @map("actor_kind")
   actorId       String?  @map("actor_id") @db.Uuid
   actorName     String?  @map("actor_name")
   changes       Json     @default("[]")
