@@ -10,9 +10,26 @@ import { useTranslation } from '@/shared/providers/i18n-provider';
 import { JobTextPreview } from './job-bits';
 
 /** A card of facts, one per box: its label over its value (the profile's details look). */
-export function FactsCard({ title, className, children, testId }: { title: string; className?: string; children: ReactNode; testId?: string }) {
+/**
+ * A card of facts. Its skeleton check compares its width only (its height follows the data), or —
+ * `measure="tight"`, for a card whose skeleton draws exactly what loads (an application's stage
+ * card) — its height too, within ±4px.
+ */
+export function FactsCard({
+  title,
+  className,
+  children,
+  testId,
+  measure = 'width',
+}: {
+  title: string;
+  className?: string;
+  children: ReactNode;
+  testId?: string;
+  measure?: 'width' | 'tight';
+}) {
   return (
-    <section data-skeleton-block="details-card" data-skeleton-measure="width" data-testid={testId} className={cn('flex flex-col gap-4 rounded-3xl bg-card p-5 shadow-card md:p-6', className)}>
+    <section data-skeleton-block="details-card" data-skeleton-measure={measure} data-testid={testId} className={cn('flex flex-col gap-4 rounded-3xl bg-card p-5 shadow-card md:p-6', className)}>
       <h2 className="font-display text-lg font-extrabold">{title}</h2>
       {children}
     </section>

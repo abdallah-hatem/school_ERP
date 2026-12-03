@@ -3,7 +3,6 @@ import { notFound, redirect } from 'next/navigation';
 import { cache, type ReactNode } from 'react';
 import { JobStatusProvider } from './components/job-status-context';
 import { can, getSession } from '@/core/auth';
-import type { ApiResult } from '@/lib/types';
 import type { Locale } from '@/shared/lib/i18n';
 import { GET_APPLICATION, GET_DEPARTMENTS, GET_JOB, GET_JOB_APPLICATIONS, GET_JOBS, GET_STAGES } from './apis';
 import { ApplicationShell, ApplicationView } from './components/application-page';
@@ -14,6 +13,7 @@ import { parseApplicationsQuery } from './lib/applications-query';
 import { JobForm } from './components/job-form';
 import { JobsList } from './components/jobs-list';
 import { parseJobsQuery, type SearchParamsRecord } from './lib/list-query';
+import { orNotFound } from './lib/or-not-found';
 import { RecruitmentI18n } from './messages';
 
 /**
@@ -84,17 +84,6 @@ export async function EditJobScreen({ locale, id, searchParams }: { locale: Loca
       <JobForm basePath={`/${locale}/recruitment/jobs`} job={res.data} today={schoolDayOf(new Date())} publishFailed={publishFailed} />
     </RecruitmentI18n>
   );
-}
-
-/**
- * A read the API refused as "no such record" for this viewer — gone, outside their scope, a bad id,
- * or their own application (G-6: never shown to them) — is the not-found screen; anything else is
- * the error screen.
- */
-function orNotFound<T>(res: ApiResult<T>, what: string): T {
-  if (res.success === false && (res.status === 404 || res.status === 400 || res.error === ErrorCode.OWN_APPLICATION)) notFound();
-  if (res.success !== true || !res.data) throw new Error(`${what} couldn't load (${res.success === false ? res.status : 'no data'})`);
-  return res.data;
 }
 
 /**

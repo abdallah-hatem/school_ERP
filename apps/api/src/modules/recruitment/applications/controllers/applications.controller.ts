@@ -10,12 +10,16 @@ import {
   applicationReopenSchema,
   applicationWithdrawSchema,
   bulkRejectSchema,
+  rejectRemainingSchema,
+  selectableApplicationsQuerySchema,
   type AllApplicationsQueryParsed,
   type ApplicationDeleteNowParsed,
   type ApplicationListQueryParsed,
   type ApplicationMoveParsed,
   type ApplicationRejectParsed,
   type BulkRejectParsed,
+  type RejectRemainingParsed,
+  type SelectableApplicationsQueryParsed,
 } from '@school-erp/shared';
 import { SchemaPipe } from '../../../../common/pipes/schema.pipe';
 import { Audited } from '../../../../core/audit';
@@ -57,6 +61,31 @@ export class ApplicationsController {
     @Body(new SchemaPipe(bulkRejectSchema)) body: BulkRejectParsed,
   ) {
     return this.pipeline.bulkReject(jobId, body);
+  }
+
+  /**
+   * `?stage&search` — "Select all N matching" (G-5): the in-progress applications the list matches,
+   * at most 201 (one more than a bulk reject takes), and how many in all.
+   */
+  @Get('jobs/:id/applications/selectable')
+  @Permission('recruitment.applications.view', 'recruitment.applications.manage')
+  selectable(
+    @Param('id', ParseUUIDPipe) jobId: string,
+    @Query(new SchemaPipe(selectableApplicationsQuerySchema)) query: SelectableApplicationsQueryParsed,
+  ) {
+    return this.applications.selectableForJob(jobId, query);
+  }
+
+  /** Reject the remaining: every application still in progress, if there are still `expectedCount`. */
+  @Audited('recruitment.application.reject')
+  @Post('jobs/:id/applications/reject-remaining')
+  @Permission('recruitment.applications.manage')
+  @HttpCode(HttpStatus.OK)
+  rejectRemaining(
+    @Param('id', ParseUUIDPipe) jobId: string,
+    @Body(new SchemaPipe(rejectRemainingSchema)) body: RejectRemainingParsed,
+  ) {
+    return this.pipeline.rejectRemaining(jobId, body);
   }
 
   /** `?jobId&stage&search&page&limit` — every job the reader may see, or one. */

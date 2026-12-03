@@ -65,8 +65,8 @@ export function InterviewDialog({
   const unchanged =
     mode === 'edit' && (values.date ?? null) === initial.date && (values.time ?? '') === initial.time && (values.place ?? '').trim() === initial.place.trim();
 
-  // The times offered, plus the interview's own when it is off the half-hour grid.
-  const times = initial.time && !INTERVIEW_TIMES.includes(initial.time) ? [...INTERVIEW_TIMES, initial.time].sort() : INTERVIEW_TIMES;
+  // The times offered, plus the interview's own when it is off the half-hour grid, at its place.
+  const times = withTime(INTERVIEW_TIMES, initial.time);
 
   function change(next: boolean) {
     if (busy) return;
@@ -148,6 +148,13 @@ export function InterviewDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+/** The half-hour grid with `time` (`HH:mm`) inserted at its place when it is off the grid. */
+function withTime(grid: readonly string[], time: string): readonly string[] {
+  if (!time || grid.includes(time)) return grid;
+  const at = grid.findIndex((slot) => slot > time);
+  return at < 0 ? [...grid, time] : [...grid.slice(0, at), time, ...grid.slice(at)];
 }
 
 function initialValues(at: IsoDateTime | null, place: string | null): Values {

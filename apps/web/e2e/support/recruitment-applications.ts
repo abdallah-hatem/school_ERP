@@ -81,21 +81,30 @@ const SKELETON_APPLICATIONS_JOB = 'Skeleton check applications job';
  * The job and application the skeleton spec opens (`recruitment-job*`, `recruitment-application*`):
  * an Open job with one New application, made once and kept.
  */
-export async function skeletonApplication(api: Api): Promise<{ job: Pick<Job, 'id'>; application: { id: string } }> {
+export async function skeletonApplication(api: Api): Promise<{ job: Pick<Job, 'id'>; application: { id: string } } | null> {
   let job = (await api.get<JobsPage>('/recruitment/jobs', { search: SKELETON_APPLICATIONS_JOB, status: JobStatus.OPEN, limit: 5 })).items.find(
     (j) => j.titleEn === SKELETON_APPLICATIONS_JOB,
   ) as Job | undefined;
+  // Without the key (smoke against dev), no application can be submitted: a job made now would
+  // only show its empty state, which the skeletons don't draw — so these screens are skipped.
+  if (!job && !env.canSubmitApplications) return null;
   if (!job) job = await openJob(api, SKELETON_APPLICATIONS_JOB, 'وظيفة فحص هيكل الطلبات');
   let [application] = (await api.get<ApplicationsPage>(`/recruitment/jobs/${job.id}/applications`, { limit: 1 })).items;
   if (!application) {
-    await submitApplication(await api.get<Job>(`/recruitment/jobs/${job.id}`), {
-      fullName: 'Mona Ahmed Hassan',
-      email: 'skeleton.applicant@example.com',
-      phone: '01000000999',
-    });
+    if (!env.canSubmitApplications) return null;
+    try {
+      await submitApplication(await api.get<Job>(`/recruitment/jobs/${job.id}`), {
+        fullName: 'Mona Ahmed Hassan',
+        email: 'skeleton.applicant@example.com',
+        phone: '01000000999',
+      });
+    } catch {
+      // The key is set but the internal listener isn't reachable: skip these screens too.
+      return null;
+    }
     [application] = (await api.get<ApplicationsPage>(`/recruitment/jobs/${job.id}/applications`, { limit: 1 })).items;
   }
-  return { job, application: { id: application!.id } };
+  return application ? { job, application: { id: application.id } } : null;
 }
 
 /**

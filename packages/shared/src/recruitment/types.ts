@@ -248,3 +248,24 @@ export interface BulkRejectResult {
   rejected: number;
   skipped: number;
 }
+
+/** One application "Select all N matching" ticks: its id, the stage the list showed, its reference. */
+export interface SelectableApplication {
+  id: Uuid;
+  stage: ApplicationStage;
+  reference: string;
+}
+
+/**
+ * `GET /recruitment/jobs/:id/applications/selectable`: how many in-progress applications match
+ * (`total`) and, newest first, at most `bulkRejectMax + 1` of them (`items`).
+ */
+export interface SelectableApplications {
+  total: number;
+  items: SelectableApplication[];
+}
+
+/** `POST /recruitment/jobs/:id/applications/reject-remaining` — how many were rejected. */
+export interface RejectRemainingResult {
+  rejected: number;
+}

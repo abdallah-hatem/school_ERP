@@ -13,16 +13,17 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('next/link', async () => ({ default: (await import('../test/fixtures')).MockLink }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
-vi.mock('../apis', () => ({ BULK_REJECT_APPLICATIONS: vi.fn() }));
+vi.mock('../apis', () => ({ BULK_REJECT_APPLICATIONS: vi.fn(), GET_SELECTABLE_APPLICATIONS: vi.fn() }));
 
-import { ApplicationStage, PAGINATION, type ApplicationListItem } from '@school-erp/shared';
-import { BULK_REJECT_APPLICATIONS } from '../apis';
+import { ApplicationStage, PAGINATION, type ApplicationListItem, type ApplicationStageCounts } from '@school-erp/shared';
+import { BULK_REJECT_APPLICATIONS, GET_SELECTABLE_APPLICATIONS } from '../apis';
 import { applicationItem, counts, ok, renderRecruitment } from '../test/fixtures';
 import { ApplicationsTab } from './applications-tab';
 import { BulkRejectDialog } from './bulk-reject-dialog';
 import { RecruitmentI18n } from '../messages';
 
 const bulk = vi.mocked(BULK_REJECT_APPLICATIONS);
+const selectable = vi.mocked(GET_SELECTABLE_APPLICATIONS);
 const JOB_ID = '00000000-0000-4000-8000-000000000001';
 const query = { page: PAGINATION.defaultPage, limit: PAGINATION.defaultLimit };
 
@@ -116,6 +117,137 @@ describe('Applications tab', () => {
     const bar = screen.getByTestId('bulk-bar');
     expect((within(bar).getByRole('button', { name: 'Reject selected' }) as HTMLButtonElement).disabled).toBe(true);
     expect(within(bar).getByTestId('bulk-note').textContent).toMatch(/201/);
+  });
+});
+
+/** The tab as the route draws it, for `rerender` (a new stage, search or page from the URL). */
+function tabOf(rows: ApplicationListItem[], over: { query?: typeof query & { stage?: ApplicationStage; search?: string }; total?: number; counts?: ApplicationStageCounts } = {}) {
+  return (
+    <RecruitmentI18n locale="en">
+      <ApplicationsTab
+        jobHref="/en/recruitment/jobs/x"
+        applicationsHref="/en/recruitment/applications"
+        jobId={JOB_ID}
+        query={over.query ?? query}
+        rows={rows}
+        total={over.total ?? rows.length}
+        counts={over.counts ?? counts({ NEW: rows.length })}
+      />
+    </RecruitmentI18n>
+  );
+}
+
+const box = (reference: string) => screen.getAllByRole('checkbox', { name: `Select ${reference}`, hidden: true })[0]!;
+const isTicked = (reference: string) => box(reference).getAttribute('aria-checked') === 'true';
+
+describe('Applications tab — the selection', () => {
+  beforeEach(() => vi.clearAllMocks());
+  afterEach(cleanup);
+
+  it('another stage or search empties it, and coming back to the first starts empty too', async () => {
+    const user = userEvent.setup();
+    const rows = [row(1), row(2)];
+    const { rerender } = renderRecruitment(tabOf(rows));
+    await user.click(box('APP-0001'));
+    expect(screen.getByTestId('bulk-bar').textContent).toContain('1 selected');
+    rerender(tabOf(rows, { query: { ...query, stage: ApplicationStage.NEW } }));
+    expect(screen.queryByTestId('bulk-bar')).toBeNull();
+    rerender(tabOf(rows, { query: { ...query, search: 'Applicant' } }));
+    expect(screen.queryByTestId('bulk-bar')).toBeNull();
+    rerender(tabOf(rows));
+    expect(screen.queryByTestId('bulk-bar')).toBeNull();
+    expect(isTicked('APP-0001')).toBe(false);
+  });
+
+  it('a fresh page updates a ticked row’s stage, and drops one no longer in progress', async () => {
+    const user = userEvent.setup();
+    bulk.mockResolvedValue(ok({ rejected: 1, skipped: 0 }) as Awaited<ReturnType<typeof BULK_REJECT_APPLICATIONS>>);
+    const { rerender } = renderRecruitment(tabOf([row(1), row(2)]));
+    await user.click(box('APP-0001'));
+    await user.click(box('APP-0002'));
+    rerender(tabOf([row(1, { stage: ApplicationStage.SHORTLISTED }), row(2, { stage: ApplicationStage.HIRED })]));
+    const bar = screen.getByTestId('bulk-bar');
+    expect(bar.textContent).toContain('1 selected');
+    await user.click(within(bar).getByRole('button', { name: 'Reject selected' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Reject 1 application?' });
+    await user.click(within(dialog).getByRole('combobox', { name: /^Reason/ }));
+    await user.click(await screen.findByRole('option', { name: 'Not a fit' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Reject 1' }));
+    await waitFor(() =>
+      expect(bulk).toHaveBeenCalledWith(JOB_ID, { items: [{ id: rowId(1), fromStage: 'SHORTLISTED' }], reason: 'NOT_A_FIT', note: null }),
+    );
+  });
+
+  it('409 APPLICATIONS_NOT_REJECTABLE: the refused row leaves the selection, the retry sends only the others, and the notice speaks of the selection', async () => {
+    const user = userEvent.setup();
+    bulk
+      .mockResolvedValueOnce({
+        success: false,
+        status: 409,
+        error: 'APPLICATIONS_NOT_REJECTABLE',
+        message: 'x',
+        data: ['APP-0002'],
+      } as Awaited<ReturnType<typeof BULK_REJECT_APPLICATIONS>>)
+      .mockResolvedValueOnce(ok({ rejected: 2, skipped: 0 }) as Awaited<ReturnType<typeof BULK_REJECT_APPLICATIONS>>);
+    renderRecruitment(tabOf([row(1), row(2), row(3)]));
+    for (const ref of ['APP-0001', 'APP-0002', 'APP-0003']) await user.click(box(ref));
+    await user.click(within(screen.getByTestId('bulk-bar')).getByRole('button', { name: 'Reject selected' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Reject 3 applications?' });
+    await user.click(within(dialog).getByRole('combobox', { name: /^Reason/ }));
+    await user.click(await screen.findByRole('option', { name: 'Position filled' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Reject 3' }));
+    expect(within(await within(dialog).findByTestId('refused-references')).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['APP-0002']);
+    await waitFor(() => expect(isTicked('APP-0002')).toBe(false));
+    expect(isTicked('APP-0001')).toBe(true);
+    expect(isTicked('APP-0003')).toBe(true);
+
+    await user.click(within(dialog).getByRole('button', { name: 'Reject 2' }));
+    await waitFor(() =>
+      expect(bulk).toHaveBeenLastCalledWith(JOB_ID, {
+        items: [
+          { id: rowId(1), fromStage: 'NEW' },
+          { id: rowId(3), fromStage: 'NEW' },
+        ],
+        reason: 'POSITION_FILLED',
+        note: null,
+      }),
+    );
+    expect(bulk).toHaveBeenCalledTimes(2);
+    expect((await screen.findByTestId('job-stale')).textContent).toContain(
+      '1 selected application changed since the list loaded, so it was taken out of the selection.',
+    );
+  });
+
+  it('Select all N matching: the API’s ids for this stage and search, all ticked', async () => {
+    const user = userEvent.setup();
+    selectable.mockResolvedValue(
+      ok({ total: 3, items: [1, 2, 3].map((n) => ({ id: rowId(n), stage: ApplicationStage.NEW, reference: `APP-000${n}` })) }) as Awaited<
+        ReturnType<typeof GET_SELECTABLE_APPLICATIONS>
+      >,
+    );
+    renderRecruitment(tabOf([row(1), row(2)], { total: 3, counts: counts({ NEW: 3 }) }));
+    await user.click(box('APP-0001'));
+    await user.click(within(screen.getByTestId('bulk-bar')).getByRole('button', { name: 'Select all 3 matching' }));
+    await waitFor(() => expect(screen.getByTestId('bulk-bar').textContent).toContain('3 selected'));
+    expect(selectable).toHaveBeenCalledWith(JOB_ID, { stage: undefined, search: undefined });
+    expect(within(screen.getByTestId('bulk-bar')).queryByRole('button', { name: /^Select all/ })).toBeNull();
+  });
+
+  it('Select all 230 matching: said as 230 selected, Reject selected greyed with the reason, nothing sent', async () => {
+    const user = userEvent.setup();
+    selectable.mockResolvedValue(
+      ok({ total: 230, items: Array.from({ length: 201 }, (_, i) => ({ id: rowId(i + 1), stage: ApplicationStage.NEW, reference: `APP-${i + 1}` })) }) as Awaited<
+        ReturnType<typeof GET_SELECTABLE_APPLICATIONS>
+      >,
+    );
+    renderRecruitment(tabOf([row(1), row(2)], { total: 230, counts: counts({ NEW: 230 }) }));
+    await user.click(box('APP-0001'));
+    await user.click(within(screen.getByTestId('bulk-bar')).getByRole('button', { name: 'Select all 230 matching' }));
+    await waitFor(() => expect(screen.getByTestId('bulk-bar').textContent).toContain('230 selected'));
+    const bar = screen.getByTestId('bulk-bar');
+    expect((within(bar).getByRole('button', { name: 'Reject selected' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(within(bar).getByTestId('bulk-note').textContent).toContain('You selected 230. Narrow the selection to 200 or fewer');
+    expect(bulk).not.toHaveBeenCalled();
   });
 });
 

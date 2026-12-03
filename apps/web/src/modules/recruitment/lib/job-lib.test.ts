@@ -71,13 +71,13 @@ describe('jobAbilities — the time walk’s “Actions shown”', () => {
     });
   });
 
-  it('Reject the remaining N (G-5): on a Closed job with applications in progress, before Archive; greyed over 200', () => {
+  it('Reject the remaining N (G-5): on a Closed job with applications in progress, before Archive; never capped (one server call rejects them all)', () => {
     const closed = (inProgress: number) => listItem({ status: JobStatus.CLOSED, applications: counts({ NEW: inProgress }) });
     const of = (job: Parameters<typeof jobAbilities>[0], rejectApplications = true) =>
       jobAbilities(job, { manage: true, today: TODAY, rejectApplications });
     expect(of(closed(3)).map((a) => a.id)).toEqual(['edit', 'reopen', 'rejectRemaining', 'archive', 'copy']);
     expect(of(closed(3)).find((a) => a.id === 'rejectRemaining')?.blocked).toBeUndefined();
-    expect(of(closed(201)).find((a) => a.id === 'rejectRemaining')?.blocked).toEqual({ key: 'recruitment.jobs.reasons.rejectRemainingTooMany' });
+    expect(of(closed(201)).find((a) => a.id === 'rejectRemaining')?.blocked).toBeUndefined();
     // None left, or no right to reject applications: not offered.
     expect(of(closed(0)).map((a) => a.id)).not.toContain('rejectRemaining');
     expect(of(closed(3), false).map((a) => a.id)).not.toContain('rejectRemaining');

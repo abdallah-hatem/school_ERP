@@ -2,6 +2,7 @@
 
 import {
   APPLICATION_STAGES,
+  IN_PROGRESS_STAGES,
   PAGINATION,
   type ApplicationListItem,
   type ApplicationStage,
@@ -11,6 +12,8 @@ import {
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
+import { toast } from 'sonner';
+import { callApi } from '@/lib/callApi';
 import { useCan } from '@/core/auth';
 import { DataTable, type DataTableColumn } from '@/shared/components/data-table/data-table';
 import { ClearFilters, SearchInput } from '@/shared/components/form/filter-controls';
@@ -23,6 +26,7 @@ import { formatCount } from '@/shared/lib/format';
 import { TAB_HOVER_FADE } from '@/shared/lib/tab-motion';
 import { cn } from '@/shared/lib/utils';
 import { useTranslation } from '@/shared/providers/i18n-provider';
+import { GET_SELECTABLE_APPLICATIONS } from '../apis';
 import { applicationsQueryString, type ApplicationsQuery } from '../lib/applications-query';
 import { BULK_REJECT_MAX, isRejectable } from '../lib/application-text';
 import { CvLink, dayOf, RatingText, StagePill, TwoLineSkeleton } from './application-bits';
@@ -32,6 +36,29 @@ import { StaleNotice } from './job-bits';
 const SEARCH_DEBOUNCE_MS = 300;
 
 type Ticked = { id: Uuid; fromStage: ApplicationStage; reference: string };
+
+/**
+ * The ticks of one stage and search (`scope`). `matched` is set when "Select all N matching" found
+ * more than a bulk reject takes: the selection is then that many (greyed with the reason), not the map.
+ */
+type Selection = { scope: string; map: Map<Uuid, Ticked>; matched: number | null };
+
+const ticked = (row: { id: Uuid; stage: ApplicationStage; reference: string }): Ticked => ({ id: row.id, fromStage: row.stage, reference: row.reference });
+
+/**
+ * The ticked rows brought up to date with a fresh page: a row that moved keeps its tick with its new
+ * stage, one no longer in progress loses it. The same map when nothing changed.
+ */
+function reconcile(map: Map<Uuid, Ticked>, rows: readonly ApplicationListItem[]): Map<Uuid, Ticked> {
+  let next: Map<Uuid, Ticked> | null = null;
+  for (const row of rows) {
+    const tick = map.get(row.id);
+    if (!tick) continue;
+    if (!isRejectable(row)) (next ??= new Map(map)).delete(row.id);
+    else if (tick.fromStage !== row.stage) (next ??= new Map(map)).set(row.id, ticked(row));
+  }
+  return next ?? map;
+}
 
 export interface ApplicationsTabProps {
   /** `/en/recruitment/jobs/<id>`: this tab's own address. */
@@ -73,15 +100,26 @@ export function ApplicationsTab({ jobHref, applicationsHref, jobId, query, rows,
   const loading = rows === undefined;
   const manage = !archived && can(['recruitment.applications.view', 'recruitment.applications.manage']);
 
-  // The ticks belong to one stage and one search: another of either starts empty; pages keep them.
+  // The ticks belong to one stage and one search: another of either starts empty, and so does coming
+  // back to one; pages keep them. A fresh page updates the ticked rows' stages (or drops them).
   const scope = `${query.stage ?? ''}|${query.search ?? ''}`;
-  const [ticked, setTicked] = useState<{ scope: string; map: Map<Uuid, Ticked> }>({ scope, map: new Map() });
-  const selected = ticked.scope === scope ? ticked.map : new Map<Uuid, Ticked>();
+  const [selection, setSelection] = useState<Selection>({ scope, map: new Map(), matched: null });
+  const [seenRows, setSeenRows] = useState(rows);
+  if (selection.scope !== scope) {
+    setSelection({ scope, map: new Map(), matched: null });
+  } else if (rows !== seenRows) {
+    setSeenRows(rows);
+    const map = reconcile(selection.map, rows ?? []);
+    if (map !== selection.map) setSelection({ scope, map, matched: null });
+  }
+  const selected = selection.scope === scope ? selection.map : new Map<Uuid, Ticked>();
   const setSelected = (update: (prev: Map<Uuid, Ticked>) => Map<Uuid, Ticked>) =>
-    setTicked((prev) => ({ scope, map: update(prev.scope === scope ? prev.map : new Map()) }));
+    setSelection((prev) => ({ scope, map: update(prev.scope === scope ? prev.map : new Map()), matched: null }));
   const [bulkOpen, setBulkOpen] = useState(false);
-  const [stale, setStale] = useState(false);
-  const bulkStale = useRef(false);
+  // The stale notice after a refused bulk reject, in a selection's (plural) words.
+  const [stale, setStale] = useState<{ refused: number } | null>(null);
+  const bulkStale = useRef<{ refused: number } | null>(null);
+  const [selectingAll, setSelectingAll] = useState(false);
 
   useEffect(
     () => () => {
@@ -111,7 +149,7 @@ export function ApplicationsTab({ jobHref, applicationsHref, jobId, query, rows,
   const tick = (row: ApplicationListItem, on: boolean) =>
     setSelected((prev) => {
       const next = new Map(prev);
-      if (on) next.set(row.id, { id: row.id, fromStage: row.stage, reference: row.reference });
+      if (on) next.set(row.id, ticked(row));
       else next.delete(row.id);
       return next;
     });
@@ -119,13 +157,39 @@ export function ApplicationsTab({ jobHref, applicationsHref, jobId, query, rows,
     setSelected((prev) => {
       const next = new Map(prev);
       for (const row of pageSelectable) {
-        if (on) next.set(row.id, { id: row.id, fromStage: row.stage, reference: row.reference });
+        if (on) next.set(row.id, ticked(row));
         else next.delete(row.id);
       }
       return next;
     });
   const picked = [...selected.values()];
-  const tooMany = picked.length > BULK_REJECT_MAX;
+  const matched = selection.scope === scope ? selection.matched : null;
+  const selectedCount = matched ?? picked.length;
+  const tooMany = selectedCount > BULK_REJECT_MAX;
+  // How many in-progress applications the stage and search match (the API's counts, over the search).
+  const matching = !counts ? 0 : query.stage ? (IN_PROGRESS_STAGES.includes(query.stage) ? counts[query.stage] : 0) : counts.inProgress;
+
+  /** "Select all N matching" (G-5): the API's ids for this stage and search; over 200 is said, never sent. */
+  async function selectAllMatching() {
+    if (selectingAll) return;
+    setSelectingAll(true);
+    try {
+      const res = await callApi(GET_SELECTABLE_APPLICATIONS(jobId, { stage: query.stage, search: query.search }), { showErrorToast: false });
+      if (res.unauthorized) return;
+      if (!res.success || !res.data) {
+        toast.error(t('recruitment.applications.bulk.selectAllFailed'));
+        return;
+      }
+      const { total, items } = res.data;
+      setSelection({
+        scope,
+        map: total > BULK_REJECT_MAX ? selected : new Map(items.map((item) => [item.id, ticked(item)])),
+        matched: total > BULK_REJECT_MAX ? total : null,
+      });
+    } finally {
+      setSelectingAll(false);
+    }
+  }
 
   const columns: DataTableColumn<ApplicationListItem>[] = [
     {
@@ -134,8 +198,8 @@ export function ApplicationsTab({ jobHref, applicationsHref, jobId, query, rows,
         <span className="flex items-center gap-3">
           <Checkbox
             aria-label={t('recruitment.applications.columns.selectAll')}
-            checked={pickedOnPage === 0 ? false : pickedOnPage === pageSelectable.length ? true : 'indeterminate'}
-            disabled={pageSelectable.length === 0 || loading}
+            checked={matched !== null ? true : pickedOnPage === 0 ? false : pickedOnPage === pageSelectable.length ? true : 'indeterminate'}
+            disabled={pageSelectable.length === 0 || loading || pending}
             onCheckedChange={(on) => tickPage(on === true)}
           />
           {t('recruitment.applications.columns.applicant')}
@@ -157,8 +221,8 @@ export function ApplicationsTab({ jobHref, applicationsHref, jobId, query, rows,
           {manage ? (
             <Checkbox
               aria-label={t('recruitment.applications.columns.selectRow', { reference: app.reference })}
-              checked={selected.has(app.id)}
-              disabled={!isRejectable(app)}
+              checked={(matched !== null && isRejectable(app)) || selected.has(app.id)}
+              disabled={!isRejectable(app) || pending}
               onCheckedChange={(on) => tick(app, on === true)}
               className="tap-target"
             />
@@ -236,14 +300,14 @@ export function ApplicationsTab({ jobHref, applicationsHref, jobId, query, rows,
     <div className="flex flex-col gap-4">
       {stale ? (
         <StaleNotice
-          message={t('recruitment.application.stale.changed')}
+          message={t('recruitment.applications.bulk.stale', { count: formatCount(stale.refused) })}
           onReload={() =>
             startTransition(() => {
               router.refresh();
-              setStale(false);
+              setStale(null);
             })
           }
-          onDismiss={() => setStale(false)}
+          onDismiss={() => setStale(null)}
           reloading={pending}
         />
       ) : null}
@@ -294,20 +358,31 @@ export function ApplicationsTab({ jobHref, applicationsHref, jobId, query, rows,
         }
       />
 
-      {manage && picked.length > 0 ? (
+      {manage && selectedCount > 0 ? (
         <section
           aria-label={t('recruitment.applications.bulk.label')}
           data-testid="bulk-bar"
           className="sticky bottom-3 z-20 flex flex-wrap items-center gap-3 rounded-2xl bg-foreground px-4 py-3 text-card shadow-raised"
         >
           <div className="flex min-w-0 flex-1 basis-56 flex-col">
-            <span className="font-bold">{t('recruitment.applications.bulk.selected', { count: formatCount(picked.length) })}</span>
+            <span className="font-bold">{t('recruitment.applications.bulk.selected', { count: formatCount(selectedCount) })}</span>
             <span data-testid="bulk-note" className={cn('text-xs', tooMany ? 'font-bold text-accent' : 'opacity-80')}>
               {tooMany
-                ? t('recruitment.applications.bulk.tooMany', { count: formatCount(picked.length) })
+                ? t('recruitment.applications.bulk.tooMany', { count: formatCount(selectedCount) })
                 : t('recruitment.applications.bulk.acrossPages')}
             </span>
           </div>
+          {matched === null && matching > picked.length ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="cursor-pointer text-card underline underline-offset-3 hover:bg-card/10 hover:text-card"
+              disabled={selectingAll || pending}
+              onClick={() => void selectAllMatching()}
+            >
+              {t('recruitment.applications.bulk.selectAllMatching', { count: formatCount(matching) })}
+            </Button>
+          ) : null}
           <Button variant="ghost" size="sm" className="cursor-pointer text-card hover:bg-card/10 hover:text-card" onClick={() => setSelected(() => new Map())}>
             <CloseIcon />
             {t('recruitment.applications.bulk.clear')}
@@ -316,7 +391,7 @@ export function ApplicationsTab({ jobHref, applicationsHref, jobId, query, rows,
             variant="primary"
             size="sm"
             className="cursor-pointer bg-accent text-accent-foreground hover:bg-accent/90"
-            disabled={tooMany}
+            disabled={tooMany || pending || selectingAll}
             onClick={() => setBulkOpen(true)}
           >
             {t('recruitment.applications.bulk.reject')}
@@ -330,8 +405,8 @@ export function ApplicationsTab({ jobHref, applicationsHref, jobId, query, rows,
           onOpenChange={(open) => {
             setBulkOpen(open);
             if (!open && bulkStale.current) {
-              bulkStale.current = false;
-              setStale(true);
+              setStale(bulkStale.current);
+              bulkStale.current = null;
             }
           }}
           jobId={jobId}
@@ -339,8 +414,11 @@ export function ApplicationsTab({ jobHref, applicationsHref, jobId, query, rows,
           title={t('recruitment.reject.titleMany', { count: formatCount(picked.length) })}
           description={t('recruitment.reject.bodyMany')}
           submitLabel={t('recruitment.reject.submitMany', { count: formatCount(picked.length) })}
-          onRefused={() => {
-            bulkStale.current = true;
+          onRefused={(references) => {
+            // The refused rows leave the selection, so a retry sends only the others.
+            const refused = new Set(references);
+            if (refused.size > 0) setSelected((prev) => new Map([...prev].filter(([, tick]) => !refused.has(tick.reference))));
+            bulkStale.current = { refused: refused.size };
           }}
           successMessage={(result) =>
             [

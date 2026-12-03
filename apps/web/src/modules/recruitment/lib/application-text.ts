@@ -72,9 +72,15 @@ export function applicationAbilities(
   if (!manage || app.deletedAt) return [];
   const archived = app.job.status === JobStatus.ARCHIVED;
   const here = ORDER.indexOf(app.stage);
-  const moves: ApplicationAbility[] = [...app.actions.moves]
-    .map((to) => ({ id: `move-${to}`, kind: 'move' as const, to, back: here >= 0 && ORDER.indexOf(to) < here }))
-    .sort((a, b) => Number(a.back) - Number(b.back) || (a.back ? ORDER.indexOf(b.to) - ORDER.indexOf(a.to) : ORDER.indexOf(a.to) - ORDER.indexOf(b.to)));
+  // Built in the pipeline's fixed order, never sorted: forward moves first (nearest first), then the
+  // way back (the nearest stage first).
+  const allowed = new Set<ApplicationStage>(app.actions.moves);
+  const isBack = (to: ApplicationStage) => here >= 0 && ORDER.indexOf(to) < here;
+  const move = (to: ApplicationStage, back: boolean): ApplicationAbility => ({ id: `move-${to}`, kind: 'move', to: to as MoveTargetStage, back });
+  const moves: ApplicationAbility[] = [
+    ...ORDER.filter((to) => allowed.has(to) && !isBack(to)).map((to) => move(to, false)),
+    ...[...ORDER].reverse().filter((to) => allowed.has(to) && isBack(to)).map((to) => move(to, true)),
+  ];
   if (app.stage === ApplicationStage.HIRED && !archived && app.employeeId && !app.actions.moves.includes(ApplicationStage.OFFER)) {
     moves.push({ id: 'move-OFFER', kind: 'move', to: ApplicationStage.OFFER, back: true, blocked: 'backToOfferEmployee' });
   }

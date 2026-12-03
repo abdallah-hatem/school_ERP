@@ -30,7 +30,8 @@ import { signIn } from './ui';
  * and expects the same blocks in the same order, each as wide and as tall as the other within
  * tolerance() — table rows and list cards ±2px (skeleton-diff.ts). A list's items carry `data-skeleton-each` too: a run of them counts once, as tall
  * as its shortest item (how many arrive, and whose name wraps, is data). `data-skeleton-measure="width"` on a block compares its
- * width only (a list whose height follows its row count).
+ * width only (a list whose height follows its row count); `data-skeleton-measure="tight"` holds its height to ±4px (a
+ * card whose height the skeleton knows, such as an application's stage card: a few bars more or less jump the page).
  */
 
 export { allowed, diff, isRowLike, ROW_TOLERANCE, tolerance, type MeasuredBlock } from './skeleton-diff';
@@ -38,7 +39,7 @@ export { allowed, diff, isRowLike, ROW_TOLERANCE, tolerance, type MeasuredBlock 
 async function blocksOf(page: Page): Promise<MeasuredBlock[]> {
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   return page.evaluate(() => {
-    const out: { name: string; width: number; height: number; measure: 'size' | 'width'; each: boolean; text: string }[] = [];
+    const out: { name: string; width: number; height: number; measure: 'size' | 'width' | 'tight'; each: boolean; text: string }[] = [];
     for (const el of Array.from(document.querySelectorAll<HTMLElement>('#main [data-skeleton-block]'))) {
       const r = el.getBoundingClientRect();
       // Not drawn: the other view of a table (cards on desktop), a hidden streamed tree.
@@ -56,7 +57,7 @@ async function blocksOf(page: Page): Promise<MeasuredBlock[]> {
         name,
         width: Math.round(r.width * 10) / 10,
         height: Math.round(r.height * 10) / 10,
-        measure: el.dataset.skeletonMeasure === 'width' ? 'width' : 'size',
+        measure: el.dataset.skeletonMeasure === 'width' ? 'width' : el.dataset.skeletonMeasure === 'tight' ? 'tight' : 'size',
         each,
         text: (el.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 160),
       });
@@ -295,9 +296,10 @@ async function readPaths(): Promise<Record<SkeletonScreenName, string | null>> {
     // row to trace, and its form loads in the shape the skeleton draws.
     const jobs = await skeletonJobs(api);
     // An Open job with one New application, kept for this check (plan T11): its page's tabs and the
-    // application's page load in the shape their skeletons draw.
+    // application's page load in the shape their skeletons draw. None without the website's key
+    // (smoke against dev): those five screens are skipped.
     const applied = await skeletonApplication(api);
-    const e =`/employees/${employee.id}`;
+    const e = `/employees/${employee.id}`;
     return {
       dashboard: '',
       employees: '/employees',
@@ -313,11 +315,11 @@ async function readPaths(): Promise<Record<SkeletonScreenName, string | null>> {
       'recruitment-job-new': '/recruitment/jobs/new',
       'recruitment-job-edit': `/recruitment/jobs/${jobs.draft.id}/edit`,
       'recruitment-job-edit-open': `/recruitment/jobs/${jobs.open.id}/edit`,
-      'recruitment-job': `/recruitment/jobs/${applied.job.id}`,
-      'recruitment-job-details': `/recruitment/jobs/${applied.job.id}/details`,
-      'recruitment-job-history': `/recruitment/jobs/${applied.job.id}/history`,
-      'recruitment-application': `/recruitment/applications/${applied.application.id}`,
-      'recruitment-application-history': `/recruitment/applications/${applied.application.id}/history`,
+      'recruitment-job': applied ? `/recruitment/jobs/${applied.job.id}` : null,
+      'recruitment-job-details': applied ? `/recruitment/jobs/${applied.job.id}/details` : null,
+      'recruitment-job-history': applied ? `/recruitment/jobs/${applied.job.id}/history` : null,
+      'recruitment-application': applied ? `/recruitment/applications/${applied.application.id}` : null,
+      'recruitment-application-history': applied ? `/recruitment/applications/${applied.application.id}/history` : null,
       // The newest month with penalties: the list opens on the current month, empty on its first
       // days (the phone pass records none) — an empty list is a state the skeleton can't know.
       penalties: await penaltiesListPath(api),

@@ -164,6 +164,14 @@ export class ApplicationsRepository {
   }
 
   /**
+   * The job's row locked for update (Reject the remaining): no other write on its applications runs
+   * until this transaction ends, so the count checked is the count rejected.
+   */
+  async lockJobForUpdate(jobId: string): Promise<void> {
+    await this.db.$queryRaw`SELECT "id" FROM "recruitment_jobs" WHERE "id" = ${jobId}::uuid FOR UPDATE`;
+  }
+
+  /**
    * Locks the applications' rows for the rest of the transaction, in id order (two bulk actions never
    * deadlock) — only those of `jobId` when given (bulk reject never locks another job's rows).
    */
@@ -213,6 +221,41 @@ export class ApplicationsRepository {
       if (IN_PROGRESS_STAGES.includes(g.stage)) counts.inProgress += g._count._all;
     }
     return { rows, total, counts };
+  }
+
+  /**
+   * "Select all N matching" (G-5): one job's applications in progress that the list's stage and
+   * search match, without the reader's own, newest first as the list orders them — at most `take` —
+   * and how many match in all.
+   */
+  async selectable(
+    filter: { jobId: string; stage?: ApplicationStage; search?: string },
+    own: OwnContact | null,
+    take: number,
+  ): Promise<{ rows: { id: string; stage: ApplicationStage; reference: string }[]; total: number }> {
+    const stages = IN_PROGRESS_STAGES.filter((stage) => !filter.stage || stage === filter.stage);
+    const where: Prisma.RecruitmentApplicationWhereInput = {
+      AND: [{ jobId: filter.jobId }, { stage: { in: [...stages] } }, notOwnWhere(own), applicationSearchWhere(filter.search)],
+    };
+    const [rows, total] = await Promise.all([
+      this.db.recruitmentApplication.findMany({
+        where,
+        select: { id: true, stage: true, reference: true },
+        orderBy: [{ appliedAt: 'desc' }, { id: 'asc' }],
+        take,
+      }),
+      this.db.recruitmentApplication.count({ where }),
+    ]);
+    return { rows, total };
+  }
+
+  /** Every application of the job still in progress (the reader's own too), for Reject the remaining. */
+  inProgressOf(jobId: string): Promise<ApplicationListRow[]> {
+    return this.db.recruitmentApplication.findMany({
+      where: { jobId, stage: { in: [...IN_PROGRESS_STAGES] } },
+      select: APPLICATION_LIST_SELECT,
+      orderBy: { id: 'asc' },
+    });
   }
 
   /** Ids of the applications to the jobs in `scope`, without the reader's own (the audit log's access check). */

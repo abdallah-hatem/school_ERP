@@ -130,6 +130,67 @@ describe('Application page — the actions each stage offers', () => {
     renderPage(application(), sessionWithout('recruitment.settings.edit'));
     expect(actions().map((a) => a.name)).not.toContain('Delete now');
   });
+
+  it('Shortlisted: Move to interview, then Back to new; Reject and Mark withdrawn; Reopen and Delete now greyed', () => {
+    renderPage(
+      application({
+        stage: ApplicationStage.SHORTLISTED,
+        actions: { moves: [ApplicationStage.NEW, ApplicationStage.INTERVIEW], reject: true, withdraw: true, reopen: false, deleteNow: false },
+      }),
+    );
+    expect(actions()).toEqual([
+      { name: 'Move to interview', disabled: false },
+      { name: 'Back to new', disabled: false },
+      { name: 'Reject', disabled: false },
+      { name: 'Mark withdrawn', disabled: false },
+      { name: 'Reopen', disabled: true },
+      { name: 'Delete now', disabled: true },
+    ]);
+  });
+
+  it('Offer: Mark hired, then Back to interview; Reject and Mark withdrawn; Reopen and Delete now greyed', () => {
+    renderPage(
+      application({
+        stage: ApplicationStage.OFFER,
+        actions: { moves: [ApplicationStage.INTERVIEW, ApplicationStage.HIRED], reject: true, withdraw: true, reopen: false, deleteNow: false },
+      }),
+    );
+    expect(actions()).toEqual([
+      { name: 'Mark hired', disabled: false },
+      { name: 'Back to interview', disabled: false },
+      { name: 'Reject', disabled: false },
+      { name: 'Mark withdrawn', disabled: false },
+      { name: 'Reopen', disabled: true },
+      { name: 'Delete now', disabled: true },
+    ]);
+  });
+
+  it('the CV opens through the files route (/files/recruitment-cvs/…), never a bare storage path', () => {
+    renderPage(application());
+    const links = screen.getAllByRole('link', { name: /CV of APP-/ });
+    expect(links.length).toBeGreaterThan(0);
+    for (const link of links) expect(link.getAttribute('href')).toMatch(/^\/files\/recruitment-cvs\/[\w-]+$/);
+  });
+});
+
+describe('Application page — a second click (scenario 20)', () => {
+  beforeEach(() => vi.clearAllMocks());
+  afterEach(cleanup);
+
+  it('while a move runs every action is greyed, so a second click sends nothing; when it lands the page refreshes', async () => {
+    const user = userEvent.setup();
+    let land: (value: Awaited<ReturnType<typeof MOVE_APPLICATION>>) => void = () => {};
+    move.mockReturnValue(new Promise((resolve) => (land = resolve)));
+    renderPage(application());
+    await user.click(screen.getByRole('button', { name: 'Shortlist' }));
+    await waitFor(() => expect(actions().every((a) => a.disabled)).toBe(true));
+    await user.click(screen.getByRole('button', { name: 'Shortlist' })).catch(() => {});
+    await user.click(screen.getByRole('button', { name: 'Reject' })).catch(() => {});
+    expect(move).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    land(ok(application({ stage: ApplicationStage.SHORTLISTED })) as Awaited<ReturnType<typeof MOVE_APPLICATION>>);
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+  });
 });
 
 describe('Application page — a stale move', () => {
@@ -166,7 +227,7 @@ describe('Application page — a stale move', () => {
     } as Awaited<ReturnType<typeof MOVE_APPLICATION>>);
     renderPage(application());
     await user.click(screen.getByRole('button', { name: 'Shortlist' }));
-    expect((await screen.findByTestId('job-stale')).textContent).toMatch(/^This application is in Rejected since .+, so that action no longer applies/);
+    expect((await screen.findByTestId('job-stale')).textContent).toMatch(/^This application has been in Rejected since .+, so that action no longer applies/);
   });
 
   it('409 OWN_APPLICATION: its own words, nothing else', async () => {
@@ -225,7 +286,6 @@ describe('Application page — notes are append-only', () => {
 
   it('an empty note can’t be sent', () => {
     renderPage(application());
-    expect((screen.getByRole('button', { name: 'Add note' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
 

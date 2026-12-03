@@ -42,6 +42,15 @@ describe('skeleton diff', () => {
     ).toEqual([]);
   });
 
+  it('holds a "tight" card (an application’s stage card) to ±4px in height, on either side', () => {
+    const card = (h: number, measure: MeasuredBlock['measure']) => [block('details-card', 380, h, { measure })];
+    expect(diff(card(400, 'tight'), card(404, 'tight'))).toEqual([]);
+    // Two action bars short: inside ±5% of 400px (20px), refused as tight.
+    expect(diff(card(400, 'tight'), card(412, 'tight'))).toEqual([expect.stringContaining('details-card.height: skeleton 400 vs loaded 412 (±4)')]);
+    expect(diff(card(400, 'size'), card(412, 'tight'))).toHaveLength(1);
+    expect(diff(card(400, 'size'), card(412, 'size'))).toEqual([]);
+  });
+
   it('keeps the usual tolerance for a row or card width', () => {
     const row = (w: number) => [block('table-row', w, 57, { each: true })];
     expect(diff(row(1000), row(1006))).toEqual([]);

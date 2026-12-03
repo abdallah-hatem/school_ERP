@@ -1,4 +1,4 @@
-import { ErrorCode, JobStatus, RECRUITMENT_LIMITS, type IsoDate, type JobListItem, type JobPublishField } from '@school-erp/shared';
+import { ErrorCode, JobStatus, type IsoDate, type JobListItem, type JobPublishField } from '@school-erp/shared';
 import type { StatusTone } from '@/shared/components/ui/status-pill';
 import { apiErrorText } from '@/shared/lib/api-error';
 import { formatDateTime } from '@/shared/lib/format';
@@ -101,12 +101,7 @@ export function jobAbilities(
             : undefined;
       const remaining: JobAbility[] =
         rejectApplications && inProgress > 0
-          ? [
-              {
-                id: 'rejectRemaining',
-                blocked: inProgress > RECRUITMENT_LIMITS.bulkRejectMax ? { key: 'recruitment.jobs.reasons.rejectRemainingTooMany' } : undefined,
-              },
-            ]
+          ? [{ id: 'rejectRemaining' }]
           : [];
       return [{ id: 'edit' }, { id: 'reopen' }, ...remaining, { id: 'archive', blocked }, { id: 'copy' }];
     }

@@ -53,11 +53,15 @@ export function BulkRejectDialog({
   successMessage,
   onDone,
   onRefused,
+  send,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   jobId: Uuid;
+  /** The ticked rows, each with the stage the list showed (sent as a bulk reject). */
   items: readonly { id: Uuid; fromStage: ApplicationStage }[];
+  /** Sends something else with the reason instead (Reject the remaining); `items` is then only counted. */
+  send?: (body: { reason: RejectionReason; note: string | null }) => Promise<ApiResult<{ rejected: number; skipped?: number }>>;
   title: string;
   description: string;
   submitLabel: string;
@@ -66,8 +70,11 @@ export function BulkRejectDialog({
   successMessage: (result: BulkRejectResult) => string | null;
   /** After the rejection (the dialog closes): refresh, or go on to archive. */
   onDone: (result: BulkRejectResult) => void | Promise<void>;
-  /** A refusal that means the list is stale: the caller reloads when the dialog closes. */
-  onRefused?: () => void;
+  /**
+   * A refusal that means the list is stale (the caller reloads when the dialog closes), with the
+   * references the API named (409 `APPLICATIONS_NOT_REJECTABLE`), if any.
+   */
+  onRefused?: (references: string[]) => void;
 }) {
   const { t, has, locale } = useTranslation();
   const { reasons, labels } = useRejectReasons();
@@ -76,27 +83,29 @@ export function BulkRejectDialog({
     if (items.length > RECRUITMENT_LIMITS.bulkRejectMax) {
       return { ok: false, message: t('recruitment.applications.bulk.tooMany', { count: formatCount(items.length) }) };
     }
+    const body = { reason: reason as RejectionReason, note };
     const res = await callApi(
-      BULK_REJECT_APPLICATIONS(jobId, { items: [...items], reason: reason as RejectionReason, note }) as Promise<ApiResult<BulkRejectResult>>,
+      (send ? send(body) : BULK_REJECT_APPLICATIONS(jobId, { items: [...items], ...body })) as Promise<ApiResult<{ rejected: number; skipped?: number }>>,
       { showErrorToast: false },
     );
     if (res.unauthorized) return { ok: true };
     if (res.success && res.data) {
-      const message = successMessage(res.data);
+      const result: BulkRejectResult = { rejected: res.data.rejected, skipped: res.data.skipped ?? 0 };
+      const message = successMessage(result);
       if (message) await handleResponse({ response: res, showSuccessToast: true, successMessage: message });
-      await onDone(res.data);
+      await onDone(result);
       return { ok: true };
     }
     const failure = res as { error?: unknown; message?: unknown; params?: unknown; data?: unknown };
     if (failure.error === ErrorCode.APPLICATIONS_NOT_REJECTABLE) {
       const references = refusedReferences(failure);
-      onRefused?.();
+      onRefused?.(references);
       return { ok: false, message: t('recruitment.reject.refused', { count: formatCount(references.length) }), references };
     }
     if (failure.error === ErrorCode.SELECTION_TOO_LARGE) {
       return { ok: false, message: t('recruitment.applications.bulk.tooMany', { count: formatCount(items.length) }) };
     }
-    onRefused?.();
+    onRefused?.([]);
     return { ok: false, message: applicationErrorText(failure, { t, has, locale }) };
   }
 

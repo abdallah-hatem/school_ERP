@@ -112,7 +112,12 @@ export function ApplicationShellSkeleton({ applicationHref, children }: { applic
             })}
           </SkeletonProse>
         }
-        breadcrumbs={[{ label: t('recruitment.title') }, { label: t('recruitment.jobs.title'), href: `/${locale}/recruitment/jobs` }, { label: ' ' }]}
+        breadcrumbs={[
+          { label: t('recruitment.title') },
+          { label: t('recruitment.jobs.title'), href: `/${locale}/recruitment/jobs` },
+          { label: ' ' },
+          { label: ' ' },
+        ]}
         breadcrumbsLabel={t('ui.shell.breadcrumbs')}
       />
       <ApplicationTabs applicationHref={applicationHref} />
@@ -142,6 +147,10 @@ export function ApplicationView({ app, recruitmentHref }: { app: Application; re
   const [stale, setStale] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [running, setRunning] = useState<string | null>(null);
+  const [writing, setWriting] = useState(false);
+  // A write, or the refresh after it, is under way: every action waits, so nothing is sent twice
+  // or with the stage the page showed before the write (scenario 20).
+  const busy = writing || running !== null || reloading;
 
   const manage = can(['recruitment.applications.view', 'recruitment.applications.manage']);
   const review = can(['recruitment.applications.view', 'recruitment.applications.review']);
@@ -161,10 +170,16 @@ export function ApplicationView({ app, recruitmentHref }: { app: Application; re
    * any other refusal → its toast. Returns whether the dialog may close.
    */
   async function write(request: Promise<ApiResult<unknown>>, done: string): Promise<boolean> {
-    const res = await callApi(request, { showErrorToast: false, showSuccessToast: true, successMessage: done });
+    setWriting(true);
+    let res: ApiResult<unknown>;
+    try {
+      res = await callApi(request, { showErrorToast: false, showSuccessToast: true, successMessage: done });
+    } finally {
+      setWriting(false);
+    }
     if (res.unauthorized) return false;
     if (res.success) {
-      router.refresh();
+      startReload(() => router.refresh());
       return true;
     }
     const failure = res as { error?: unknown; message?: unknown; params?: unknown; data?: unknown };
@@ -178,6 +193,7 @@ export function ApplicationView({ app, recruitmentHref }: { app: Application; re
   }
 
   async function run(ability: ApplicationAbility) {
+    if (busy) return;
     if (ability.kind === 'move' && ability.to) {
       if (ability.to === ApplicationStage.INTERVIEW && !ability.back) return setDialog({ kind: 'interview', mode: 'move' });
       if (ability.to === ApplicationStage.HIRED) return setDialog({ kind: 'hired' });
@@ -189,7 +205,7 @@ export function ApplicationView({ app, recruitmentHref }: { app: Application; re
   }
 
   async function move(to: MoveTargetStage, id: string) {
-    if (running) return;
+    if (busy) return;
     setRunning(id);
     try {
       await write(
@@ -213,6 +229,7 @@ export function ApplicationView({ app, recruitmentHref }: { app: Application; re
             abilities={abilities}
             manage={manage}
             running={running}
+            busy={busy}
             onRun={(a) => void run(a)}
             onEditInterview={() => setDialog({ kind: 'interview', mode: 'edit' })}
           />
@@ -221,12 +238,12 @@ export function ApplicationView({ app, recruitmentHref }: { app: Application; re
           <>
             <ApplicantCard app={app} />
             <AnswersCard app={app} />
-            <NotesCard app={app} canAdd={review && !archived} readOnlyReason={archived ? t('recruitment.application.reasons.archived') : t('recruitment.application.notes.readOnly')} write={write} />
+            <NotesCard app={app} busy={busy} canAdd={review && !archived} readOnlyReason={archived ? t('recruitment.application.reasons.archived') : t('recruitment.application.notes.readOnly')} write={write} />
           </>
         }
         aside={
           <>
-            <RatingCard app={app} canRate={review && !archived} readOnlyReason={archived ? t('recruitment.application.reasons.archived') : t('recruitment.application.rating.readOnly')} write={write} />
+            <RatingCard app={app} busy={busy} canRate={review && !archived} readOnlyReason={archived ? t('recruitment.application.reasons.archived') : t('recruitment.application.rating.readOnly')} write={write} />
             <OthersCard app={app} recruitmentHref={recruitmentHref} />
           </>
         }
@@ -459,6 +476,7 @@ function StageCard({
   abilities,
   manage,
   running,
+  busy,
   onRun,
   onEditInterview,
 }: {
@@ -466,6 +484,8 @@ function StageCard({
   abilities: ApplicationAbility[];
   manage: boolean;
   running: string | null;
+  /** A write or its refresh is under way: every action is greyed until the page shows the result. */
+  busy: boolean;
   onRun: (ability: ApplicationAbility) => void;
   onEditInterview: () => void;
 }) {
@@ -479,7 +499,7 @@ function StageCard({
     : t('recruitment.application.stageLine.received', { when: formatDateTime(app.appliedAt, locale) });
   const decidedDate = app.decidedAt ? dayOf(app.decidedAt, locale) : null;
   return (
-    <FactsCard title={t('recruitment.application.sections.stage')} testId="stage-card">
+    <FactsCard title={t('recruitment.application.sections.stage')} testId="stage-card" measure="tight">
       <div className="flex flex-col gap-1.5">
         <span className="self-start">
           <StagePill stage={app.stage} />
@@ -524,7 +544,7 @@ function StageCard({
             <p className="text-sm text-muted-foreground">{t('recruitment.application.interview.none')}</p>
           )}
           {manage && !archived ? (
-            <Button variant="secondary" size="sm" className="cursor-pointer self-start" onClick={onEditInterview}>
+            <Button variant="secondary" size="sm" className="cursor-pointer self-start" disabled={busy} onClick={onEditInterview}>
               {t('recruitment.application.interview.edit')}
             </Button>
           ) : null}
@@ -542,7 +562,7 @@ function StageCard({
                 <Button
                   variant={ability.blocked ? 'secondary' : primary ? 'primary' : destructive ? 'destructive-outline' : 'secondary'}
                   className="w-full cursor-pointer justify-center"
-                  disabled={Boolean(ability.blocked) || (running !== null && running !== ability.id)}
+                  disabled={Boolean(ability.blocked) || (busy && running !== ability.id)}
                   loading={running === ability.id}
                   aria-describedby={describedBy}
                   data-action={ability.id}
@@ -567,7 +587,7 @@ function StageCard({
 }
 
 /** Notes: oldest first, each with its author and time; one more can be added, none edited (G-…). */
-function NotesCard({ app, canAdd, readOnlyReason, write }: { app: Application; canAdd: boolean; readOnlyReason: string; write: Write }) {
+function NotesCard({ app, busy: pageBusy, canAdd, readOnlyReason, write }: { app: Application; busy: boolean; canAdd: boolean; readOnlyReason: string; write: Write }) {
   const { t, locale } = useTranslation();
   const fieldId = useId();
   const [text, setText] = useState('');
@@ -620,7 +640,7 @@ function NotesCard({ app, canAdd, readOnlyReason, write }: { app: Application; c
             <span className={cn('text-xs', tooLong ? 'font-semibold text-destructive-ink' : 'text-muted-foreground')} dir="auto">
               {tooLong ? t('recruitment.application.notes.tooLong') : t('ui.form.counter', { count: text.length, max: RECRUITMENT_LIMITS.noteMax })}
             </span>
-            <Button type="submit" size="sm" className="cursor-pointer" loading={busy} disabled={!trimmed || tooLong}>
+            <Button type="submit" size="sm" className="cursor-pointer" loading={busy} disabled={!trimmed || tooLong || pageBusy}>
               {t('recruitment.application.notes.submit')}
             </Button>
           </div>
@@ -633,7 +653,7 @@ function NotesCard({ app, canAdd, readOnlyReason, write }: { app: Application; c
 }
 
 /** Your own 1–5 stars (press one to set it, Clear to remove), the average and the count, and everyone's. */
-function RatingCard({ app, canRate, readOnlyReason, write }: { app: Application; canRate: boolean; readOnlyReason: string; write: Write }) {
+function RatingCard({ app, busy: pageBusy, canRate, readOnlyReason, write }: { app: Application; busy: boolean; canRate: boolean; readOnlyReason: string; write: Write }) {
   const { t, locale } = useTranslation();
   const [busy, setBusy] = useState<number | 'clear' | null>(null);
   const mine = app.ratings.mine;
@@ -670,7 +690,7 @@ function RatingCard({ app, canRate, readOnlyReason, write }: { app: Application;
                   type="button"
                   aria-label={t('recruitment.application.rating.star', { count: formatCount(n) })}
                   aria-pressed={mine === n}
-                  disabled={busy !== null}
+                  disabled={busy !== null || pageBusy}
                   onClick={() => void rate(n)}
                   className={cn(
                     'tap-target inline-flex size-11 cursor-pointer items-center justify-center rounded-lg focus-visible:outline-3 focus-visible:outline-ring/55 disabled:cursor-default pointer-fine:size-9',
@@ -682,7 +702,7 @@ function RatingCard({ app, canRate, readOnlyReason, write }: { app: Application;
               );
             })}
             {mine !== null ? (
-              <Button variant="ghost" size="sm" className="cursor-pointer" loading={busy === 'clear'} disabled={busy !== null} onClick={() => void rate(null)}>
+              <Button variant="ghost" size="sm" className="cursor-pointer" loading={busy === 'clear'} disabled={busy !== null || pageBusy} onClick={() => void rate(null)}>
                 <CloseIcon />
                 {t('recruitment.application.rating.clear')}
               </Button>
@@ -762,6 +782,57 @@ function DeletedApplication({ app, recruitmentHref }: { app: Application; recrui
 }
 
 /** The application tab while it loads: the same cards, their lines as bars. */
+/**
+ * The stage card while the application loads, drawn as a New application's (most are) for this
+ * reader: a manager's bars — Shortlist, Reject, Mark withdrawn, Reopen greyed with its reason, and
+ * Delete now (with Settings → edit) greyed with its — or the read-only line. The reasons are the real
+ * words, hidden, so they wrap as the loaded ones do (the skeleton check holds this card to ±4px).
+ */
+function StageCardSkeleton() {
+  const { t } = useTranslation();
+  const can = useCan();
+  const manage = can(['recruitment.applications.view', 'recruitment.applications.manage']);
+  const deleteNow = can(['recruitment.applications.manage', 'recruitment.settings.edit']);
+  const abilities = applicationAbilities(
+    {
+      stage: ApplicationStage.NEW,
+      deletedAt: null,
+      employeeId: null,
+      actions: { moves: [ApplicationStage.SHORTLISTED], reject: true, withdraw: true, reopen: false, deleteNow: false },
+      job: { status: JobStatus.OPEN },
+    },
+    { manage, deleteNow },
+  );
+  return (
+    <FactsCard title={t('recruitment.application.sections.stage')} measure="tight">
+      <div className="flex flex-col gap-1.5">
+        <span className="self-start">
+          <SkeletonPill>{t('recruitment.stage.NEW')}</SkeletonPill>
+        </span>
+        <SkeletonText className="text-sm" width="w-48" />
+      </div>
+      {abilities.length ? (
+        <ul className="flex flex-col gap-2">
+          {abilities.map((ability) => (
+            <li key={ability.id} className="flex flex-col gap-1">
+              <Skeleton className="h-11 w-full rounded-lg" />
+              {ability.blocked ? (
+                <p className="text-xs">
+                  <SkeletonProse>{t(`recruitment.application.reasons.${ability.blocked}`)}</SkeletonProse>
+                </p>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm">
+          <SkeletonProse>{t('recruitment.application.actions.readOnly')}</SkeletonProse>
+        </p>
+      )}
+    </FactsCard>
+  );
+}
+
 export function ApplicationViewSkeleton() {
   const { t } = useTranslation();
   const card = (title: string, rows: number, testId?: string) => (
@@ -778,19 +849,7 @@ export function ApplicationViewSkeleton() {
   );
   return (
     <ApplicationColumns
-      stage={
-        <FactsCard title={t('recruitment.application.sections.stage')}>
-          <span className="self-start">
-            <SkeletonPill>{t('recruitment.stage.SHORTLISTED')}</SkeletonPill>
-          </span>
-          <SkeletonText className="text-sm" width="w-48" />
-          <div className="flex flex-col gap-2">
-            {[0, 1, 2].map((i) => (
-              <Skeleton key={i} className="h-11 w-full rounded-lg pointer-fine:h-9" />
-            ))}
-          </div>
-        </FactsCard>
-      }
+      stage={<StageCardSkeleton />}
       main={
         <>
           {card(t('recruitment.application.sections.applicant'), 6)}

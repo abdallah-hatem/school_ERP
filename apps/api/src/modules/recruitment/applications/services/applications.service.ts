@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import {
   JobStatus,
+  RECRUITMENT_LIMITS,
   type AllApplicationsQueryParsed,
   type Application,
   type ApplicationJobRef,
@@ -8,6 +9,8 @@ import {
   type ApplicationListQueryParsed,
   type ApplicationsPage,
   type PermissionKey,
+  type SelectableApplications,
+  type SelectableApplicationsQueryParsed,
 } from '@school-erp/shared';
 import { RecruitmentAccessService } from '../../access/recruitment-access.service';
 import { jobInScope } from '../../jobs/jobs.pure';
@@ -20,6 +23,7 @@ import {
 } from '../repositories/applications.repository';
 
 const VIEW: PermissionKey = 'recruitment.applications.view';
+const MANAGE: PermissionKey = 'recruitment.applications.manage';
 
 const iso = (d: Date | null): string | null => (d ? d.toISOString() : null);
 
@@ -71,6 +75,24 @@ export class ApplicationsService {
   async listForJob(jobId: string, query: ApplicationListQueryParsed): Promise<ApplicationsPage> {
     await this.jobs.findInScope(jobId, VIEW);
     return this.page({ ...query, jobId });
+  }
+
+  /**
+   * `GET /recruitment/jobs/:id/applications/selectable` ("Select all N matching", G-5): the job in
+   * reach of both keys (else 404); its in-progress applications the stage and search match, without
+   * the reader's own, at most one more than a bulk reject takes, and how many match in all. An
+   * archived job has nothing to select.
+   */
+  async selectableForJob(jobId: string, query: SelectableApplicationsQueryParsed): Promise<SelectableApplications> {
+    const job = await this.jobs.findInScope(jobId, VIEW, MANAGE);
+    if (job.status === JobStatus.ARCHIVED) return { total: 0, items: [] };
+    const own = await this.access.ownContact();
+    const { rows, total } = await this.repository.selectable(
+      { jobId: job.id, stage: query.stage, search: query.search },
+      own,
+      RECRUITMENT_LIMITS.bulkRejectMax + 1,
+    );
+    return { total, items: rows.map((r) => ({ id: r.id, stage: r.stage, reference: r.reference })) };
   }
 
   /** `GET /recruitment/applications`: every job the reader may see, or one (`jobId`). */

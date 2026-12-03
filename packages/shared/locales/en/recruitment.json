@@ -156,8 +156,7 @@
         "few": "{count} hires without an employee record — create them first",
         "many": "{count} hires without an employee record — create them first",
         "other": "{count} hires without an employee record — create them first"
-      },
-      "rejectRemainingTooMany": "More than 200 are still in progress — reject them from the Applications tab, up to 200 at a time."
+      }
     },
     "confirm": {
       "publishTitle": "Publish “{title}”?",
@@ -304,7 +303,6 @@
       },
       "body": "Every application still in progress (new, shortlisted, interview or offer) is rejected with the reason below, then the job is archived and becomes read-only. Applicants are never told the reason.",
       "submit": "Reject and archive",
-      "loadFailed": "The applications in progress couldn’t be read. Try again.",
       "archiveFailed": "The applications were rejected, but the job couldn’t be archived: {reason}",
       "done": {
         "zero": "“{title}” was archived.",
@@ -438,6 +436,23 @@
         "few": "You selected {count}. Narrow the selection to 200 or fewer (search or pick a stage).",
         "many": "You selected {count}. Narrow the selection to 200 or fewer (search or pick a stage).",
         "other": "You selected {count}. Narrow the selection to 200 or fewer (search or pick a stage)."
+      },
+      "selectAllMatching": {
+        "zero": "Nothing matches",
+        "one": "Select the {count} matching",
+        "two": "Select all {count} matching",
+        "few": "Select all {count} matching",
+        "many": "Select all {count} matching",
+        "other": "Select all {count} matching"
+      },
+      "selectAllFailed": "The matching applications couldn’t be read. Try again.",
+      "stale": {
+        "zero": "Some selected applications changed since the list loaded. Reload to see them.",
+        "one": "{count} selected application changed since the list loaded, so it was taken out of the selection. Reload to see it.",
+        "two": "{count} selected applications changed since the list loaded, so they were taken out of the selection. Reload to see them.",
+        "few": "{count} selected applications changed since the list loaded, so they were taken out of the selection. Reload to see them.",
+        "many": "{count} selected applications changed since the list loaded, so they were taken out of the selection. Reload to see them.",
+        "other": "{count} selected applications changed since the list loaded, so they were taken out of the selection. Reload to see them."
       }
     }
   },
@@ -648,7 +663,7 @@
     },
     "stale": {
       "byPerson": "{name} moved this application to {stage} on {when}, so that action no longer applies. Reload to see it.",
-      "generic": "This application is in {stage} since {when}, so that action no longer applies. Reload to see it.",
+      "generic": "This application has been in {stage} since {when}, so that action no longer applies. Reload to see it.",
       "changed": "This application changed since you opened it.",
       "own": "This is your own application, so you can’t act on it."
     },

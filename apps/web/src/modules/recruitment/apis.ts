@@ -18,6 +18,9 @@ import {
   type JobsPage,
   type JobTitle,
   type ListStagesQuery,
+  type RejectRemainingInput,
+  type RejectRemainingResult,
+  type SelectableApplications,
   type Stage,
   type Uuid,
 } from '@school-erp/shared';
@@ -148,20 +151,17 @@ export async function GET_JOB_APPLICATIONS(jobId: Uuid, query: Partial<Applicati
 }
 
 /**
- * The job's applications still in progress (new through offer), each with the stage it is in — what
- * "Reject the remaining N" sends. One stage and one page at a time from the API (at most `max`).
+ * `GET /recruitment/jobs/:id/applications/selectable?stage&search` — "Select all N matching" (G-5):
+ * the in-progress applications the list matches, each with its stage, at most 201, and how many in
+ * all. Never cached: a selection is made from what is there now.
  */
-export async function GET_IN_PROGRESS_APPLICATIONS(jobId: Uuid, stages: readonly ApplicationStage[], max: number) {
-  const items: { id: Uuid; fromStage: ApplicationStage }[] = [];
-  for (const stage of stages) {
-    for (let page = 1; items.length <= max; page++) {
-      const res = await GET_JOB_APPLICATIONS(jobId, { stage, page, limit: PAGINATION.maxLimit });
-      if (!res.success || !res.data) return { success: false as const, items: [] };
-      for (const row of res.data.items) items.push({ id: row.id, fromStage: row.stage });
-      if (page * PAGINATION.maxLimit >= res.data.total) break;
-    }
-  }
-  return { success: true as const, items };
+export async function GET_SELECTABLE_APPLICATIONS(jobId: Uuid, query: { stage?: ApplicationStage; search?: string }) {
+  const response = await apiFetch<SelectableApplications>(`${jobPath(jobId)}/applications/selectable`, {
+    method: 'GET',
+    params: { stage: query.stage, search: query.search || undefined },
+    cache: 'no-store',
+  });
+  return handleResponse({ response, showErrorToast: false });
 }
 
 /** `GET /recruitment/applications/:id` — 404 outside the caller's reach and for their own (G-6). */
@@ -243,6 +243,19 @@ export async function DELETE_APPLICATION_NOW(id: Uuid, body: ApplicationDeleteNo
 /** `POST /recruitment/jobs/:id/applications/reject` — bulk (G-5): at most 200, all or nothing. */
 export async function BULK_REJECT_APPLICATIONS(jobId: Uuid, body: BulkRejectInput) {
   const response = await apiFetch<BulkRejectResult>(`${jobPath(jobId)}/applications/reject`, {
+    method: 'POST',
+    body: body as Record<string, unknown>,
+    revalidateTags: APPLICATION_WRITE_TAGS,
+  });
+  return handleResponse({ response });
+}
+
+/**
+ * `POST /recruitment/jobs/:id/applications/reject-remaining` — every application still in progress,
+ * in one transaction, if there are still `expectedCount` (else 409 `APPLICATIONS_COUNT_CHANGED`).
+ */
+export async function REJECT_REMAINING_APPLICATIONS(jobId: Uuid, body: RejectRemainingInput) {
+  const response = await apiFetch<RejectRemainingResult>(`${jobPath(jobId)}/applications/reject-remaining`, {
     method: 'POST',
     body: body as Record<string, unknown>,
     revalidateTags: APPLICATION_WRITE_TAGS,

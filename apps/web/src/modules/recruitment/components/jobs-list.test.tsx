@@ -18,6 +18,7 @@ vi.mock('../apis', () => ({
   COPY_JOB: vi.fn(),
   DELETE_JOB: vi.fn(),
   PUBLISH_JOB: vi.fn(),
+  REJECT_REMAINING_APPLICATIONS: vi.fn(),
   REOPEN_JOB: vi.fn(),
   GET_DEPARTMENTS: vi.fn(),
   GET_STAGES: vi.fn(),
@@ -26,7 +27,7 @@ vi.mock('../apis', () => ({
 import { JobStatus, PAGINATION, type JobListItem, type SessionUser } from '@school-erp/shared';
 import { menuItemNames, openRowActions } from '@/test/row-actions';
 import { sessionWith, sessionWithout } from '@/test/render';
-import { CLOSE_JOB, COPY_JOB, DELETE_JOB, PUBLISH_JOB, REOPEN_JOB } from '../apis';
+import { ARCHIVE_JOB, CLOSE_JOB, COPY_JOB, DELETE_JOB, PUBLISH_JOB, REJECT_REMAINING_APPLICATIONS, REOPEN_JOB } from '../apis';
 import { counts, listItem, ok, renderRecruitment, TODAY } from '../test/fixtures';
 import { RecruitmentI18n } from '../messages';
 import { JobsList } from './jobs-list';
@@ -36,6 +37,8 @@ const publish = vi.mocked(PUBLISH_JOB);
 const reopen = vi.mocked(REOPEN_JOB);
 const copy = vi.mocked(COPY_JOB);
 const remove = vi.mocked(DELETE_JOB);
+const archive = vi.mocked(ARCHIVE_JOB);
+const rejectRemaining = vi.mocked(REJECT_REMAINING_APPLICATIONS);
 
 const query = { page: PAGINATION.defaultPage, limit: PAGINATION.defaultLimit };
 
@@ -281,5 +284,39 @@ describe('Jobs list — writes', () => {
     await user.click(within(await openRowActions(user, 'Archived job')).getByRole('menuitem', { name: 'Copy as new draft' }));
     await waitFor(() => expect(copy).toHaveBeenCalledWith(archived.id));
     await waitFor(() => expect(push).toHaveBeenCalledWith('/en/recruitment/jobs/00000000-0000-4000-8000-000000000199/edit'));
+  });
+
+  it('Reject the remaining 3: one call with the count shown and the reason, then the job archives', async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    rejectRemaining.mockResolvedValue(ok({ rejected: 3 }) as Awaited<ReturnType<typeof REJECT_REMAINING_APPLICATIONS>>);
+    archive.mockResolvedValue(ok(closed) as unknown as Awaited<ReturnType<typeof ARCHIVE_JOB>>);
+    const busy = listItem({ ...closed, applications: counts({ NEW: 2, OFFER: 1 }) });
+    renderList([busy]);
+    await user.click(within(await openRowActions(user, 'Closed job')).getByRole('menuitem', { name: 'Reject the remaining 3' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Reject the remaining 3 and archive “Closed job”?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Reject and archive' }));
+    await waitFor(() => expect(rejectRemaining).toHaveBeenCalledWith(busy.id, { expectedCount: 3, reason: 'POSITION_FILLED', note: null }));
+    await waitFor(() => expect(archive).toHaveBeenCalledWith(busy.id));
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it('Reject the remaining when the count changed: nothing rejected, the fresh count said in the dialog, no archive', async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    rejectRemaining.mockResolvedValue({
+      success: false,
+      status: 409,
+      error: 'APPLICATIONS_COUNT_CHANGED',
+      message: 'x',
+      params: { count: 4 },
+    } as Awaited<ReturnType<typeof REJECT_REMAINING_APPLICATIONS>>);
+    const busy = listItem({ ...closed, applications: counts({ NEW: 3 }) });
+    renderList([busy]);
+    await user.click(within(await openRowActions(user, 'Closed job')).getByRole('menuitem', { name: 'Reject the remaining 3' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Reject the remaining 3 and archive “Closed job”?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Reject and archive' }));
+    expect((await within(dialog).findByRole('alert')).textContent).toContain(
+      'Nothing was rejected: 4 applications are in progress now, not the number shown.',
+    );
+    expect(archive).not.toHaveBeenCalled();
   });
 });

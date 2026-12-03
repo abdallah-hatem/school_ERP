@@ -25,6 +25,13 @@ export const env = {
   get websiteServiceKey(): string {
     return required('WEBSITE_SERVICE_KEY');
   },
+  /**
+   * Whether the specs can submit applications: the key is set (`pnpm smoke`). Pointed at dev
+   * without it, the checks that need a fresh application skip their screens instead of failing.
+   */
+  get canSubmitApplications(): boolean {
+    return Boolean(process.env.WEBSITE_SERVICE_KEY);
+  },
   /** The seeded HR admin's password (generated per run by the smoke script). */
   get adminPassword(): string {
     return required('SEED_ADMIN_PASSWORD');

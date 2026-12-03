@@ -311,6 +311,8 @@ export const ErrorCode = {
   APPLICATION_MOVE_NOT_ALLOWED: 'APPLICATION_MOVE_NOT_ALLOWED',
   /** Bulk reject: some selected applications are hired, withdrawn or moved since; none rejected. `data`: references. */
   APPLICATIONS_NOT_REJECTABLE: 'APPLICATIONS_NOT_REJECTABLE',
+  /** Reject the remaining: the number in progress isn't the one the screen showed. `params.count`: the number now. */
+  APPLICATIONS_COUNT_CHANGED: 'APPLICATIONS_COUNT_CHANGED',
   /** An employee record was already created from this application (a second save). */
   APPLICATION_ALREADY_LINKED: 'APPLICATION_ALREADY_LINKED',
   /** Back to offer is refused once the employee record exists (edge case 14). */
