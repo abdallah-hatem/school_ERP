@@ -69,7 +69,7 @@ export const APPLICATION_SELECT = {
   deletionNote: true,
   stageChangedBy: { select: { name: true } },
   // The employee created from it (plan T6) — HR's table, read only.
-  employee: { select: { id: true, code: true, nameEn: true, nameAr: true } },
+  employee: { select: { id: true, code: true, nameEn: true, nameAr: true, status: true } },
   answers: {
     select: {
       questionId: true,
@@ -315,11 +315,25 @@ export class ApplicationsRepository {
   }
 
   /**
-   * Links the employee created from the application (plan T6). The caller holds the row lock and has
-   * checked it isn't linked yet; the unique index on `employee_id` backs that up.
+   * Links the employee to the application (plan T6; G-24). The caller holds the application's row
+   * lock and has checked it isn't linked yet. False when another application holds the employee —
+   * the unique index on `employee_id`, which also settles two links of one employee at once (the
+   * second waits for the first's commit, then fails here).
    */
-  async linkEmployee(id: string, employeeId: string): Promise<void> {
-    await this.db.recruitmentApplication.update({ where: { id }, data: { employeeId } });
+  async linkEmployee(id: string, employeeId: string): Promise<boolean> {
+    try {
+      await this.db.recruitmentApplication.update({ where: { id }, data: { employeeId } });
+      return true;
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') return false;
+      throw e;
+    }
+  }
+
+  /** Whether another application is already linked to the employee (G-24; one application per employee). */
+  async isEmployeeLinked(employeeId: string): Promise<boolean> {
+    const row = await this.db.recruitmentApplication.findUnique({ where: { employeeId }, select: { id: true } });
+    return row !== null;
   }
 
   updateStage(id: string, data: StageData): Promise<ApplicationRow> {

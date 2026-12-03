@@ -131,6 +131,12 @@ will be built unless the owner or the school's HR changes them.
 - **GUESS** (enforced, plan T6, 2026-12-03) — The application then shows its employee record. The employee's profile shows nothing
   about recruitment for now; a link back (and the CV in the employee's documents) comes with the
   Planned employee documents tab.
+- **DECIDED** (lead, 2026-12-03, G-24; enforced, plan T6) — A hired applicant who is **already in
+  HR** (a former employee, or someone HR added by hand) can't get a second record — the national ID
+  is taken, and the refusal names that employee to whoever may see them. HR then **links the
+  application to the existing employee** instead (needs "manage applications" and seeing that
+  employee). An employee is linked to one application at most. The application shows the employee,
+  marked inactive if they have left.
 
 ## Who can do what (§2)
 

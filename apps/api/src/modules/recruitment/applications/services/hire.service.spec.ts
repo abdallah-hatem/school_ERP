@@ -50,9 +50,26 @@ const JOB: JobForEmployeeDraft = {
 };
 
 const DTO = { nameEn: 'Mona Ahmed', nameAr: 'منى أحمد', hireDate: '2027-03-01' } as CreateEmployeeDto;
-const EMPLOYEE = { id: 'emp-1', code: 'EMP-0123', nameEn: 'Mona Ahmed', nameAr: 'منى أحمد' };
+const EMPLOYEE = { id: 'emp-1', code: 'EMP-0123', nameEn: 'Mona Ahmed', nameAr: 'منى أحمد', status: 'ACTIVE' as const };
 
-function setup(opts: { row?: ApplicationRow | null; scope?: JobScope; own?: boolean; lockError?: Error; createError?: Error } = {}) {
+const FORMER = { id: 'emp-9', code: 'EMP-0009', nameEn: 'Sara Ali', nameAr: 'سارة علي', status: 'INACTIVE' as const };
+
+function setup(
+  opts: {
+    row?: ApplicationRow | null;
+    scope?: JobScope;
+    own?: boolean;
+    lockError?: Error;
+    createError?: Error;
+    /** The employee holding a national ID, as the caller may view them (G-24). */
+    holder?: typeof FORMER | null;
+    /** HR's get for the link: the employee, or its refusal (404 outside scope). */
+    getError?: Error;
+    /** Another application already holds the employee (pre-check), or wins the race (unique index). */
+    employeeLinked?: boolean;
+    linkConflict?: boolean;
+  } = {},
+) {
   const current = opts.row === undefined ? row() : opts.row;
   const calls: string[] = [];
   const recorded: AuditRecordInput[] = [];
@@ -60,7 +77,11 @@ function setup(opts: { row?: ApplicationRow | null; scope?: JobScope; own?: bool
   const repository = {
     findById: jest.fn(async () => current),
     jobForEmployeeDraft: jest.fn(async () => JOB),
-    linkEmployee: jest.fn(async () => void calls.push('link')),
+    linkEmployee: jest.fn(async () => {
+      calls.push('link');
+      return !opts.linkConflict;
+    }),
+    isEmployeeLinked: jest.fn(async () => opts.employeeLinked ?? false),
   } as unknown as ApplicationsRepository;
   const pipeline = {
     lockForWrite: jest.fn(async () => {
@@ -82,6 +103,12 @@ function setup(opts: { row?: ApplicationRow | null; scope?: JobScope; own?: bool
       if (opts.createError) throw opts.createError;
       return EMPLOYEE;
     }),
+    get: jest.fn(async () => {
+      calls.push('hr.get');
+      if (opts.getError) throw opts.getError;
+      return FORMER;
+    }),
+    findViewableByNationalId: jest.fn(async () => opts.holder ?? null),
   } as unknown as EmployeesService;
   const audit = {
     record: jest.fn(async (input: AuditRecordInput) => {
@@ -115,7 +142,7 @@ describe('HireService.createEmployee', () => {
       {
         action: 'recruitment.application.employee_link',
         entity: { type: 'recruitment_application', id: 'app-1', label: 'APP-0040' },
-        changes: [{ field: 'employee', before: null, after: 'EMP-0123 · Mona Ahmed · منى أحمد' }],
+        changes: [{ field: 'employeeId', before: null, after: 'EMP-0123 · Mona Ahmed · منى أحمد' }],
       },
     ]);
   });
@@ -154,6 +181,78 @@ describe('HireService.createEmployee', () => {
     await expect(service.createEmployee('app-1', DTO)).rejects.toBe(refusal);
     expect(calls).toEqual(['lock', 'hr.create']);
     expect(recorded).toEqual([]);
+  });
+
+  it('G-24 — a national ID already used names its holder in data, when the caller may view them', async () => {
+    const refusal = new CodedException(409, ErrorCode.DUPLICATE_NATIONAL_ID);
+    const withNid = { ...DTO, nationalId: '29001011234567' } as CreateEmployeeDto;
+    const { service, employees, recorded } = setup({ createError: refusal, holder: FORMER });
+    const err = (await service.createEmployee('app-1', withNid).catch((e: unknown) => e)) as CodedException;
+    expect([err.getStatus(), err.code, err.data]).toEqual([409, ErrorCode.DUPLICATE_NATIONAL_ID, { employee: FORMER }]);
+    expect(employees.findViewableByNationalId).toHaveBeenCalledWith('29001011234567');
+    expect(recorded).toEqual([]);
+  });
+
+  it('G-24 — a holder the caller can’t view: HR’s refusal unchanged, nothing about them', async () => {
+    const refusal = new CodedException(409, ErrorCode.DUPLICATE_NATIONAL_ID);
+    const withNid = { ...DTO, nationalId: '29001011234567' } as CreateEmployeeDto;
+    const { service } = setup({ createError: refusal, holder: null });
+    await expect(service.createEmployee('app-1', withNid)).rejects.toBe(refusal);
+  });
+
+  it('other HR refusals are never enriched', async () => {
+    const refusal = new CodedException(409, ErrorCode.DUPLICATE_FINGERPRINT_ID);
+    const withNid = { ...DTO, nationalId: '29001011234567' } as CreateEmployeeDto;
+    const { service, employees } = setup({ createError: refusal, holder: FORMER });
+    await expect(service.createEmployee('app-1', withNid)).rejects.toBe(refusal);
+    expect(employees.findViewableByNationalId).not.toHaveBeenCalled();
+  });
+});
+
+describe('HireService.linkExisting (G-24)', () => {
+  it('locks, reads the employee through HR’s service, links, then one employee_link entry', async () => {
+    const { service, calls, recorded, employees } = setup();
+    await service.linkExisting('app-1', 'emp-9');
+    expect(calls).toEqual(['lock', 'hr.get', 'link', 'audit']);
+    expect(employees.get).toHaveBeenCalledWith('emp-9');
+    expect(employees.create).not.toHaveBeenCalled();
+    expect(recorded).toEqual([
+      {
+        action: 'recruitment.application.employee_link',
+        entity: { type: 'recruitment_application', id: 'app-1', label: 'APP-0040' },
+        changes: [{ field: 'employeeId', before: null, after: 'EMP-0009 · Sara Ali · سارة علي' }],
+      },
+    ]);
+  });
+
+  it('this application already linked → 409 APPLICATION_ALREADY_LINKED; not Hired → 409 APPLICATION_NOT_HIRED; HR not read', async () => {
+    const linked = setup({ row: row({ employeeId: 'emp-1', employee: EMPLOYEE }) });
+    expect(await code(linked.service.linkExisting('app-1', 'emp-9'))).toBe(ErrorCode.APPLICATION_ALREADY_LINKED);
+    expect(linked.calls).toEqual(['lock']);
+    const offer = setup({ row: row({ stage: ApplicationStage.OFFER }) });
+    expect(await code(offer.service.linkExisting('app-1', 'emp-9'))).toBe(ErrorCode.APPLICATION_NOT_HIRED);
+    expect(offer.calls).toEqual(['lock']);
+  });
+
+  it('the employee linked to another application (found first, or by the unique index in a race) → 409 EMPLOYEE_LINKED_TO_APPLICATION, no entry', async () => {
+    for (const opts of [{ employeeLinked: true }, { linkConflict: true }]) {
+      const { service, recorded } = setup(opts);
+      expect(await code(service.linkExisting('app-1', 'emp-9'))).toBe(ErrorCode.EMPLOYEE_LINKED_TO_APPLICATION);
+      expect(recorded).toEqual([]);
+    }
+  });
+
+  it('an employee HR doesn’t show the caller (unknown, outside hr.employees.view) → 404, nothing linked', async () => {
+    const { service, calls } = setup({ getError: new NotFoundException() });
+    expect(await code(service.linkExisting('app-1', 'emp-9'))).toBe(404);
+    expect(calls).toEqual(['lock', 'hr.get']);
+  });
+
+  it('G-6 — one’s own application: the lock’s 409 OWN_APPLICATION, HR never read', async () => {
+    const own = new CodedException(409, ErrorCode.OWN_APPLICATION);
+    const { service, calls } = setup({ lockError: own });
+    await expect(service.linkExisting('app-1', 'emp-9')).rejects.toBe(own);
+    expect(calls).toEqual(['lock']);
   });
 });
 

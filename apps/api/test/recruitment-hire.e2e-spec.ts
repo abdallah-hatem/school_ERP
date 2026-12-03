@@ -160,6 +160,8 @@ describe('Recruitment — hired → employee (e2e)', () => {
 
   const draft = (id: string) => http(app).get(`/recruitment/applications/${id}/employee-draft`);
   const create = (id: string, body: Record<string, unknown>) => http(app).post(`/recruitment/applications/${id}/employee`).send(body);
+  const link = (id: string, employeeId: string) =>
+    http(app).post(`/recruitment/applications/${id}/employee-link`).send({ employeeId });
   const detail = async (id: string) => (await http(app).get(`/recruitment/applications/${id}`).expect(200)).body.data as Application;
 
   /** The Add employee body HR fills on top of the pre-fill. */
@@ -287,7 +289,7 @@ describe('Recruitment — hired → employee (e2e)', () => {
 
       // The save with a hire date today or earlier: the employee and the link in one transaction.
       const saved = (await as(who.mona, () => create(id, employeeBody(pre, { nameEn: englishName })).expect(201))).body.data as Application;
-      expect(saved.employee).toEqual({ id: expect.any(String), code: expect.stringMatching(/^EMP-/), nameEn: englishName, nameAr: 'منى أحمد' });
+      expect(saved.employee).toEqual({ id: expect.any(String), code: expect.stringMatching(/^EMP-/), nameEn: englishName, nameAr: 'منى أحمد', status: 'ACTIVE' });
       expect(saved.employeeId).toBe(saved.employee!.id);
       expect(saved.actions.createEmployee).toBe(false);
       expect(saved.actions.moves).toEqual([]);
@@ -371,18 +373,29 @@ describe('Recruitment — hired → employee (e2e)', () => {
       await as(who.recruiter, async () => {
         await draft(id).expect(403);
         await create(id, employeeBody(pre)).expect(403);
+        // … and linking needs hr.employees.view, which the Recruiter doesn't hold either (G-24).
+        await link(id, '00000000-0000-4000-8000-000000000000').expect(403);
       });
       expect(await linkOf(id)).toBeNull();
 
       // Another employee already holds that national ID → HR's usual 409; no employee, unlinked, no entry.
       const otherName = unique('Holder');
-      await http(app).post('/hr/employees').send(employeeBody(pre, { nameEn: otherName, phone: nextPhone() })).expect(201);
+      const holder = (await http(app).post('/hr/employees').send(employeeBody(pre, { nameEn: otherName, phone: nextPhone() })).expect(201)).body
+        .data as { id: string; code: string; nameAr: string };
       const name = unique('Duplicate');
       const dup = await create(id, employeeBody(pre, { nameEn: name })).expect(409);
       expect(dup.body.error).toBe(ErrorCode.DUPLICATE_NATIONAL_ID);
+      // G-24 — the refusal names the holder (the caller may view them), for "Link this employee instead".
+      expect(dup.body.data).toEqual({
+        employee: { id: holder.id, code: holder.code, nameEn: otherName, nameAr: holder.nameAr, status: 'ACTIVE' },
+      });
       expect(await employeesNamed(name)).toBe(0);
       expect(await linkOf(id)).toBeNull();
       expect(await actionsOf(id)).not.toContain('recruitment.application.employee_link');
+
+      // … and linking that employee instead works.
+      const linked = (await link(id, holder.id).expect(200)).body.data as Application;
+      expect(linked.employee?.id).toBe(holder.id);
     });
 
     it('a principal (no recruitment manage, no hr.employees.create) → 403', async () => {
@@ -440,6 +453,107 @@ describe('Recruitment — hired → employee (e2e)', () => {
       expect(results.find((r) => r.status === 409)!.body.error).toBe(ErrorCode.APPLICATION_ALREADY_LINKED);
       expect(await employeesNamed(name)).toBe(1);
       expect((await actionsOf(id)).filter((a) => a === 'recruitment.application.employee_link')).toHaveLength(1);
+    });
+  });
+
+  describe('scope (§2, G-21)', () => {
+    it('a role scoped to another stage (view + manage own_stage, with hr.employees.create and …view): 404 on the pre-fill, the save and the link; nothing created', async () => {
+      const kg = (await db.stage.create({ data: { nameEn: unique('KG'), nameAr: unique('رياض') } })).id;
+      const scoped = await db.role.create({
+        data: {
+          key: unique('custom_e2e_t6_kg_recruiter'),
+          nameEn: unique('KG recruiter'),
+          nameAr: unique('مسؤول توظيف رياض'),
+          permissions: {
+            create: [
+              { permissionKey: 'recruitment.applications.view', scope: 'own_stage' },
+              { permissionKey: 'recruitment.applications.manage', scope: 'own_stage' },
+              { permissionKey: 'hr.employees.create', scope: 'all' },
+              { permissionKey: 'hr.employees.view', scope: 'all' },
+              { permissionKey: 'hr.employees.view_salary', scope: 'all' },
+            ],
+          },
+        },
+        select: { id: true, key: true },
+      });
+      roles.push(scoped.id);
+      const kgEmployee = (await http(app).post('/hr/employees').send(employeeBody(fallbackDraft(''), { stageId: kg })).expect(201)).body.data
+        .id as string;
+      const kgRecruiter = await newUser('KG recruiter', [scoped.key], kgEmployee);
+
+      const id = await hiredApplication(); // a Primary job
+      const holder = (await http(app).post('/hr/employees').send(employeeBody(fallbackDraft(''))).expect(201)).body.data.id as string;
+      const name = unique('Out of stage');
+      await as(kgRecruiter, async () => {
+        await draft(id).expect(404);
+        await create(id, employeeBody(fallbackDraft(id), { nameEn: name })).expect(404);
+        await link(id, holder).expect(404);
+      });
+      expect(await employeesNamed(name)).toBe(0);
+      expect(await linkOf(id)).toBeNull();
+      expect(await actionsOf(id)).not.toContain('recruitment.application.employee_link');
+    });
+  });
+
+  describe('link an existing employee (G-24)', () => {
+    it('links a former employee already in HR; the application shows them as inactive; archive then allowed', async () => {
+      const job = await openJob();
+      const id = await hiredApplication(job);
+      const former = (await http(app).post('/hr/employees').send(employeeBody(fallbackDraft(''))).expect(201)).body.data as {
+        id: string;
+        code: string;
+      };
+      await http(app).post(`/hr/employees/${former.id}/deactivate`).send({}).expect(200);
+      const before = await db.employee.count({ where: { departmentId } });
+      const linked = (await link(id, former.id).expect(200)).body.data as Application;
+      expect(linked.employee).toMatchObject({ id: former.id, code: former.code, status: 'INACTIVE' });
+      expect([linked.actions.createEmployee, linked.actions.moves]).toEqual([false, []]);
+      expect(await db.employee.count({ where: { departmentId } })).toBe(before);
+      const entries1 = (await entries(id)).filter((e) => e.action === 'recruitment.application.employee_link');
+      expect(entries1).toHaveLength(1);
+      expect(JSON.stringify(entries1[0].changes)).toContain('"employeeId"');
+      expect(JSON.stringify(entries1[0].changes)).toContain(former.code);
+      await http(app).post(`/recruitment/jobs/${job.id}/close`).expect(200);
+      await http(app).post(`/recruitment/jobs/${job.id}/archive`).expect(200);
+    });
+
+    it('double link → 409 APPLICATION_ALREADY_LINKED; another application’s employee → 409 EMPLOYEE_LINKED_TO_APPLICATION; unknown employee → 404; not hired → 409', async () => {
+      const first = await hiredApplication();
+      const second = await hiredApplication();
+      const employee = (await http(app).post('/hr/employees').send(employeeBody(fallbackDraft(''))).expect(201)).body.data.id as string;
+      const other = (await http(app).post('/hr/employees').send(employeeBody(fallbackDraft(''))).expect(201)).body.data.id as string;
+      await link(first, employee).expect(200);
+      const again = await link(first, other).expect(409);
+      expect([again.body.error, again.body.data.employee.id]).toEqual([ErrorCode.APPLICATION_ALREADY_LINKED, employee]);
+      expect((await link(second, employee).expect(409)).body.error).toBe(ErrorCode.EMPLOYEE_LINKED_TO_APPLICATION);
+      expect(await linkOf(second)).toBeNull();
+      await link(second, '00000000-0000-4000-8000-000000000000').expect(404);
+      await link(second, 'not-a-uuid').expect(400);
+      const shortlisted = await apply(await openJob());
+      await move(shortlisted, 'NEW', 'SHORTLISTED').expect(200);
+      expect((await link(shortlisted, other).expect(409)).body.error).toBe(ErrorCode.APPLICATION_NOT_HIRED);
+      expect((await actionsOf(second)).filter((a) => a === 'recruitment.application.employee_link')).toHaveLength(0);
+    });
+
+    it('two applications linking one employee at once: one 200, one 409 EMPLOYEE_LINKED_TO_APPLICATION', async () => {
+      const a = await hiredApplication();
+      const b = await hiredApplication();
+      const employee = (await http(app).post('/hr/employees').send(employeeBody(fallbackDraft(''))).expect(201)).body.data.id as string;
+      const results = await Promise.all([link(a, employee), link(b, employee)]);
+      expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+      expect(results.find((r) => r.status === 409)!.body.error).toBe(ErrorCode.EMPLOYEE_LINKED_TO_APPLICATION);
+      expect(await db.recruitmentApplication.count({ where: { employeeId: employee } })).toBe(1);
+    });
+
+    it('G-6 — one’s own application: 409 OWN_APPLICATION, nothing linked', async () => {
+      const phone = nextPhone();
+      const id = await hiredApplication(undefined, { phone });
+      const own = (await http(app).post('/hr/employees').send(employeeBody(fallbackDraft(''), { phone })).expect(201)).body.data.id as string;
+      const omar = await newUser('Omar', ['hr_officer'], own);
+      await as(omar, async () => {
+        expect((await link(id, own).expect(409)).body.error).toBe(ErrorCode.OWN_APPLICATION);
+      });
+      expect(await linkOf(id)).toBeNull();
     });
   });
 

@@ -1,4 +1,4 @@
-import type { WorkSystem } from '../enums';
+import type { EmployeeStatus, WorkSystem } from '../enums';
 import type { IsoDate, IsoDateTime, ListPage, Uuid } from '../types/common';
 import type {
   ApplicationDeletionReason,
@@ -251,12 +251,14 @@ export interface Application extends ApplicationListItem {
   actions: ApplicationActions;
 }
 
-/** The employee record created from a hired application (plan T6). */
+/** The employee record created from (or linked to, G-24) a hired application (plan T6). */
 export interface ApplicationEmployee {
   id: Uuid;
   code: string;
   nameEn: string;
   nameAr: string;
+  /** Inactive: the employee has left since (the screen says so). */
+  status: EmployeeStatus;
 }
 
 /**

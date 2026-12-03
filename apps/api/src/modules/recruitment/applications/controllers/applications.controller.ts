@@ -2,6 +2,7 @@ import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post
 import {
   allApplicationsQuerySchema,
   applicationDeleteNowSchema,
+  applicationEmployeeLinkSchema,
   applicationListQuerySchema,
   applicationMoveSchema,
   applicationNoteSchema,
@@ -96,6 +97,23 @@ export class ApplicationsController {
   @Permission('recruitment.applications.manage', 'hr.employees.create')
   createEmployee(@Param('id', ParseUUIDPipe) id: string, @Body() dto: CreateEmployeeDto) {
     return this.hire.createEmployee(id, dto);
+  }
+
+  /**
+   * Link an employee already in HR (G-24: a former employee, or one HR added by hand — creating
+   * would be refused for the national ID). The employee is read through HR's service (404 outside
+   * the caller's `hr.employees.view` scope); one application per employee (409
+   * `EMPLOYEE_LINKED_TO_APPLICATION`).
+   */
+  @Audited('recruitment.application.employee_link')
+  @Post('applications/:id/employee-link')
+  @Permission('recruitment.applications.manage', 'hr.employees.view')
+  @HttpCode(HttpStatus.OK)
+  linkEmployee(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new SchemaPipe(applicationEmployeeLinkSchema)) body: { employeeId: string },
+  ) {
+    return this.hire.linkExisting(id, body.employeeId);
   }
 
   /** A pipeline move with the stage the screen showed; the interview's date and place only to Interview. */

@@ -129,7 +129,13 @@ export class ApplicationsService {
       interviewPlace: row.interviewPlace,
       employeeId: row.employeeId,
       employee: row.employee
-        ? { id: row.employee.id, code: row.employee.code, nameEn: row.employee.nameEn, nameAr: row.employee.nameAr }
+        ? {
+            id: row.employee.id,
+            code: row.employee.code,
+            nameEn: row.employee.nameEn,
+            nameAr: row.employee.nameAr,
+            status: row.employee.status,
+          }
         : null,
       stageChange: row.stageChangedAt
         ? { by: row.stageChangedBy?.name ?? null, at: row.stageChangedAt.toISOString() }

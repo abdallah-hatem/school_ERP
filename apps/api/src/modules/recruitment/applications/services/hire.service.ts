@@ -5,6 +5,7 @@ import {
   JobStatus,
   applicantNameFields,
   type Application,
+  type ApplicationEmployee,
   type EmployeeDraft,
   type PermissionKey,
 } from '@school-erp/shared';
@@ -25,10 +26,19 @@ const MANAGE: PermissionKey = 'recruitment.applications.manage';
 /** A list item the pre-fill may use: set on the job and still visible (hidden since → HR picks). */
 const visibleId = (item: { id: string; isActive: boolean } | null): string | null => (item?.isActive ? item.id : null);
 
+/** The employee as an application shows it (and as a 409 names it). */
+const employeeRef = (e: ApplicationEmployee): ApplicationEmployee => ({
+  id: e.id,
+  code: e.code,
+  nameEn: e.nameEn,
+  nameAr: e.nameAr,
+  status: e.status,
+});
+
 /**
- * Hired → employee (spec → Hired → employee, F4; plan T6). Optional: marking an application Hired
- * creates nothing; a Hired application offers **Create employee record** until one is linked (G-2:
- * always, no waiting for a start day).
+ * Hired → employee (spec → Hired → employee, F4; plan T6; G-24). Optional: marking an application
+ * Hired creates nothing; a Hired application offers **Create employee record** until one is linked
+ * (G-2: always, no waiting for a start day).
  *
  * - `draft` — the Add employee form's pre-fill (`EmployeeDraft`).
  * - `createEmployee` — HR's own `EmployeesService.create` (HR's front door; recruitment never writes
@@ -37,14 +47,19 @@ const visibleId = (item: { id: string; isActive: boolean } | null): string | nul
  *   `recruitment.application.employee_link` entry next to HR's `hr.employee.create`. Every §3 rule is
  *   HR's: the DTO (hire date not in the future — G-2 — on the school's clock), the national ID's
  *   uniqueness, the lists' visibility, "only who sees every salary creates". A refusal anywhere rolls
- *   it all back: no employee, no link, no entries (E34).
+ *   it all back: no employee, no link, no entries (E34). A national ID already used (409
+ *   `DUPLICATE_NATIONAL_ID`) names that employee in `data.employee` when the caller may view them, so
+ *   the screen can offer "Link this employee instead" (G-24).
+ * - `linkExisting` — G-24: a hired applicant already in HR (a former employee, or one HR added by
+ *   hand) is linked to that employee, read through HR's `EmployeesService.get` (404 unless
+ *   `hr.employees.view` covers them). One application per employee: 409 `EMPLOYEE_LINKED_TO_APPLICATION`.
  *
- * Both need `recruitment.applications.manage` covering the job (with `…view`) and
- * `hr.employees.create` (the controller). A second save waits on the row lock and then finds the
- * link: 409 `APPLICATION_ALREADY_LINKED` with the employee in `data` (E33) — two at once make one
- * employee. Nobody acts on their own application (G-6): the pre-fill is 404 (a read), the save 409
- * `OWN_APPLICATION` (a write). An archived job → 409 `JOB_ARCHIVED` (G-1); a deleted application →
- * 409 `APPLICATION_DELETED`; not Hired → 409 `APPLICATION_NOT_HIRED`.
+ * All need `recruitment.applications.manage` covering the job (with `…view`); creating also
+ * `hr.employees.create`, linking `hr.employees.view` (the controller). A second save waits on the
+ * row lock and then finds the link: 409 `APPLICATION_ALREADY_LINKED` with the employee in `data`
+ * (E33) — two at once make one employee. Nobody acts on their own application (G-6): the pre-fill is
+ * 404 (a read), the writes 409 `OWN_APPLICATION`. An archived job → 409 `JOB_ARCHIVED` (G-1); a
+ * deleted application → 409 `APPLICATION_DELETED`; not Hired → 409 `APPLICATION_NOT_HIRED`.
  */
 @Injectable()
 export class HireService {
@@ -66,7 +81,7 @@ export class HireService {
     if (isOwnApplication(await this.access.ownContact(), row)) throw new NotFoundException();
     if (row.job.status === JobStatus.ARCHIVED) throw new CodedException(HttpStatus.CONFLICT, ErrorCode.JOB_ARCHIVED);
     if (row.deletedAt) throw new CodedException(HttpStatus.CONFLICT, ErrorCode.APPLICATION_DELETED);
-    this.assertCanCreate(row);
+    this.assertCanLink(row);
     const job = await this.repository.jobForEmployeeDraft(row.jobId);
     return employeeDraftOf(row, job);
   }
@@ -75,26 +90,60 @@ export class HireService {
   async createEmployee(id: string, dto: CreateEmployeeDto): Promise<Application> {
     return this.afterCommit.inTransaction(async () => {
       const { row } = await this.pipeline.lockForWrite(id, MANAGE);
-      this.assertCanCreate(row);
-      const employee = await this.employees.create(dto);
+      this.assertCanLink(row);
+      const employee = await this.createThroughHr(dto);
+      // A brand-new employee belongs to no other application.
       await this.repository.linkEmployee(id, employee.id);
-      // The reference labels the entry (spec → Audit); the employee's code and names are its change.
-      await this.audit.record({
-        action: 'recruitment.application.employee_link',
-        entity: { type: AuditEntityType.RECRUITMENT_APPLICATION, id: row.id, label: row.reference },
-        changes: [{ field: 'employee', before: null, after: `${employee.code} · ${employee.nameEn} · ${employee.nameAr}` }],
-      });
+      await this.recordLink(row, employee);
       return this.applications.get(id);
     });
   }
 
-  private assertCanCreate(row: ApplicationRow): void {
+  /** `POST /recruitment/applications/:id/employee-link` (G-24) — an employee already in HR, linked. */
+  async linkExisting(id: string, employeeId: string): Promise<Application> {
+    return this.afterCommit.inTransaction(async () => {
+      const { row } = await this.pipeline.lockForWrite(id, MANAGE);
+      this.assertCanLink(row);
+      // HR's front door: 404 when unknown or outside the caller's `hr.employees.view` scope.
+      const employee = await this.employees.get(employeeId);
+      if ((await this.repository.isEmployeeLinked(employee.id)) || !(await this.repository.linkEmployee(id, employee.id))) {
+        throw new CodedException(HttpStatus.CONFLICT, ErrorCode.EMPLOYEE_LINKED_TO_APPLICATION);
+      }
+      await this.recordLink(row, employee);
+      return this.applications.get(id);
+    });
+  }
+
+  /**
+   * HR's create. A national ID already used is HR's own pre-check (nothing written, the transaction
+   * still usable): the refusal then names the employee holding it — only one the caller may view.
+   */
+  private async createThroughHr(dto: CreateEmployeeDto): Promise<ApplicationEmployee> {
+    try {
+      return await this.employees.create(dto);
+    } catch (e) {
+      if (!(e instanceof CodedException) || e.code !== ErrorCode.DUPLICATE_NATIONAL_ID || !dto.nationalId) throw e;
+      const holder = await this.employees.findViewableByNationalId(dto.nationalId).catch(() => null);
+      if (!holder) throw e;
+      throw new CodedException(e.getStatus(), e.code, e.code, e.params, { employee: employeeRef(holder) });
+    }
+  }
+
+  // The reference labels the entry (spec → Audit); the employee's code and names are its change.
+  private recordLink(row: Pick<ApplicationRow, 'id' | 'reference'>, employee: ApplicationEmployee): Promise<void> {
+    return this.audit.record({
+      action: 'recruitment.application.employee_link',
+      entity: { type: AuditEntityType.RECRUITMENT_APPLICATION, id: row.id, label: row.reference },
+      changes: [{ field: 'employeeId', before: null, after: `${employee.code} · ${employee.nameEn} · ${employee.nameAr}` }],
+    });
+  }
+
+  private assertCanLink(row: ApplicationRow): void {
     const outcome = createEmployeeOutcome({ stage: row.stage, hasEmployee: row.employeeId !== null });
     if (outcome.kind !== 'refuse') return;
     if (outcome.code === ErrorCode.APPLICATION_ALREADY_LINKED && row.employee) {
       // "with the link": the screen shows the employee record that already exists.
-      const { id, code, nameEn, nameAr } = row.employee;
-      throw new CodedException(HttpStatus.CONFLICT, outcome.code, outcome.code, undefined, { employee: { id, code, nameEn, nameAr } });
+      throw new CodedException(HttpStatus.CONFLICT, outcome.code, outcome.code, undefined, { employee: employeeRef(row.employee) });
     }
     throw new CodedException(HttpStatus.CONFLICT, outcome.code);
   }
