@@ -301,6 +301,15 @@ reason (and its note — required with "other") for all. Decided 2026-12-03 (G-5
   (HR is below recruitment and doesn't read it); a link back belongs with the Planned employee
   documents tab, where the CV may also be copied.
 - **Back to offer** is refused once an employee is linked (409 `APPLICATION_HAS_EMPLOYEE`).
+- **Link an existing employee** (decided 2026-12-03, G-24): a hired applicant who is already in HR
+  — a former employee, or someone HR added by hand — can't get a new record (the national ID is
+  taken: 409 `DUPLICATE_NATIONAL_ID`, which then names that employee when the user may view them).
+  **Link this employee instead** links the application to the existing record: it needs
+  `recruitment.applications.manage` and `hr.employees.view` (the employee must be one the user may
+  see), only on a Hired application with no link yet, and an employee is linked to one application
+  at most (409 `EMPLOYEE_LINKED_TO_APPLICATION`). The same `recruitment.application.employee_link`
+  entry; nobody links their own application. The application shows the employee, "inactive" when
+  they have left.
 - Hired applications are **never deleted** by the retention job (the person now works there).
 
 ## Notifications (§11) — GUESS
@@ -675,7 +684,7 @@ night catches up (due = today **or earlier**).
 | `recruitment.application.move` | Any stage move (incl. back, shortlisting, interview, offer, hired) | application | Stage before → after; interview date/place as "set" |
 | `recruitment.application.reject` / `withdraw` / `reopen` | Those actions (bulk: one entry each) | application | Reason category; the note as "added" |
 | `recruitment.application.note_add` / `rate` | A note; a rating set or cleared | application | Count / stars of that person, never the note's text |
-| `recruitment.application.employee_link` | Employee created from it | application | The employee (code + names) |
+| `recruitment.application.employee_link` | Employee created from it, or an existing one linked (G-24) | application | The employee (code + names) |
 | `recruitment.application.cv_open` | Each CV opening | application | Like `hr.contract.document_open` |
 | `recruitment.application.purge` | Retention or "Delete now" | application | Actor System (or the person); "retention rule", or the Delete now reason (applicant's request / entered by mistake / other + note) |
 | `recruitment.settings.update` | Settings → Recruitment | settings | Through `SettingsService.setValues`, owner `recruitment` |
@@ -799,7 +808,7 @@ backstop).
 ## Answers to the blind scenarios' gaps (lead, 2026-12-03)
 
 The blind scenarios (`docs/specs/2026-12-03-recruitment-scenarios.md`, 35) found 23 gaps; the lead
-decided each, and the rules above now say so (each marked with its G-number):
+decided each, and the rules above now say so (each marked with its G-number). G-24 came later, from the T6 review:
 
 | Gap | Decision |
 |---|---|
@@ -826,6 +835,7 @@ decided each, and the rules above now say so (each marked with its G-number):
 | G-21 | "Own stage" includes the stage head's other stages |
 | G-22 | 60 submissions per hour per IP, 3 per IP + email — both settings |
 | G-23 | Delete now's reason: applicant's request · entered by mistake · other (note required); shown on the deleted line |
+| G-24 | Link an existing employee (lead, 2026-12-03, T6 review): a hired applicant already in HR (a former employee, or one HR added by hand) — whom Create employee record refuses for the national ID — is linked to that employee instead (`POST …/employee-link`, `recruitment.applications.manage` + `hr.employees.view`; one application per employee). The create's national-ID refusal names that employee when the user may view them |
 
 The error code for a closed job is now `JOB_CLOSED` (was `JOB_NOT_ACCEPTING` in the first draft).
 
