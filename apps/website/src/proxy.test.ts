@@ -74,6 +74,7 @@ describe('proxy: language routing', () => {
     await proxy(request('/en/careers'));
     await proxy(request('/ar/careers/abc'));
     expect(profile.defaultLanguage).not.toHaveBeenCalled();
+    vi.stubEnv('TRUST_PROXY', '1'); // behind Traefik
     await proxy(new NextRequest('http://localhost:4182/wp-login.php', { headers: { 'x-forwarded-for': '41.33.2.1' } }));
     expect(profile.defaultLanguage).toHaveBeenCalledWith('41.33.2.1');
   });
