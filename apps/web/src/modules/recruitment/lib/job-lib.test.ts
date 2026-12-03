@@ -2,7 +2,7 @@ import { JobStatus } from '@school-erp/shared';
 import en from '@school-erp/shared/locales/en/recruitment.json';
 import { describe, expect, it } from 'vitest';
 import { createTranslator, type MessageTree } from '@/shared/lib/i18n';
-import { job, listItem, TODAY } from '../test/fixtures';
+import { counts, job, listItem, TODAY } from '../test/fixtures';
 import { emptyJobForm, formToEdit, jobToForm, publishIssues, serverFieldIssues } from './job-form';
 import { blockedReason, daysUntil, deadlineState, jobAbilities, jobErrorText, plainTextBlocks } from './job-text';
 
@@ -69,6 +69,18 @@ describe('jobAbilities — the time walk’s “Actions shown”', () => {
       key: 'recruitment.jobs.reasons.archiveHires',
       values: { count: 2 },
     });
+  });
+
+  it('Reject the remaining N (G-5): on a Closed job with applications in progress, before Archive; never capped (one server call rejects them all)', () => {
+    const closed = (inProgress: number) => listItem({ status: JobStatus.CLOSED, applications: counts({ NEW: inProgress }) });
+    const of = (job: Parameters<typeof jobAbilities>[0], rejectApplications = true) =>
+      jobAbilities(job, { manage: true, today: TODAY, rejectApplications });
+    expect(of(closed(3)).map((a) => a.id)).toEqual(['edit', 'reopen', 'rejectRemaining', 'archive', 'copy']);
+    expect(of(closed(3)).find((a) => a.id === 'rejectRemaining')?.blocked).toBeUndefined();
+    expect(of(closed(201)).find((a) => a.id === 'rejectRemaining')?.blocked).toBeUndefined();
+    // None left, or no right to reject applications: not offered.
+    expect(of(closed(0)).map((a) => a.id)).not.toContain('rejectRemaining');
+    expect(of(closed(3), false).map((a) => a.id)).not.toContain('rejectRemaining');
   });
 });
 

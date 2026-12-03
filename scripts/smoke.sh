@@ -29,6 +29,8 @@ n="${SMOKE_DB:-18}"
 api_port="${SMOKE_API_PORT:-4180}"
 web_port="${SMOKE_WEB_PORT:-4181}"
 website_port="${SMOKE_WEBSITE_PORT:-4182}"
+# The API's internal listener (the website's service API, docs/ARCHITECTURE.md → Public website).
+api_internal_port="${SMOKE_API_INTERNAL_PORT:-4183}"
 db="school_erp_e2e_${n}"
 pg_server="${E2E_PG_URL:-postgresql://postgres:postgres@localhost:5442}"
 db_url="${pg_server}/${db}?schema=public"
@@ -65,9 +67,9 @@ for arg in "$@"; do
   if [[ "$arg" == --project=* ]]; then website_args+=("$arg"); else run_website=false; fi
 done
 
-for port in "$api_port" "$web_port" "$website_port"; do
+for port in "$api_port" "$web_port" "$website_port" "$api_internal_port"; do
   if lsof -ti "tcp:${port}" -sTCP:LISTEN >/dev/null 2>&1; then
-    echo "smoke: port ${port} is already in use — stop that server or set SMOKE_API_PORT / SMOKE_WEB_PORT / SMOKE_WEBSITE_PORT" >&2
+    echo "smoke: port ${port} is already in use — stop that server or set SMOKE_API_PORT / SMOKE_WEB_PORT / SMOKE_WEBSITE_PORT / SMOKE_API_INTERNAL_PORT" >&2
     exit 1
   fi
 done
@@ -75,6 +77,10 @@ done
 SEED_ADMIN_PASSWORD="$(openssl rand -hex 16)"
 export SEED_ADMIN_PASSWORD
 jwt_secret="$(openssl rand -hex 32)"
+# The website's service key for this run (≥ 32 bytes, ≥ 16 different characters): the API accepts
+# it on its internal listener, the website sends it (apps/website/src/lib/erp.ts), and the web specs
+# submit applications with it (apps/web/e2e/support/recruitment-applications.ts).
+website_key="$(openssl rand -base64 48 | tr -d '\n/+=')"
 
 step "database ${db}"
 drop_sql="DROP DATABASE IF EXISTS ${db} WITH (FORCE)"
@@ -118,6 +124,10 @@ api_env=(
   RATE_LIMIT_AUTH_IP=1000000
   RATE_LIMIT_REFRESH=1000000
   RATE_LIMIT_HEAVY=1000000
+  RATE_LIMIT_WEBSITE_READS_PER_IP_PER_MINUTE=1000000
+  # The website's service API on its own listener, for the website's specs.
+  INTERNAL_PORT="$api_internal_port"
+  WEBSITE_SERVICE_KEY="$website_key"
 )
 
 step "seeding"
@@ -159,6 +169,7 @@ report() {
 step "running the specs"
 set +e
 (cd "$root/apps/web" && BASE_URL="http://localhost:${web_port}" API_URL="http://localhost:${api_port}" \
+  INTERNAL_API_URL="http://127.0.0.1:${api_internal_port}" WEBSITE_SERVICE_KEY="$website_key" \
   pnpm exec playwright test "$@") >"$logs/playwright.log" 2>&1
 status=$?
 set -e

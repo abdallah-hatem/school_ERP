@@ -3,6 +3,8 @@ import {
   JobQuestionType,
   JobStatus,
   WorkSystem,
+  type Application,
+  type ApplicationListItem,
   type ApplicationStageCounts,
   type Job,
   type JobListItem,
@@ -82,6 +84,55 @@ export function job(overrides: Partial<Job> = {}): Job {
     statusChange: null,
     createdBy: 'Hana',
     updatedBy: 'Hana',
+    ...overrides,
+  };
+}
+
+/** An application's row (plan T11): APP-0012, New, with a PDF CV, on the Open "Maths teacher". */
+export function applicationItem(overrides: Partial<ApplicationListItem> = {}): ApplicationListItem {
+  return {
+    id: id(500),
+    reference: 'APP-0012',
+    job: { id: id(1), publicId: 'ab12cd34', titleEn: 'Maths teacher', titleAr: 'معلم رياضيات', status: JobStatus.OPEN },
+    fullName: 'Nour Hassan',
+    email: 'nour@mail.com',
+    phone: '01001234567',
+    stage: ApplicationStage.NEW,
+    decidedFromStage: null,
+    appliedAt: '2027-02-03T08:00:00.000Z',
+    appliedAgainCount: 0,
+    appliedAgainAt: null,
+    decidedAt: null,
+    deletedAt: null,
+    rating: { average: null, count: 0 },
+    cv: { url: `/files/recruitment-cvs/${id(500)}`, mimeType: 'application/pdf', sizeBytes: 245_760 },
+    ...overrides,
+  };
+}
+
+/** One application with everything its page shows; `actions` as the API gives them for New. */
+export function application(overrides: Partial<Application> = {}): Application {
+  return {
+    ...applicationItem(),
+    nationalId: null,
+    note: null,
+    language: 'en',
+    consentAt: '2027-02-03T08:00:00.000Z',
+    privacyNoticeVersion: 1,
+    rejectionReason: null,
+    rejectionNote: null,
+    interviewAt: null,
+    interviewPlace: null,
+    employeeId: null,
+    employee: null,
+    stageChange: null,
+    deletionReason: null,
+    deletionNote: null,
+    answers: [{ questionId: id(100), labelEn: 'Do you hold a teaching licence?', labelAr: 'هل لديك رخصة تدريس؟', type: JobQuestionType.YES_NO, valueText: null, valueBool: true }],
+    notes: [],
+    ratings: { average: null, count: 0, mine: null, items: [] },
+    otherApplications: [],
+    actions: { moves: [ApplicationStage.SHORTLISTED], reject: true, withdraw: true, reopen: false, deleteNow: false, createEmployee: false },
     ...overrides,
   };
 }

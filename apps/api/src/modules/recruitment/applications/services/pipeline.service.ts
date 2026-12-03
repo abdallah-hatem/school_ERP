@@ -14,6 +14,8 @@ import {
   type BulkRejectParsed,
   type BulkRejectResult,
   type PermissionKey,
+  type RejectRemainingParsed,
+  type RejectRemainingResult,
 } from '@school-erp/shared';
 import { CodedException } from '../../../../common/errors/coded.exception';
 import { reportError } from '../../../../common/error-tracking';
@@ -303,6 +305,52 @@ export class PipelineService {
         });
       }
       return { rejected: plan.reject.length, skipped: plan.skip.length };
+    });
+  }
+
+  /**
+   * Reject the remaining (the archive refusal's offer, spec → Bulk reject): every application of the
+   * job still in progress, with one reason, in one transaction under the job's lock (no move, bulk
+   * reject or new application interleaves). `expectedCount` is the N the screen showed: another
+   * number now → 409 `APPLICATIONS_COUNT_CHANGED` with the fresh count, nothing rejected. One's own
+   * application among them → 409 `OWN_APPLICATION` (G-6); an archived job → 409 `JOB_ARCHIVED`.
+   * One entry per application rejected; each leaves New's notification item resolved.
+   */
+  async rejectRemaining(jobId: string, input: RejectRemainingParsed): Promise<RejectRemainingResult> {
+    return this.afterCommit.inTransaction(async () => {
+      const job = await this.jobs.findInScope(jobId, VIEW, MANAGE);
+      await this.repository.lockJobForUpdate(job.id);
+      const locked = await this.jobs.findInScope(job.id, VIEW, MANAGE);
+      if (locked.status === JobStatus.ARCHIVED) throw refused(HttpStatus.CONFLICT, ErrorCode.JOB_ARCHIVED);
+      const rows = await this.repository.inProgressOf(job.id);
+      await this.repository.lock(
+        rows.map((r) => r.id),
+        job.id,
+      );
+      const own = await this.access.ownContact();
+      if (rows.some((row) => isOwnApplication(own, row))) throw refused(HttpStatus.CONFLICT, ErrorCode.OWN_APPLICATION);
+      if (rows.length !== input.expectedCount) {
+        throw CodedException.withParams(HttpStatus.CONFLICT, ErrorCode.APPLICATIONS_COUNT_CHANGED, { count: rows.length });
+      }
+      const now = this.jobs.now();
+      await this.repository.rejectMany(
+        rows.map((r) => r.id),
+        { rejectionReason: input.reason, rejectionNote: input.note ?? null, by: this.access.actorId(), at: now },
+      );
+      for (const row of rows) {
+        await this.audit.record({
+          action: 'recruitment.application.reject',
+          entity: { type: AuditEntityType.RECRUITMENT_APPLICATION, id: row.id, label: row.reference },
+          before: { stage: row.stage },
+          after: {
+            stage: ApplicationStage.REJECTED,
+            rejectionReason: input.reason,
+            ...(input.note ? { rejectionNote: 'added' } : {}),
+          },
+        });
+        await this.leftNew(row);
+      }
+      return { rejected: rows.length };
     });
   }
 
