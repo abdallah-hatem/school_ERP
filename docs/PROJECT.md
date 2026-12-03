@@ -72,3 +72,5 @@ Design the foundation in full; design each module just before it is built.
 
 Bring one operations person and one developer: the developer can tell on the spot when a request is
 a setting and when it is a new module.
+
+<!-- probe: docs-only change for the fast CI job (never merged) -->
