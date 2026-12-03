@@ -669,9 +669,13 @@ describe('Recruitment jobs (e2e)', () => {
       await application(closed.id, 'HIRED');
       await application(closed.id, 'HIRED');
 
-      const rows = new Map(
-        (await list(`&search=${encodeURIComponent(tag)}`)).items.map((j) => [j.id, j]),
-      );
+      // Not through `list` (it filters on the test department, and one draft has none).
+      const page = (
+        await http(app)
+          .get(`/recruitment/jobs?search=${encodeURIComponent(tag)}&limit=100`)
+          .expect(200)
+      ).body.data as JobsPage;
+      const rows = new Map(page.items.map((j) => [j.id, j]));
       const facts = (id: string) => {
         const j = rows.get(id)!;
         return [j.publishable, j.publishMissing, j.hiredWithoutEmployee];
