@@ -90,3 +90,11 @@ export interface Job extends JobListItem {
 
 /** `GET /recruitment/jobs` — one page of the jobs the caller may see. */
 export type JobsPage = ListPage<JobListItem>;
+
+/**
+ * The answer to a submission (spec → `POST /jobs/:publicId/applications`): the same for a new
+ * application and for a duplicate ("applied again"), so a caller can't tell them apart (G-9).
+ */
+export interface ApplicationReceived {
+  received: true;
+}
