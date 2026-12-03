@@ -4,6 +4,7 @@ import type { SchedulerRegistry } from '@nestjs/schedule';
 import { JOB_ERROR_MAX_LENGTH, JobRunner, jobErrorText } from './job-runner.service';
 import { JobScheduler } from './job-scheduler.service';
 import type { JobRunsRepository, NewJobRun } from './repositories/job-runs.repository';
+import { JobRunFailedError } from './scheduled-job';
 
 const START = new Date('2026-11-18T01:00:00Z');
 const END = new Date('2026-11-18T01:00:02Z');
@@ -36,7 +37,7 @@ describe('JobRunner', () => {
     expect(runs.withLock).toHaveBeenCalledWith('demo.job', expect.any(Function));
     expect(run).toHaveBeenCalledTimes(1);
     expect(recorded).toEqual([
-      { jobName: 'demo.job', startedAt: START, finishedAt: END, status: 'success', error: null },
+      { jobName: 'demo.job', startedAt: START, finishedAt: END, status: 'success', error: null, summary: null },
     ]);
   });
 
@@ -84,6 +85,20 @@ describe('JobRunner', () => {
     expect(recorded).toHaveLength(1);
     expect(recorded[0]).toMatchObject({ status: 'failed', startedAt: START, finishedAt: END });
     expect(recorded[0]?.error).toContain('disk full');
+  });
+
+  it("a job's report is kept on its run: the summary of a success, and of a partly failed run", async () => {
+    const { runner, recorded } = makeRunner();
+    runner.register({ name: 'demo.report', cron: '0 3 * * *' }, { run: () => Promise.resolve({ summary: 'purged 3' }) });
+    runner.register(
+      { name: 'demo.partial', cron: '0 3 * * *' },
+      { run: () => Promise.reject(new JobRunFailedError('failed for 1 item(s): abc', 'purged 2; failed 1')) },
+    );
+    await expect(runner.run('demo.report')).resolves.toBe('success');
+    await expect(runner.run('demo.partial')).resolves.toBe('failed');
+    expect(recorded[0]).toMatchObject({ jobName: 'demo.report', status: 'success', error: null, summary: 'purged 3' });
+    expect(recorded[1]).toMatchObject({ jobName: 'demo.partial', status: 'failed', summary: 'purged 2; failed 1' });
+    expect(recorded[1]?.error).toContain('failed for 1 item(s): abc');
   });
 
   it('the lock itself failing (database down) is a failed run, not a crash', async () => {

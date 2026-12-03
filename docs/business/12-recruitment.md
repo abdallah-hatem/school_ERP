@@ -166,20 +166,23 @@ will be built unless the owner or the school's HR changes them.
 
 ## Privacy
 
-- **GUESS** — The school writes its own **privacy notice** for applicants in Settings → Recruitment
+- **GUESS** (enforced, plan T7, 2026-12-03) — The school writes its own **privacy notice** for applicants in Settings → Recruitment
   (English and Arabic); a generic text is filled in at setup and should be checked by the school and a
   lawyer (Egypt's Personal Data Protection Law, No. 151 of 2020). Each application records which
   version of the notice its applicant agreed to. **DECIDED** (lead, 2026-12-03): changing how many
   months applications are kept changes the notice's text, so it makes a new version too, and someone
   filling the form at that moment is asked to tick the consent again.
-- **GUESS** — **Rejected and withdrawn applications are deleted 6 months after the decision** (a
+- **GUESS** (enforced, plan T7, 2026-12-03) — **Rejected and withdrawn applications are deleted 6 months after the decision** (a
   setting, 1–36 months), with their CV, answers, notes and ratings. **DECIDED** (lead, 2026-12-03):
   the months count from the **latest** rejection or withdrawal — reopening an application stops the
   count, and the next decision starts it again; the applicant sending again doesn't restart it. What
   stays is a bare line — the reference (APP-0042), the job, how far it got, the outcome and the dates
   — so the job's figures stay right. Applications still in progress and hired ones are never deleted
   by this rule. Deletion runs every night at 03:15 (an application due on 29 Feb is deleted by the
-  03:15 run that morning) and each one is recorded in the activity log, by reference.
+  03:15 run that morning) and each one is recorded in the activity log, by reference. A night that
+  is missed is caught up the next night; a CV file that can't be deleted is tried again every night
+  until it goes (the application itself is already cleared), and the failure is reported. CV files
+  that belong to no application (left by a submission that failed halfway) are removed after a day.
 - **DECIDED** (lead, 2026-12-03; enforced, plan T5) — An HR manager can delete a rejected or withdrawn application
   earlier with **Delete now**, picking the reason: **the applicant's request**, **entered by
   mistake**, or **other** (with a note). The reason shows on the deleted line. It works on an
@@ -212,7 +215,7 @@ will be built unless the owner or the school's HR changes them.
 
 ## Settings (§7)
 
-- **GUESS** — Settings → Recruitment: the privacy notice (English, Arabic), a short careers
+- **GUESS** (the API since plan T7, 2026-12-03; the screen comes with T13) — Settings → Recruitment: the privacy notice (English, Arabic), a short careers
   introduction shown on the website (English, Arabic), how many months to keep rejected and withdrawn
   applications (6), how many applications one internet address may send an hour (60) and one address
   with the same email (3), and the "prove you're human" check (off).

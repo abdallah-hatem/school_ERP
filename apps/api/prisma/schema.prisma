@@ -188,6 +188,8 @@ model JobRun {
   /// `success` | `failed` (`JOB_RUN_STATUSES` in core/jobs).
   status     String
   error      String?
+  /// What the run did, when the job reported it (counts and ids, never a value it saw).
+  summary    String?
 
   @@index([jobName, startedAt])
   @@map("job_runs")
