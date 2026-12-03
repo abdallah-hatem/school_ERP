@@ -21,6 +21,8 @@ const DESKTOP_WIDTH = 1440 + (process.platform === 'linux' ? 15 : 0);
 export default defineConfig({
   testDir: 'e2e',
   outputDir: 'e2e/.results',
+  // The careers smoke jobs, made in the ERP before any page is asked for (e2e/support/jobs.ts).
+  globalSetup: './e2e/support/global-setup.ts',
   fullyParallel: false,
   workers: 1,
   retries: 0,

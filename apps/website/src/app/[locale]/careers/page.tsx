@@ -1,20 +1,41 @@
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { requestVisitorIp } from '@/lib/request-visitor';
 import { getSchoolProfile } from '@/lib/school-profile';
-import { CareersPlaceholderPage, careersTranslator } from '@/modules/careers';
+import { pageAlternates, robotsMeta } from '@/lib/seo';
+import { CareersListPage, careersTranslator, listPath, openJobsPage, pageCount, parsePageParam, schoolToday } from '@/modules/careers';
 import { isLocale } from '@/shared/i18n';
 
-export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
+type Props = {
+  params: Promise<{ locale: string }>;
+  searchParams: Promise<{ page?: string | string[] }>;
+};
+
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const { locale } = await params;
   if (!isLocale(locale)) return {};
+  const page = parsePageParam((await searchParams).page) ?? 1;
   const school = await getSchoolProfile(await requestVisitorIp());
-  return { title: careersTranslator(locale)('careers.metaTitle', { school: school.name[locale] }) };
+  const t = careersTranslator(locale);
+  const alternates = pageAlternates(process.env, locale, school.defaultLanguage, (l) => listPath(l, page));
+  const robots = robotsMeta(process.env);
+  return {
+    title: t('careers.metaTitle', { school: school.name[locale] }),
+    description: t('careers.metaDescription', { school: school.name[locale] }),
+    ...(alternates ? { alternates } : {}),
+    ...(robots ? { robots } : {}),
+  };
 }
 
-/** `/<lang>/careers` — the careers list (a placeholder until T17). */
-export default async function CareersRoute({ params }: { params: Promise<{ locale: string }> }) {
+/** `/<lang>/careers[?page=N]` — the open jobs, paged by the ERP. */
+export default async function CareersRoute({ params, searchParams }: Props) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
-  return <CareersPlaceholderPage locale={locale} />;
+  const page = parsePageParam((await searchParams).page);
+  // Junk in `?page=` never reaches the ERP or its cache: the first page instead.
+  if (page === null) redirect(listPath(locale));
+  const [school, jobs] = await Promise.all([getSchoolProfile(await requestVisitorIp()), openJobsPage(page)]);
+  // Past the last page (the list got shorter since the link was made): the last page.
+  if (page > 1 && jobs.items.length === 0) redirect(listPath(locale, pageCount(jobs.total, jobs.limit)));
+  return <CareersListPage locale={locale} school={school} jobs={jobs} today={schoolToday(new Date())} />;
 }

@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { LOCALE_HEADER } from '@/lib/request-locale';
 import { defaultLanguage } from '@/lib/school-profile';
 import { contentSecurityPolicy, createNonce, NONCE_HEADER, strictTransportSecurity } from '@/lib/security-headers';
+import { indexingOff } from '@/lib/seo';
 import { visitorIp } from '@/lib/visitor-ip';
 import { FALLBACK_LOCALE, pathHasLocale, routeLocale } from '@/shared/i18n/config';
 
@@ -36,6 +37,8 @@ export async function proxy(req: NextRequest): Promise<NextResponse> {
   res.headers.set('Content-Security-Policy', csp);
   const hsts = strictTransportSecurity(process.env.PUBLIC_BASE_URL);
   if (hsts) res.headers.set('Strict-Transport-Security', hsts);
+  // Dev and testing (`WEBSITE_NOINDEX=1`): no page of theirs is indexed, whatever a crawler reads.
+  if (indexingOff(process.env)) res.headers.set('X-Robots-Tag', 'noindex, nofollow');
   return res;
 }
 
@@ -43,7 +46,7 @@ export const config = {
   // Pages only. Not Next's own files or the site's icon (`app/icon.svg`, also answered at
   // `/favicon.ico` — next.config.ts), nor the website's routes that live outside the language:
   // `/health`, `/health/erp`, the error-report tunnel (`/error-reports`), the logo
-  // (`/school-logo-<version>.png`) and the debug routes. Any other address comes through, so its
+  // (`/school-logo-<version>.png`), the debug routes, `/sitemap.xml` and `/robots.txt`. Any other address comes through, so its
   // 404 is the language's not-found page under the nonce CSP.
-  matcher: ['/((?!_next/|favicon\\.ico$|icon\\.svg$|health$|health/erp$|error-reports$|school-logo-[^/]+\\.png$|school-logo/[^/]+$|debug/errors/[^/]+$).*)'],
+  matcher: ['/((?!_next/|favicon\\.ico$|icon\\.svg$|health$|health/erp$|error-reports$|school-logo-[^/]+\\.png$|school-logo/[^/]+$|debug/errors/[^/]+$|sitemap\\.xml$|robots\\.txt$).*)'],
 };

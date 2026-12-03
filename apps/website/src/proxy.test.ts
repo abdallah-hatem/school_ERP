@@ -109,3 +109,21 @@ describe('proxy: language routing', () => {
     }
   });
 });
+
+describe('proxy: search engines (T17)', () => {
+  it('leaves /sitemap.xml and /robots.txt alone (no language redirect); anything longer is a page', () => {
+    const matcher = new RegExp(`^${config.matcher[0]}$`);
+    expect(matcher.test('/sitemap.xml')).toBe(false);
+    expect(matcher.test('/robots.txt')).toBe(false);
+    expect(matcher.test('/sitemap.xml/x')).toBe(true);
+    expect(matcher.test('/en/robots.txt')).toBe(true);
+  });
+
+  it('WEBSITE_NOINDEX=1: X-Robots-Tag noindex on every page and redirect; none otherwise', async () => {
+    expect((await proxy(request('/en/careers'))).headers.get('x-robots-tag')).toBeNull();
+    vi.stubEnv('WEBSITE_NOINDEX', '1');
+    for (const path of ['/en/careers', '/', '/ar/careers/ab12cd34-x']) {
+      expect((await proxy(request(path))).headers.get('x-robots-tag'), path).toBe('noindex, nofollow');
+    }
+  });
+});
