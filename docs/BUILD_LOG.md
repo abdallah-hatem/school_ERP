@@ -934,6 +934,18 @@ phase live in `docs/build-log/`.
   `@Audited` accepts alternative actions. Dependency **busboy@1.6.0 approved by the owner (2026-12-04)**.
   **Wave 2 complete** (#371–#376).
 
+- 2026-12-04 — **Wave 3 started** (base b2d38512): T6 hired → employee, T7 retention and settings, T11
+  applications screens, T16 the website's ERP client. Each gets a cold review before merge. The owner's
+  local test was called off; the stack and Docker are closed.
+
+- 2026-12-04 — Merged into `dev`: **#383 recruitment T6, hired → employee** — a draft that pre-fills HR's
+  Add employee form from a Hired application, and a save that creates the employee through HR's exported
+  service in the same transaction under the application lock (one employee for two clicks), then links
+  it. **G-24 (lead decision):** link an existing employee instead (former employee, or one HR already
+  added); a create refused for a duplicate national ID names the holder when the caller may view them.
+  The application shows its employee with active/inactive. Cold review: nothing blocking; its fixes
+  (audit field label, an out-of-stage scope e2e, employee status) are in.
+
 ## Next up
 
 - **Contracts round 3** (owner, 2026-11-24): fix the rest of the time-walk review's findings (B1 done in
