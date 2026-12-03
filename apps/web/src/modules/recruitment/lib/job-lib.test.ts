@@ -2,7 +2,9 @@ import { JobStatus } from '@school-erp/shared';
 import { describe, expect, it } from 'vitest';
 import { job, listItem, TODAY } from '../test/fixtures';
 import { emptyJobForm, formToEdit, jobToForm, publishIssues, serverFieldIssues } from './job-form';
-import { daysUntil, deadlineState, jobAbilities, plainTextBlocks } from './job-text';
+import en from '@school-erp/shared/locales/en/recruitment.json';
+import { createTranslator, type MessageTree } from '@/shared/lib/i18n';
+import { daysUntil, deadlineState, jobAbilities, jobErrorText, plainTextBlocks } from './job-text';
 
 describe('plainTextBlocks — how the website shows a job’s text', () => {
   it('splits paragraphs on an empty line and groups “- ” lines into one list', () => {
@@ -93,5 +95,23 @@ describe('the job form’s rules', () => {
       { field: 'deadline', message: 'recruitment.jobs.form.errors.deadlinePassed' },
     ]);
     expect(serverFieldIssues({ error: 'JOB_ARCHIVED' })).toEqual([]);
+  });
+});
+
+describe('jobErrorText — the stale action (409 JOB_STATUS_CHANGED)', () => {
+  const messages = { recruitment: en } as unknown as MessageTree;
+  const i18n = { t: createTranslator(messages, 'en'), has: (key: string) => key.startsWith('recruitment.'), locale: 'en' as const };
+  const stale = (params: object) => ({ error: 'JOB_STATUS_CHANGED', message: 'x', params });
+
+  it('names the person, the status and when (12-hour time)', () => {
+    expect(jobErrorText(stale({ status: 'CLOSED', by: 'Mona Khalil', byKind: 'person', at: '2027-01-11T12:15:00.000Z' }), i18n)).toMatch(
+      /^Mona Khalil changed this job to Closed on 11 Jan 2027, 2:15\sPM, so that action no longer applies\.$/,
+    );
+  });
+
+  it('the nightly deadline close is “System”, in the screen’s language', () => {
+    expect(jobErrorText(stale({ status: 'CLOSED', by: 'System', byKind: 'system', at: '2027-01-14T22:05:00.000Z' }), i18n)).toMatch(
+      /^System changed this job to Closed on 15 Jan 2027, 12:05\sAM/,
+    );
   });
 });

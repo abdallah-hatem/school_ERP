@@ -51,6 +51,7 @@ function MaskedForm() {
       <JobForm
         basePath={basePath}
         today={schoolDayOf(new Date())}
+        editing={editing}
         header={
           <PageHeader
             title={title}

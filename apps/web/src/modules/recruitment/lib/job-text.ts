@@ -95,10 +95,11 @@ export function jobAbilities(
   }
 }
 
-/** What a stale action's 409 names: the status the job has now, who set it and when (T2). */
+/** What a stale action's 409 names: the status the job has now, who set it (a person, or the system) and when (T2). */
 interface StaleParams {
   status?: string;
   by?: string;
+  byKind?: 'person' | 'system';
   at?: string;
 }
 
@@ -110,7 +111,7 @@ export function isStale(res: { error?: unknown }): boolean {
 /**
  * The text for a refused job write in the screen's language. A stale action (409
  * `JOB_STATUS_CHANGED`) says who changed the job to which status and when ("Mona changed this job
- * to Closed on 3 Dec 2026, 2:15 PM…"); the nightly deadline close has no person. Any other code is
+ * to Closed on 3 Dec 2026, 2:15 PM…"); the nightly deadline close reads "System". Any other code is
  * its `errors.<CODE>` message with its values.
  */
 export function jobErrorText(res: { error?: unknown; message?: unknown; params?: unknown }, i18n: I18n): string {
@@ -118,10 +119,9 @@ export function jobErrorText(res: { error?: unknown; message?: unknown; params?:
     const p = (res.params ?? {}) as StaleParams;
     const status = p.status && i18n.has(`recruitment.jobStatus.${p.status}`) ? i18n.t(`recruitment.jobStatus.${p.status}`) : '';
     if (status && p.at) {
-      const when = formatDateTime(p.at, i18n.locale);
-      return p.by
-        ? i18n.t('recruitment.jobs.stale.byPerson', { name: p.by, status, when })
-        : i18n.t('recruitment.jobs.stale.bySystem', { status, when });
+      // The nightly deadline close (or a deleted user) is "System", in the screen's language.
+      const name = p.byKind === 'system' || !p.by ? i18n.t('recruitment.jobs.stale.system') : p.by;
+      return i18n.t('recruitment.jobs.stale.byPerson', { name, status, when: formatDateTime(p.at, i18n.locale) });
     }
   }
   return apiErrorText(res, i18n) || i18n.t('errors.INTERNAL_ERROR');

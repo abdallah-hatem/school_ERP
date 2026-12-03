@@ -174,7 +174,7 @@
     },
     "stale": {
       "byPerson": "{name} changed this job to {status} on {when}, so that action no longer applies.",
-      "bySystem": "This job was changed to {status} on {when}, so that action no longer applies.",
+      "system": "System",
       "reload": "Reload",
       "dismiss": "Dismiss"
     },

@@ -45,6 +45,8 @@ export interface JobFormProps {
   today: IsoDate;
   /** Replaces the page header: the skeleton draws one without the job's title. */
   header?: ReactNode;
+  /** The edit page's skeleton (no job yet): the action bar in its edit shape, with its status line. */
+  editing?: boolean;
 }
 
 /**
@@ -54,7 +56,7 @@ export interface JobFormProps {
  * checks. An archived job is read-only and says why. Questions lock once the job has an
  * application. Server refusals land on their field; a stale one names who changed the job and when.
  */
-export function JobForm({ basePath, job, today, header }: JobFormProps) {
+export function JobForm({ basePath, job, today, header, editing = false }: JobFormProps) {
   const { t, has, locale } = useTranslation();
   const router = useRouter();
   const initial = useMemo(() => (job ? jobToForm(job) : emptyJobForm()), [job]);
@@ -384,7 +386,7 @@ export function JobForm({ basePath, job, today, header }: JobFormProps) {
 
         <FormActionBar
           status={
-            job && !archived ? (
+            (job || editing) && !archived ? (
               <p role="status" className="text-muted-foreground">
                 {isDirty ? t('recruitment.jobs.form.unsaved') : t('recruitment.jobs.form.noChanges')}
               </p>
