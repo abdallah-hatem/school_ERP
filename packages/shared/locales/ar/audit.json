@@ -418,7 +418,10 @@
     "requirementsAr": "المتطلبات (بالعربية)",
     "questions": "الأسئلة",
     "closedHow": "طريقة الإغلاق",
-    "copiedFrom": "منسوخة من"
+    "copiedFrom": "منسوخة من",
+    "job": "الوظيفة",
+    "privacyNoticeVersion": "إصدار إشعار الخصوصية",
+    "appliedAgainCount": "مرات التقديم مجددًا"
   },
   "totals": {
     "net": "الصافي",

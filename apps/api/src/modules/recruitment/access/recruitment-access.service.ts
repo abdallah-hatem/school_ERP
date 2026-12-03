@@ -45,6 +45,11 @@ export class RecruitmentAccessService {
     return scope;
   }
 
+  /** The jobs `key` covers for a given user (a file opened by them, where the user is passed in). */
+  async scopeOf(user: Pick<AuthUser, 'id'>, key: PermissionKey): Promise<JobScope> {
+    return toJobScope(await this.permissions.scopeFor(user, key));
+  }
+
   /** The signed-in user's id, or null outside a request (the system acts). */
   actorId(): string | null {
     return this.user()?.id ?? null;
@@ -56,7 +61,11 @@ export class RecruitmentAccessService {
    */
   async ownContact(): Promise<OwnContact | null> {
     const user = this.user();
-    if (!user) return null;
+    return user ? this.ownContactOf(user) : null;
+  }
+
+  /** `ownContact` for a given user (a file opened by them, where the user is passed in). */
+  async ownContactOf(user: Pick<AuthUser, 'id'>): Promise<OwnContact | null> {
     const employeeId = await this.permissions.linkedEmployeeOf(user);
     if (!employeeId) return null;
     const contact = await this.contacts.employeeContact(employeeId);

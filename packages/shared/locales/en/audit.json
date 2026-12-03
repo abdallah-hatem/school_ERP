@@ -418,7 +418,10 @@
     "requirementsAr": "Requirements (Arabic)",
     "questions": "Questions",
     "closedHow": "Closed how",
-    "copiedFrom": "Copied from"
+    "copiedFrom": "Copied from",
+    "job": "Job post",
+    "privacyNoticeVersion": "Privacy notice version",
+    "appliedAgainCount": "Applied again"
   },
   "totals": {
     "net": "Net",

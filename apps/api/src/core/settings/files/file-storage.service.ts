@@ -16,7 +16,11 @@ const CONTENT_TYPES: Record<string, string> = {
   '.webp': 'image/webp',
   '.svg': 'image/svg+xml',
   '.pdf': 'application/pdf',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 };
+
+/** Types a browser must never render in a tab: always downloaded (a CV in Word, recruitment spec). */
+const DOWNLOAD_ONLY = new Set(['.docx']);
 
 /**
  * Files on local disk under `UPLOADS_DIR`, laid out as `<folder>/<name>` and served at
@@ -92,9 +96,11 @@ export class FileStorageService {
     const path = this.pathFor(folder, name);
     const info = await stat(path).catch(() => null);
     if (!info?.isFile()) throw new NotFoundException();
+    const ext = extname(name).toLowerCase();
     return new StreamableFile(createReadStream(path), {
-      type: CONTENT_TYPES[extname(name).toLowerCase()] ?? 'application/octet-stream',
+      type: CONTENT_TYPES[ext] ?? 'application/octet-stream',
       length: info.size,
+      ...(DOWNLOAD_ONLY.has(ext) ? { disposition: `attachment; filename="${name}"` } : {}),
     });
   }
 
