@@ -925,6 +925,15 @@ phase live in `docs/build-log/`.
   subquery filter before the data grows. The API's and website's own translators still say "0 …" where
   the web now says "No …" — align them.
 
+- 2026-12-04 — Merged into `dev`: **#376 recruitment T9, internal website API v1** — `/internal/website/v1/`
+  on the internal listener only, with the service key: school profile and logo (hardened conversion, ≤1024
+  px), open jobs, a job (closed shown 30 days), and submitting an application (multipart streamed with
+  busboy, capped at 5 MB + 64 KB, never on disk, no database connection held). The `website` rate-limit
+  bucket keyed by `X-Applicant-Ip` (after the key; IPv6 by /64; refusals use up nothing; the total counts
+  stored applications only); 60 s / 10 s timeouts and at most 10 uploads at once (503 SERVICE_BUSY).
+  `@Audited` accepts alternative actions. Dependency **busboy@1.6.0 approved by the owner (2026-12-04)**.
+  **Wave 2 complete** (#371–#376).
+
 ## Next up
 
 - **Contracts round 3** (owner, 2026-11-24): fix the rest of the time-walk review's findings (B1 done in
