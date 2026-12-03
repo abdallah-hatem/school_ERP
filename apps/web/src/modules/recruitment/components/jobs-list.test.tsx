@@ -154,7 +154,7 @@ describe('Jobs list — writes', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Close job' }));
     await waitFor(() => expect(close).toHaveBeenCalledWith(open.id));
     const notice = await screen.findByTestId('job-stale');
-    expect(notice.textContent).toMatch(/Mona Khalil changed this job to Closed on 11 Jan 2027, 2:15 PM, so that action no longer applies\./);
+    expect(notice.textContent).toMatch(/Mona Khalil changed this job to Closed on 11 Jan 2027, 2:15\sPM, so that action no longer applies\./);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await user.click(within(notice).getByRole('button', { name: 'Reload' }));
     expect(refresh).toHaveBeenCalled();

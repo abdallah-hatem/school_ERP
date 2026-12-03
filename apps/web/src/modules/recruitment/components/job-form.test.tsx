@@ -132,7 +132,7 @@ describe('Job form — what publishing checks (scenario 1, job_publish_validates
     renderForm(job());
     await user.click(screen.getByRole('button', { name: 'Publish' }));
     const notice = await screen.findByTestId('job-stale');
-    expect(notice.textContent).toMatch(/Hana Fathy changed this job to Archived on 11 Jan 2027, 9:05 AM/);
+    expect(notice.textContent).toMatch(/Hana Fathy changed this job to Archived on 11 Jan 2027, 9:05\sAM/);
     expect(within(notice).getByRole('button', { name: 'Reload' })).toBeTruthy();
     expect(push).not.toHaveBeenCalled();
   });
