@@ -986,6 +986,9 @@ phase live in `docs/build-log/`.
 - 2026-12-03 — **Hosting model confirmed for every school** (owner): each school has its own VPS,
   paid for and owned by the school; we set it up and maintain it. ARCHITECTURE and PROJECT updated;
   the "school's own server without Cloudflare" setup note is dropped — Cloudflare is always in front.
+- 2026-12-03 — CONVENTIONS → Code review now spells out the cold review as run (Opus, plan + business
+  section + diff, life over time, ranked findings with failure scenarios, screenshots checked before
+  merge) and drops the stale "author merges, no approval" line (owner: "Yes, update it").
 
 ## Next up
 
