@@ -34,7 +34,7 @@ process.env.UPLOADS_DIR = process.env.UPLOADS_DIR ?? join(tmpdir(), `${dbName}-u
 process.env.JWT_ACCESS_SECRET = process.env.JWT_ACCESS_SECRET ?? 'e2e-only-secret-'.repeat(4);
 // Rate limits: each e2e file is one test user on 127.0.0.1, far quicker than any person, so the
 // suites run with limits nobody reaches. security.e2e-spec.ts tests the limits with its own values.
-for (const key of ['RATE_LIMIT_GLOBAL', 'RATE_LIMIT_GLOBAL_IP', 'RATE_LIMIT_AUTH', 'RATE_LIMIT_AUTH_IP', 'RATE_LIMIT_REFRESH', 'RATE_LIMIT_HEAVY', 'RATE_LIMIT_WEBSITE_SUBMISSIONS', 'RATE_LIMIT_WEBSITE_READS']) {
+for (const key of ['RATE_LIMIT_GLOBAL', 'RATE_LIMIT_GLOBAL_IP', 'RATE_LIMIT_AUTH', 'RATE_LIMIT_AUTH_IP', 'RATE_LIMIT_REFRESH', 'RATE_LIMIT_HEAVY', 'RATE_LIMIT_WEBSITE_SUBMISSIONS_TOTAL_PER_HOUR', 'RATE_LIMIT_WEBSITE_READS_PER_IP_PER_MINUTE']) {
   process.env[key] = process.env[key] ?? '1000000';
 }
 // The seed suite's HR admin password (test only; the real one comes from the operator's env).

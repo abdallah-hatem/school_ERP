@@ -9,6 +9,7 @@ import {
   emailKey,
   parseApplicantIp,
   SlidingWindows,
+  WEBSITE_TOTAL_KEY,
   websiteWindows,
   type WebsiteRateLimits,
   type WebsiteSubmissionSettings,
@@ -36,8 +37,9 @@ export interface WebsiteRateLimitedRequest {
 
 /**
  * The `website` bucket's counters (`website-rate-limit.pure.ts`): one instance per API process,
- * shared by `RateLimitGuard` (reads, and a submission's per-IP and total windows, before the body
- * is read) and the submission's upload guard (the IP + email window, once the email is known).
+ * shared by `RateLimitGuard` (reads; a submission's per-IP and total windows looked at before its
+ * body is read) and the submission's upload guard (every window counted once the JSON part is read,
+ * the total given back unless the answer is a 201).
  */
 @Injectable()
 export class WebsiteRateLimiter {
@@ -72,18 +74,47 @@ export class WebsiteRateLimiter {
     this.enforce(this.windows.hit(websiteWindows.read(applicant, this.limits), this.now()), res);
   }
 
-  /** A submission, before its body is read: per applicant IP (twice the setting) and in total. */
-  submission(applicant: string, settings: WebsiteSubmissionSettings, res?: Response): void {
+  /** A submission before its body is read: a full per-IP or total window refuses it; nothing is counted. */
+  checkSubmission(applicant: string, settings: WebsiteSubmissionSettings, res?: Response): void {
     const { perIp } = backstopLimits(settings);
-    this.enforce(this.windows.hit(websiteWindows.submission(applicant, perIp, this.limits), this.now()), res);
+    this.enforce(this.windows.peek(websiteWindows.submission(applicant, perIp, this.limits), this.now()), res);
   }
 
-  /** A submission's IP + email window (twice the setting), once the email is read. No email: not counted. */
-  submissionEmail(applicant: string, email: string, settings: WebsiteSubmissionSettings, res?: Response): void {
-    const key = emailKey(email);
-    if (!key) return;
-    const { perIpEmail } = backstopLimits(settings);
-    this.enforce(this.windows.hit(websiteWindows.submissionEmail(applicant, key, perIpEmail), this.now()), res);
+  /**
+   * A submission once its JSON part is read: per IP, per IP + email (`email` null: none to count)
+   * and in total, counted together or not at all (429). Returns the way to give its place in the
+   * total back — call it unless the submission was stored (answered 201).
+   */
+  countSubmission(
+    applicant: string,
+    email: string | null,
+    settings: WebsiteSubmissionSettings,
+    res?: Response,
+  ): { refundTotal: () => void } {
+    const at = this.now();
+    const checks = websiteWindows.submissionCounted(applicant, email ? emailKey(email) : null, backstopLimits(settings), this.limits);
+    this.enforce(this.windows.hit(checks, at), res);
+    let refunded = false;
+    return {
+      refundTotal: () => {
+        if (refunded) return;
+        refunded = true;
+        this.windows.refund(WEBSITE_TOTAL_KEY, at);
+      },
+    };
+  }
+
+  /**
+   * A submission whose body couldn't be read (over the cap, cut off): it counts in the per-IP window
+   * only — never in the total, and never refused for it (it is refused already).
+   */
+  countUnreadSubmission(applicant: string, settings: WebsiteSubmissionSettings): void {
+    this.windows.hit([websiteWindows.submissionIp(applicant, backstopLimits(settings).perIp)], this.now());
+  }
+
+  /** How many places `key` holds now (tests). */
+  count(key: string): number {
+    return this.windows.count(key, this.now());
   }
 
   /** Over a limit → 429 `TOO_MANY_REQUESTS`, `params.count` = seconds to wait (also `Retry-After`). */

@@ -32,14 +32,17 @@ export const NotAudited = (reason: string) => SetMetadata(NOT_AUDITED_KEY, reaso
 
 /** What a handler declared: its action, its reason for none, or nothing. */
 export type AuditDeclaration =
-  | { kind: 'audited'; action: AuditAction }
+  | { kind: 'audited'; action: AuditAction; /** The others it may record instead (`@Audited(action, ...or)`). */ or: AuditAction[] }
   | { kind: 'not-audited'; reason: string }
   | { kind: 'none' };
 
 // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type -- any route handler
 export function auditDeclarationOf(handler: Function): AuditDeclaration {
   const action = Reflect.getMetadata(AUDITED_KEY, handler) as AuditAction | undefined;
-  if (action) return { kind: 'audited', action };
+  if (action) {
+    const or = (Reflect.getMetadata(AUDITED_OR_KEY, handler) as AuditAction[] | undefined) ?? [];
+    return { kind: 'audited', action, or };
+  }
   const reason = Reflect.getMetadata(NOT_AUDITED_KEY, handler) as string | undefined;
   if (typeof reason === 'string' && reason.trim()) return { kind: 'not-audited', reason };
   return { kind: 'none' };

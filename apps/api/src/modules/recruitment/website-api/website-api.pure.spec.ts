@@ -7,7 +7,7 @@ import {
   websiteJobSummarySchema,
   websiteSchoolProfileSchema,
 } from '@school-erp/shared';
-import { isPng, jobDetail, jobSummary, schoolProfile, type JobDetailSource, type SchoolProfileSource } from './website-api.pure';
+import { jobDetail, jobSummary, schoolProfile, type JobDetailSource, type SchoolProfileSource } from './website-api.pure';
 
 /*
  * What the website sees of a job and of the school (plan T9; spec → The internal API contract;
@@ -181,10 +181,5 @@ describe('the school profile', () => {
 
   it('no logo → null', () => {
     expect(schoolProfile({ ...source, logoUrl: null }).logo).toBeNull();
-  });
-
-  it('PNG bytes are recognised by their signature', () => {
-    expect(isPng(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]))).toBe(true);
-    expect(isPng(Buffer.from('<svg/>'))).toBe(false);
   });
 });

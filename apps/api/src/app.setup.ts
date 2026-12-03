@@ -2,7 +2,7 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { Express } from 'express';
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { createServer, type IncomingMessage, type Server, type ServerOptions, type ServerResponse } from 'node:http';
 import { markInternalListener } from './common/security/internal-listener';
 import { securityHeaders } from './common/security/security-headers';
 
@@ -42,7 +42,11 @@ export async function startInternalListener(app: INestApplication): Promise<Serv
     req: IncomingMessage,
     res: ServerResponse,
   ) => void;
-  const server = createServer((req, res) => {
+  const limits = app.get(ConfigService).get<{ requestTimeoutMs: number; headersTimeoutMs: number }>('internalHttp') ?? {
+    requestTimeoutMs: 60_000,
+    headersTimeoutMs: 10_000,
+  };
+  const server = createServer(internalServerOptions(limits), (req, res) => {
     markInternalListener(req);
     express(req, res);
   });
@@ -58,6 +62,20 @@ export async function startInternalListener(app: INestApplication): Promise<Serv
     await closeApp();
   };
   return server;
+}
+
+/**
+ * The internal listener's time limits (`INTERNAL_REQUEST_TIMEOUT_MS`, 60 s; `INTERNAL_HEADERS_TIMEOUT_MS`,
+ * 10 s): a request still unfinished past them is answered 408 and its connection closed — a slow or
+ * stalled upload can't hold a connection or a submission slot for long. Checked every second (Node's
+ * default is every 30 s, which would let a stalled one stay that much longer).
+ */
+export function internalServerOptions(limits: { requestTimeoutMs: number; headersTimeoutMs: number }): ServerOptions {
+  return {
+    requestTimeout: limits.requestTimeoutMs,
+    headersTimeout: Math.min(limits.headersTimeoutMs, limits.requestTimeoutMs),
+    connectionsCheckingInterval: Math.min(1000, limits.headersTimeoutMs),
+  };
 }
 
 /** The internal listener `startInternalListener` started for this app (e2e). */

@@ -14,7 +14,7 @@ import {
  * windows slide over the last 60 minutes, never the clock hour (G-12).
  */
 
-const LIMITS: WebsiteRateLimits = { submissionsPerHour: 600, readsPerMinute: 600 };
+const LIMITS: WebsiteRateLimits = { submissionsTotalPerHour: 600, readsPerIpPerMinute: 600 };
 const T0 = Date.UTC(2027, 9, 14, 7, 0, 0); // 14 Oct 2027, 10:00 Cairo (summer time, UTC+3)
 const MIN = 60_000;
 
@@ -115,7 +115,7 @@ describe('sliding windows', () => {
 
   it('a request counts in all its windows or in none (a full total leaves the per-IP count alone)', () => {
     const w = new SlidingWindows();
-    const limits = { ...LIMITS, submissionsPerHour: 2 };
+    const limits = { ...LIMITS, submissionsTotalPerHour: 2 };
     expect(w.hit(websiteWindows.submission('a', 120, limits), T0)).toBeNull();
     expect(w.hit(websiteWindows.submission('b', 120, limits), T0)).toBeNull();
     expect(w.hit(websiteWindows.submission('c', 120, limits), T0)).not.toBeNull();

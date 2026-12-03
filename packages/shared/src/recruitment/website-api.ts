@@ -16,9 +16,11 @@ import { CV_UPLOAD, JOB_QUESTION_TYPES } from './constants';
  * - answers come in the API's usual envelope — `{ success: true, data: <the shape below>, … }`,
  *   errors `{ success: false, statusCode, error: <code>, message, params? }` — see
  *   `websiteApiSuccessSchema` / `websiteApiErrorSchema`;
- * - `X-Applicant-Ip` (`APPLICANT_IP_HEADER`): the visitor's IP as the website sees it. Required on
- *   the submission, optional on reads (a read without it is counted as the website's own). Used
- *   for the ERP's backstop rate limit only, never stored. Not an IP → 400 `VALIDATION_FAILED`.
+ * - `X-Applicant-Ip` (`APPLICANT_IP_HEADER`): the visitor's IP as the website sees it. The website
+ *   **must send it on every read and submission a visitor's request causes** (only its own
+ *   background reads — a cache refresh — go without, and count as the website's own). Required on
+ *   the submission. Used for the ERP's backstop rate limit only, never stored. Not one IP address
+ *   → 400 `VALIDATION_FAILED` (`params.fields`: `X-Applicant-Ip`).
  * - A breaking change is a new version path (`/v2`), so an older website keeps working in a rollout.
  */
 
@@ -28,8 +30,8 @@ export const WEBSITE_API_BASE = '/internal/website/v1';
 /** The header carrying the applicant's IP (lower-case, as Node reads headers). */
 export const APPLICANT_IP_HEADER = 'x-applicant-ip';
 
-/** `GET /jobs`: at most this many per page; the default page size. */
-export const WEBSITE_JOBS_PAGE = { maxLimit: 50, defaultLimit: 20 } as const;
+/** `GET /jobs`: at most this many per page; the default page size; the last page number asked for. */
+export const WEBSITE_JOBS_PAGE = { maxLimit: 50, defaultLimit: 20, maxPage: 1000 } as const;
 
 /**
  * The submission's multipart body (spec → `POST /jobs/:publicId/applications`): the JSON part
@@ -89,9 +91,9 @@ export const WEBSITE_LOGO_VERSION_HEADER = 'x-logo-version';
 
 // ── GET /jobs, GET /jobs/:publicId ──────────────────────────────────────────
 
-/** `?page&limit`: page from 1; `limit` 1–50 (more is refused, 400), default 20. */
+/** `?page&limit`: page 1–1000; `limit` 1–50 (more is refused, 400), default 20. */
 export const websiteJobsQuerySchema = z.object({
-  page: z.coerce.number().int().min(1).default(1),
+  page: z.coerce.number().int().min(1).max(WEBSITE_JOBS_PAGE.maxPage).default(1),
   limit: z.coerce.number().int().min(1).max(WEBSITE_JOBS_PAGE.maxLimit).default(WEBSITE_JOBS_PAGE.defaultLimit),
 });
 export type WebsiteJobsQuery = z.input<typeof websiteJobsQuerySchema>;
@@ -163,7 +165,9 @@ export const websiteApplicationReceivedSchema = z.strictObject({ received: z.lit
 /**
  * Every error code the internal API answers (spec → the answers table), in G-9's order for a
  * submission: the key (401) and the ERP's rate limit (429) — and a malformed `X-Applicant-Ip`
- * (400) — then the job (404, then 409), then the fields, notice version and CV (400 / 413).
+ * (400) — then the job (404, then 409), then the fields, notice version and CV (400 / 413). Two
+ * transport answers come before the job's: a body over the whole-body cap (413 `FILE_TOO_LARGE`,
+ * never read) and too many submissions in flight at once (503 `SERVICE_BUSY` with `Retry-After`).
  */
 export const WEBSITE_API_ERROR_CODES = [
   ErrorCode.SERVICE_KEY_INVALID,
@@ -175,6 +179,7 @@ export const WEBSITE_API_ERROR_CODES = [
   ErrorCode.INVALID_FILE_TYPE,
   ErrorCode.FILE_TOO_LARGE,
   ErrorCode.NOT_FOUND,
+  ErrorCode.SERVICE_BUSY,
 ] as const;
 export type WebsiteApiErrorCode = (typeof WEBSITE_API_ERROR_CODES)[number];
 

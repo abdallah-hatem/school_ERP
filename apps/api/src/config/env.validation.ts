@@ -49,6 +49,23 @@ export class EnvironmentVariables {
   @Max(65535)
   INTERNAL_PORT?: number;
 
+  /**
+   * The internal listener's time limits (ms): a whole request — a submission's upload included —
+   * and its headers. A request past either is answered 408 and its connection closed, so a slow
+   * or stalled caller can't hold a connection (or a submission slot) for long.
+   */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1000)
+  INTERNAL_REQUEST_TIMEOUT_MS: number = 60_000;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(500)
+  INTERNAL_HEADERS_TIMEOUT_MS: number = 10_000;
+
   @IsString()
   @Matches(/^postgres(ql)?:\/\//, { message: 'DATABASE_URL must be a postgresql:// URL' })
   DATABASE_URL: string;
@@ -184,21 +201,22 @@ export class EnvironmentVariables {
   RATE_LIMIT_HEAVY: number = 20;
 
   /**
-   * The `website` bucket (service-key requests): submissions per sliding hour from every applicant
-   * together — the ERP's backstop behind the website's own total, protecting the disk.
+   * The `website` bucket (service-key requests): stored applications (answered 201) per sliding
+   * hour from every applicant together — the ERP's backstop behind the website's own total,
+   * protecting the disk. Refused or invalid submissions never use it up.
    */
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  RATE_LIMIT_WEBSITE_SUBMISSIONS: number = 600;
+  RATE_LIMIT_WEBSITE_SUBMISSIONS_TOTAL_PER_HOUR: number = 600;
 
   /** The `website` bucket: reads per sliding minute, per applicant IP (or the website's own without one). */
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  RATE_LIMIT_WEBSITE_READS: number = 600;
+  RATE_LIMIT_WEBSITE_READS_PER_IP_PER_MINUTE: number = 600;
 
   /**
    * The service key the school's website calls the internal API with (`Authorization: Service

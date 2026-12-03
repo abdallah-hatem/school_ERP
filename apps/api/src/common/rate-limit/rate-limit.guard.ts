@@ -68,7 +68,7 @@ export class RateLimitGuard extends ThrottlerGuard {
   override async canActivate(context: ExecutionContext): Promise<boolean> {
     if (context.getType() === 'http') {
       const req = context.switchToHttp().getRequest<RequestWithUser>();
-      if (isInternalListener(req) && req.serviceCaller) {
+      if (isInternalListener(req) && req.serviceCaller === 'website') {
         await this.countWebsite(req, context.switchToHttp().getResponse<Response>());
         return true;
       }
@@ -77,8 +77,9 @@ export class RateLimitGuard extends ThrottlerGuard {
   }
 
   /**
-   * The `website` bucket: a read per applicant (or the website's own count), a submission per
-   * applicant IP and in total — before its body is read. A submission must name its applicant.
+   * The `website` bucket: a read is counted per applicant (or as the website's own); a submission
+   * must name its applicant, and is only checked here — per IP and in total, before its body is
+   * read. It is counted once its JSON part is read (`ApplicationUploadGuard`).
    */
   private async countWebsite(req: RequestWithUser, res: Response): Promise<void> {
     const applicant = this.website.applicantOf(req.headers['x-applicant-ip']);
@@ -91,7 +92,7 @@ export class RateLimitGuard extends ThrottlerGuard {
     const settings = this.websiteSettings
       ? await this.websiteSettings.submissionSettings()
       : DEFAULT_SUBMISSION_SETTINGS;
-    this.website.submission(applicant, settings, res);
+    this.website.checkSubmission(applicant, settings, res);
   }
 
   protected override async handleRequest(props: ThrottlerRequest): Promise<boolean> {

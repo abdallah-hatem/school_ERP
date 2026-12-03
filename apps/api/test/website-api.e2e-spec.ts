@@ -24,14 +24,21 @@ import sharp from 'sharp';
 import request from 'supertest';
 import { internalServerOf, startInternalListener } from '../src/app.setup';
 import { JwtAuthGuard } from '../src/common/guards/jwt-auth.guard';
-import { WEBSITE_RATE_LIMITS } from '../src/common/rate-limit';
+import {
+  WEBSITE_RATE_LIMITS,
+  WEBSITE_TOTAL_KEY,
+  WebsiteRateLimiter,
+  applicantKey,
+  websiteWindows,
+} from '../src/common/rate-limit';
 import { isInternalListener } from '../src/common/security/internal-listener';
 import { FileStorageService, SettingsService } from '../src/core/settings';
 import { DatabaseService } from '../src/database/database.service';
 import { JobsService } from '../src/modules/recruitment/jobs/services/jobs.service';
+import { ApplicationUploadGuard } from '../src/modules/recruitment/website-api/application-upload.guard';
 import { http, unique } from './helpers';
 import { createAppAsTestUser } from './helpers/as-test-user';
-import { withWebsiteServiceKeys } from './helpers/setup-service-key';
+import { e2eDatabaseUrlWith, withWebsiteServiceKeys } from './helpers/setup-service-key';
 
 /*
  * The careers website's internal API v1 (recruitment plan T9; spec → The internal API contract;
@@ -89,15 +96,22 @@ interface Deployment {
  * `website` bucket's defaults. The e2e test user signs in every public-listener request (HR making
  * jobs); internal-listener requests pass the session guard untouched, like the real guard.
  */
-async function boot(keys: { current: string; next?: string }): Promise<Deployment> {
-  const { app, user } = await withWebsiteServiceKeys(keys, async () => {
-    // The bucket's real defaults (the e2e env raises every limit out of reach).
-    const booted = await createAppAsTestUser((b) =>
-      b.overrideProvider(WEBSITE_RATE_LIMITS).useValue({ submissionsPerHour: 600, readsPerMinute: 600 }),
-    );
-    await startInternalListener(booted.app);
-    return booted;
-  });
+async function boot(
+  keys: { current: string; next?: string },
+  { totalPerHour = 600, env = {} }: { totalPerHour?: number; env?: Parameters<typeof withWebsiteServiceKeys>[2] } = {},
+): Promise<Deployment> {
+  const { app, user } = await withWebsiteServiceKeys(
+    keys,
+    async () => {
+      // The bucket's real defaults unless a test says otherwise (the e2e env raises every limit out of reach).
+      const booted = await createAppAsTestUser((b) =>
+        b.overrideProvider(WEBSITE_RATE_LIMITS).useValue({ submissionsTotalPerHour: totalPerHour, readsPerIpPerMinute: 600 }),
+      );
+      await startInternalListener(booted.app);
+      return booted;
+    },
+    env,
+  );
   const signIn = (JwtAuthGuard.prototype.canActivate as jest.Mock).getMockImplementation() as (
     this: JwtAuthGuard,
     context: ExecutionContext,
@@ -596,6 +610,21 @@ describe('website API v1 (e2e) — one deployment with the key', () => {
       await submit(UNKNOWN, { email }, null, nextIp()).expect(404);
       await submit(UNKNOWN, { email: `${unique('other')}@mail.com` }, null, ip).expect(404);
     });
+
+    it('S1 — refusals at the IP + email window use up nothing: the per-IP and total counts stay as they were', async () => {
+      const limiter = d.app.get(WebsiteRateLimiter);
+      const perIpEmail = (await d.app.get(SettingsService).getValues(['recruitment.limits.perIpEmailPerHour']))['recruitment.limits.perIpEmailPerHour'];
+      const ip = nextIp();
+      const ipKey = websiteWindows.submissionIp(applicantKey(ip), 1).key;
+      const email = `${unique('s1')}@mail.com`;
+      for (let i = 0; i < perIpEmail * 2; i++) await submit(UNKNOWN, { email }, null, ip).expect(404);
+      const perIpBefore = limiter.count(ipKey);
+      const totalBefore = limiter.count(WEBSITE_TOTAL_KEY);
+      expect(perIpBefore).toBe(perIpEmail * 2);
+      for (let i = 0; i < 5; i++) await submit(UNKNOWN, { email }, null, ip).expect(429);
+      expect(limiter.count(ipKey)).toBe(perIpBefore);
+      expect(limiter.count(WEBSITE_TOTAL_KEY)).toBe(totalBefore);
+    });
   });
 
   describe('service_key_missing_wrong_or_misplaced_is_refused (scenario 32) on the real routes; the public listener has none of them', () => {
@@ -624,14 +653,22 @@ describe('website API v1 (e2e) — one deployment with the key', () => {
   });
 });
 
-describe('website API v1 (e2e) — E51 on a fresh deployment (rotation keys K1 + K2)', () => {
+describe('website API v1 (e2e) — the total counts stored applications only (S2), on a fresh deployment (rotation keys K1 + K2)', () => {
   let d: Deployment;
+  let job: Job;
+  let notice: number;
+  const jobIds: string[] = [];
 
   beforeAll(async () => {
     d = await boot({ current: K1, next: K2 });
+    notice = (await d.app.get(SettingsService).getValues(['recruitment.privacyNotice.version']))['recruitment.privacyNotice.version'];
+    const departmentId = (await http(d.app).post('/hr/departments').send({ nameEn: unique('Dept'), nameAr: unique('قسم') }).expect(201)).body.data.id;
+    job = await makeOpenJob(d, departmentId);
+    jobIds.push(job.id);
   });
 
   afterAll(async () => {
+    await cleanUp(d, jobIds);
     jest.restoreAllMocks();
     await d.app.close();
   });
@@ -645,13 +682,14 @@ describe('website API v1 (e2e) — E51 on a fresh deployment (rotation keys K1 +
   });
 
   it(
-    'E51 — per applicant IP at twice the setting, 600 / hour in total: the 601st → 429; one abusive IP’s refusals never count against the others',
+    'S2 — 600 refused or invalid submissions from rotating IPs leave the total untouched (each IP stopped at twice the setting); a real application still gets 201',
     async () => {
+      const limiter = d.app.get(WebsiteRateLimiter);
       const setting = (await d.app.get(SettingsService).getValues(['recruitment.limits.perIpPerHour']))['recruitment.limits.perIpPerHour'];
       const perIp = setting * 2;
       expect(perIp).toBeLessThan(600);
 
-      // One abusive applicant: their own limit, then 50 refusals.
+      // One abusive applicant: their own limit (unknown job → 404), then 50 refusals.
       for (let i = 0; i < perIp; i++) await post('198.51.100.1').expect(404);
       for (let i = 0; i < 50; i++) {
         const res = await post('198.51.100.1').expect(429);
@@ -660,22 +698,237 @@ describe('website API v1 (e2e) — E51 on a fresh deployment (rotation keys K1 +
           expect(Number(res.body.params.count)).toBeGreaterThan(3000); // the oldest leaves in about an hour
         }
       }
-      // The refusals weren't counted: everyone else still has the rest of the 600.
+      // More garbage from rotating IPs, up to 600 in all: none of it is stored, none of it uses the total.
       let sent = perIp;
       for (let n = 2; sent < 600; n++) {
         const ip = `198.51.100.${n}`;
         for (let i = 0; i < perIp && sent < 600; i++, sent++) await post(ip).expect(404);
       }
-      // The 601st, from an applicant who sent nothing yet → 429 (the total), with the seconds to wait.
-      const total = await post('203.0.113.77', K2).expect(429);
-      expect(total.body.error).toBe(ErrorCode.TOO_MANY_REQUESTS);
-      expect(Number(total.headers['retry-after'])).toBeGreaterThan(0);
-      // Reads are their own count: the same applicant still reads.
-      await internal(d.app).get(`${WEBSITE_API_BASE}/jobs`).set(withKey(K1)).set('X-Applicant-Ip', '203.0.113.77').expect(200);
-      // Without the key, the limited applicant's header changes nothing: 401, not 429.
+      // Each refusal gives its place back once its answer is sent.
+      await waitFor(() => limiter.count(WEBSITE_TOTAL_KEY) === 0);
+
+      // A real application, with the next key, from an applicant who sent nothing yet → 201.
+      const res = await submitTo(d, job, notice, '203.0.113.77', K2).expect(201);
+      expect(res.body.data).toEqual({ received: true });
+      expect(limiter.count(WEBSITE_TOTAL_KEY)).toBe(1);
+      // Reads are their own count; without the key the limited applicant's header changes nothing: 401, not 429.
+      await internal(d.app).get(`${WEBSITE_API_BASE}/jobs`).set(withKey(K1)).set('X-Applicant-Ip', '198.51.100.1').expect(200);
       const noKey = await internal(d.app).post(`${WEBSITE_API_BASE}/jobs/${UNKNOWN}/applications`).set('X-Applicant-Ip', '198.51.100.1').expect(401);
       expect(noKey.body.error).toBe(ErrorCode.SERVICE_KEY_INVALID);
     },
     180_000,
   );
 });
+
+describe('website API v1 (e2e) — E51 with a total of 3 stored applications an hour', () => {
+  let d: Deployment;
+  let job: Job;
+  let notice: number;
+  const jobIds: string[] = [];
+
+  beforeAll(async () => {
+    d = await boot({ current: K1 }, { totalPerHour: 3 });
+    notice = (await d.app.get(SettingsService).getValues(['recruitment.privacyNotice.version']))['recruitment.privacyNotice.version'];
+    const departmentId = (await http(d.app).post('/hr/departments').send({ nameEn: unique('Dept'), nameAr: unique('قسم') }).expect(201)).body.data.id;
+    job = await makeOpenJob(d, departmentId);
+    jobIds.push(job.id);
+  });
+
+  afterAll(async () => {
+    await cleanUp(d, jobIds);
+    jest.restoreAllMocks();
+    await d.app.close();
+  });
+
+  it('E51 — once the hour’s total of stored applications is reached, the next submission → 429 with the seconds to wait; refused ones before it never counted', async () => {
+    // Invalid ones first (no CV): 400, their places given back.
+    for (let i = 0; i < 5; i++) await submitTo(d, job, notice, `192.0.2.${i + 1}`, K1, null).expect(400);
+    for (let i = 0; i < 3; i++) await submitTo(d, job, notice, `192.0.2.${i + 10}`).expect(201);
+    const over = await submitTo(d, job, notice, '192.0.2.50').expect(429);
+    expect(over.body.error).toBe(ErrorCode.TOO_MANY_REQUESTS);
+    expect(Number(over.headers['retry-after'])).toBeGreaterThan(3000);
+    expect(await d.db.recruitmentApplication.count({ where: { jobId: job.id } })).toBe(3);
+  });
+});
+
+describe('website API v1 (e2e) — slow callers (S4): a pool of one database connection, a 4 s request limit', () => {
+  let d: Deployment;
+  let job: Job;
+  const jobIds: string[] = [];
+
+  beforeAll(async () => {
+    d = await boot(
+      { current: K1 },
+      {
+        env: {
+          INTERNAL_REQUEST_TIMEOUT_MS: '4000',
+          INTERNAL_HEADERS_TIMEOUT_MS: '2000',
+          DATABASE_URL: e2eDatabaseUrlWith({ connection_limit: '1', pool_timeout: '2' }),
+        },
+      },
+    );
+    const departmentId = (await http(d.app).post('/hr/departments').send({ nameEn: unique('Dept'), nameAr: unique('قسم') }).expect(201)).body.data.id;
+    job = await makeOpenJob(d, departmentId);
+    jobIds.push(job.id);
+  });
+
+  afterAll(async () => {
+    await cleanUp(d, jobIds);
+    jest.restoreAllMocks();
+    await d.app.close();
+  });
+
+  const inFlight = () => d.app.get(ApplicationUploadGuard).submissionsInFlight();
+
+  it('a slow upload holds no database connection: with a pool of one, reads made meanwhile still answer at once', async () => {
+    const slow = slowUpload(internalServerOf(d.app)!, job.publicId, '198.18.0.1');
+    await waitFor(() => inFlight() === 1);
+    const started = Date.now();
+    await internal(d.app).get(`${WEBSITE_API_BASE}/jobs/${job.publicId}`).set(withKey(K1)).expect(200);
+    await internal(d.app).get(`${WEBSITE_API_BASE}/school`).set(withKey(K1)).expect(200);
+    // Well within the pool's 2 s wait: the upload holds no connection.
+    expect(Date.now() - started).toBeLessThan(1500);
+    slow.stop();
+    await waitFor(() => inFlight() === 0);
+  });
+
+  it('a stalled body is cut off by the internal listener’s request limit (408 or closed) and frees its slot', async () => {
+    const slow = slowUpload(internalServerOf(d.app)!, job.publicId, '198.18.0.2');
+    await waitFor(() => inFlight() === 1);
+    const outcome = await slow.ended;
+    expect(outcome.elapsedMs).toBeLessThan(8000);
+    expect(outcome.status === 408 || outcome.status === null).toBe(true);
+    await waitFor(() => inFlight() === 0);
+  }, 20_000);
+
+  it('at most 10 submissions in flight: the 11th → 503 SERVICE_BUSY with Retry-After; the slots come back when they end', async () => {
+    const slow = Array.from({ length: 10 }, (_, i) => slowUpload(internalServerOf(d.app)!, job.publicId, `198.18.1.${i + 1}`));
+    await waitFor(() => inFlight() === 10);
+    const busy = await internal(d.app)
+      .post(`${WEBSITE_API_BASE}/jobs/${job.publicId}/applications`)
+      .set(withKey(K1))
+      .set('X-Applicant-Ip', '198.18.1.99')
+      .field('application', '{}')
+      .expect(503);
+    expect(busy.body.error).toBe(ErrorCode.SERVICE_BUSY);
+    expect(busy.headers['retry-after']).toBe('5');
+    for (const s of slow) s.stop();
+    await waitFor(() => inFlight() === 0);
+    await internal(d.app)
+      .post(`${WEBSITE_API_BASE}/jobs/${UNKNOWN}/applications`)
+      .set(withKey(K1))
+      .set('X-Applicant-Ip', '198.18.1.99')
+      .field('application', '{}')
+      .expect(404);
+  }, 20_000);
+});
+
+// ── helpers for the fresh deployments ───────────────────────────────────────
+
+/** An Open job made through the ERP's API, with one required yes / no question. */
+async function makeOpenJob(d: Deployment, departmentId: string): Promise<Job> {
+  const created = (
+    await http(d.app)
+      .post('/recruitment/jobs')
+      .send({
+        titleEn: unique('Teacher'),
+        titleAr: unique('معلم'),
+        departmentId,
+        employmentType: 'FULL_TIME',
+        openings: 1,
+        deadline: null,
+        descriptionEn: 'Teach.',
+        questions: [{ labelEn: 'Can you start soon?', labelAr: 'هل يمكنك البدء قريبًا؟', type: JobQuestionType.YES_NO, required: true }],
+      })
+      .expect(201)
+  ).body.data as Job;
+  return (await http(d.app).post(`/recruitment/jobs/${created.id}/publish`).expect(200)).body.data as Job;
+}
+
+let phoneSeq = 0;
+
+/** A valid application from `ip` (its own email and phone each time), with the CV unless `cv` is null. */
+function submitTo(d: Deployment, job: Job, notice: number, ip: string, key = K1, cv: Buffer | null = PDF) {
+  const phone = `0109${String(Date.now() % 1e4).padStart(4, '0')}${String(++phoneSeq % 1000).padStart(3, '0')}`;
+  let req = internal(d.app)
+    .post(`${WEBSITE_API_BASE}/jobs/${job.publicId}/applications`)
+    .set(withKey(key))
+    .set('X-Applicant-Ip', ip)
+    .field(
+      'application',
+      JSON.stringify({
+        fullName: 'Nour Hassan',
+        phone,
+        email: `${unique('e51')}@mail.com`,
+        answers: [{ questionId: job.questions[0].id, value: true }],
+        consent: true,
+        privacyNoticeVersion: notice,
+        language: 'en',
+      }),
+    );
+  if (cv) req = req.attach('cv', cv, { filename: 'cv.pdf', contentType: 'application/pdf' });
+  return req;
+}
+
+/** Removes the applications (and CVs), notifications and jobs a deployment's tests made. */
+async function cleanUp(d: Deployment, jobIds: string[]): Promise<void> {
+  const apps = await d.db.recruitmentApplication.findMany({ where: { jobId: { in: jobIds } }, select: { id: true, cvUrl: true } });
+  const files = d.app.get(FileStorageService);
+  for (const a of apps) if (a.cvUrl) await files.remove(a.cvUrl);
+  await d.db.recruitmentApplicationAnswer.deleteMany({ where: { applicationId: { in: apps.map((a) => a.id) } } });
+  await d.db.recruitmentApplication.deleteMany({ where: { jobId: { in: jobIds } } });
+  await d.db.notification.deleteMany({ where: { type: 'recruitment.application.received', items: { some: { entityId: { in: jobIds } } } } });
+  await d.db.recruitmentJob.deleteMany({ where: { id: { in: jobIds } } });
+}
+
+/** Polls `check` every 20 ms for up to 5 s. */
+async function waitFor(check: () => boolean): Promise<void> {
+  const until = Date.now() + 5000;
+  while (!check()) {
+    if (Date.now() > until) throw new Error('waitFor: timed out');
+    await new Promise((r) => setTimeout(r, 20));
+  }
+}
+
+/**
+ * A submission whose body starts and then stalls: the headers (a 1 MB body declared) and the first
+ * bytes of the form are sent, nothing more. `stop()` drops the connection; `ended` says how it
+ * ended — the server's status (408 at its request limit) or null for a closed connection.
+ */
+function slowUpload(
+  server: Server,
+  publicId: string,
+  ip: string,
+): { stop: () => void; ended: Promise<{ status: number | null; elapsedMs: number }> } {
+  const { port } = server.address() as AddressInfo;
+  const started = Date.now();
+  const req = httpRequest({
+    host: '127.0.0.1',
+    port,
+    method: 'POST',
+    path: `${WEBSITE_API_BASE}/jobs/${publicId}/applications`,
+    agent: false,
+    headers: {
+      ...withKey(K1),
+      'X-Applicant-Ip': ip,
+      'Content-Type': 'multipart/form-data; boundary=slow',
+      'Content-Length': String(1024 * 1024),
+    },
+  });
+  const ended = new Promise<{ status: number | null; elapsedMs: number }>((resolve) => {
+    let done = false;
+    const finish = (status: number | null) => {
+      if (done) return;
+      done = true;
+      resolve({ status, elapsedMs: Date.now() - started });
+    };
+    req.on('response', (res) => {
+      res.resume();
+      finish(res.statusCode ?? null);
+    });
+    req.on('error', () => finish(null));
+    req.on('close', () => finish(null));
+  });
+  req.write('--slow\r\nContent-Disposition: form-data; name="cv"; filename="cv.pdf"\r\n\r\n%PDF-1.4\n');
+  return { stop: () => req.destroy(), ended };
+}

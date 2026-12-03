@@ -12,26 +12,35 @@ import { normalizeApplicantEmail } from '@school-erp/shared';
  * (`ServiceKeyGuard` runs before `RateLimitGuard`). This bucket is the ERP's **backstop** behind
  * the website's own, stricter limits — it never fires before them in normal use:
  *
- * - submissions per applicant IP: **twice** `recruitment.limits.perIpPerHour` (120 / hour by default);
+ * - submissions per applicant IP: **twice** `recruitment.limits.perIpPerHour` (120 / hour by default)
+ *   — every submission that reaches the ERP, valid or not;
  * - submissions per applicant IP + email: **twice** `recruitment.limits.perIpEmailPerHour` (6 / hour);
- * - submissions in total: `RATE_LIMIT_WEBSITE_SUBMISSIONS` (600 / hour) — protects the disk;
+ * - **stored applications** in total: `RATE_LIMIT_WEBSITE_SUBMISSIONS_TOTAL_PER_HOUR` (600 / hour) —
+ *   it protects the disk, so only a submission answered 201 keeps its place (lead, 2026-12-03): a
+ *   404, 409, 400, 413 or 5xx gives it back (`refund`), and garbage never uses it up;
  * - reads per applicant IP when the website names one, else the website's own count:
- *   `RATE_LIMIT_WEBSITE_READS` (600 / minute).
+ *   `RATE_LIMIT_WEBSITE_READS_PER_IP_PER_MINUTE` (600 / minute).
+ *
+ * A submission is checked in two phases. **Before its body is read**, the per-IP and total windows
+ * are only looked at (`peek`): a full one refuses at once, nothing counts. **Once the JSON part is
+ * read** (so the email is known), all its windows — per IP, per IP + email, total — are counted in
+ * one `hit`, all or none: a request refused at the email window uses up nothing. (A body refused
+ * before its JSON part could be read — over the cap, cut off — counts in the per-IP window only.)
  *
  * Every window is **sliding** (the last 60 minutes, not the clock hour; G-12). A refused request is
- * not counted, and a request counts in all its windows or in none — so one applicant over their own
- * limit never uses up the total, and never causes a 429 for anyone else. An IPv6 applicant is
- * counted by their /64 (one household or phone gets a whole /64 and could rotate within it).
+ * not counted, so one applicant over their own limit never uses up the total, and never causes a
+ * 429 for anyone else. An IPv6 applicant is counted by their /64 (one household or phone gets a
+ * whole /64 and could rotate within it).
  */
 
 export const WEBSITE_WINDOW_MS = { submissions: 60 * 60_000, reads: 60_000 } as const;
 
 /** The env limits (`AppConfig.websiteRateLimit`). */
 export interface WebsiteRateLimits {
-  /** Submissions per hour, all applicants together. */
-  submissionsPerHour: number;
-  /** Reads per minute, per applicant IP (or the website's own without one). */
-  readsPerMinute: number;
+  /** Stored applications per sliding hour, all applicants together. */
+  submissionsTotalPerHour: number;
+  /** Reads per sliding minute, per applicant IP (or the website's own without one). */
+  readsPerIpPerMinute: number;
 }
 
 /** The G-22 settings the backstop doubles (Settings → Recruitment). */
@@ -134,6 +143,14 @@ export class SlidingWindows {
    * seconds to wait until the fullest window has room again (at least 1).
    */
   hit(checks: readonly WindowCheck[], now: number): number | null {
+    const wait = this.peek(checks, now);
+    if (wait !== null) return wait;
+    for (const check of checks) this.entry(check).at.push(now);
+    return null;
+  }
+
+  /** What `hit` would answer, counting nothing. */
+  peek(checks: readonly WindowCheck[], now: number): number | null {
     this.maybeSweep(now);
     let wait = 0;
     for (const check of checks) {
@@ -144,9 +161,15 @@ export class SlidingWindows {
         wait = Math.max(wait, freedBy + check.windowMs - now);
       }
     }
-    if (wait > 0) return Math.max(1, Math.ceil(wait / 1000));
-    for (const check of checks) this.entry(check).at.push(now);
-    return null;
+    return wait > 0 ? Math.max(1, Math.ceil(wait / 1000)) : null;
+  }
+
+  /** Gives back one place `hit` counted for `key` at `at` (a submission that stored nothing). */
+  refund(key: string, at: number): void {
+    const entry = this.hits.get(key);
+    if (!entry) return;
+    const i = entry.at.lastIndexOf(at);
+    if (i >= 0) entry.at.splice(i, 1);
   }
 
   /** How many requests `key` has counted within its window at `now` (tests). */
@@ -191,22 +214,31 @@ export class SlidingWindows {
   }
 }
 
+/** The total's key (stored applications, everyone together). */
+export const WEBSITE_TOTAL_KEY = 'website:submit:all';
+
 /** The windows a request is checked against. */
 export const websiteWindows = {
   read(applicant: string | null, limits: WebsiteRateLimits): WindowCheck[] {
     return [
       {
         key: applicant ? `website:read:ip:${applicant}` : 'website:read:own',
-        limit: limits.readsPerMinute,
+        limit: limits.readsPerIpPerMinute,
         windowMs: WEBSITE_WINDOW_MS.reads,
       },
     ];
   },
+  /** Per applicant IP. */
+  submissionIp(applicant: string, perIp: number): WindowCheck {
+    return { key: `website:submit:ip:${applicant}`, limit: perIp, windowMs: WEBSITE_WINDOW_MS.submissions };
+  },
+  /** Stored applications, everyone together (given back unless the answer is a 201). */
+  submissionTotal(limits: WebsiteRateLimits): WindowCheck {
+    return { key: WEBSITE_TOTAL_KEY, limit: limits.submissionsTotalPerHour, windowMs: WEBSITE_WINDOW_MS.submissions };
+  },
+  /** Per IP and in total (the windows looked at before the body is read). */
   submission(applicant: string, perIp: number, limits: WebsiteRateLimits): WindowCheck[] {
-    return [
-      { key: `website:submit:ip:${applicant}`, limit: perIp, windowMs: WEBSITE_WINDOW_MS.submissions },
-      { key: 'website:submit:all', limit: limits.submissionsPerHour, windowMs: WEBSITE_WINDOW_MS.submissions },
-    ];
+    return [websiteWindows.submissionIp(applicant, perIp), websiteWindows.submissionTotal(limits)];
   },
   submissionEmail(applicant: string, emailKey: string, perIpEmail: number): WindowCheck[] {
     return [
@@ -215,6 +247,19 @@ export const websiteWindows = {
         limit: perIpEmail,
         windowMs: WEBSITE_WINDOW_MS.submissions,
       },
+    ];
+  },
+  /** Once the JSON part is read: per IP, per IP + email (when there is an email) and in total, together. */
+  submissionCounted(
+    applicant: string,
+    emailKey: string | null,
+    backstop: { perIp: number; perIpEmail: number },
+    limits: WebsiteRateLimits,
+  ): WindowCheck[] {
+    return [
+      websiteWindows.submissionIp(applicant, backstop.perIp),
+      ...(emailKey ? websiteWindows.submissionEmail(applicant, emailKey, backstop.perIpEmail) : []),
+      websiteWindows.submissionTotal(limits),
     ];
   },
 };

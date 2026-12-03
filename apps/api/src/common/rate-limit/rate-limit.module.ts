@@ -21,7 +21,7 @@ export { RATE_LIMITS };
 export class RateLimitConfigModule {}
 
 /** The `website` bucket's env defaults, when the config has none (a test app). */
-const WEBSITE_DEFAULTS: WebsiteRateLimits = { submissionsPerHour: 600, readsPerMinute: 600 };
+const WEBSITE_DEFAULTS: WebsiteRateLimits = { submissionsTotalPerHour: 600, readsPerIpPerMinute: 600 };
 
 /**
  * The `website` bucket's counters (`WebsiteRateLimiter`): one per process, shared by the global

@@ -15,3 +15,4 @@ export {
   type WebsiteRateLimitedRequest,
 } from './website-rate-limit.service';
 export type { WebsiteRateLimits, WebsiteSubmissionSettings } from './website-rate-limit.pure';
+export { WEBSITE_TOTAL_KEY, applicantKey, websiteWindows } from './website-rate-limit.pure';

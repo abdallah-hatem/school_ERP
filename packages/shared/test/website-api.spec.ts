@@ -59,7 +59,7 @@ describe('the website API contract (T9)', () => {
   it('the transport constants', () => {
     expect(WEBSITE_API_BASE).toBe('/internal/website/v1');
     expect(APPLICANT_IP_HEADER).toBe('x-applicant-ip');
-    expect(WEBSITE_JOBS_PAGE).toEqual({ maxLimit: 50, defaultLimit: 20 });
+    expect(WEBSITE_JOBS_PAGE).toEqual({ maxLimit: 50, defaultLimit: 20, maxPage: 1000 });
     expect(WEBSITE_APPLICATION_UPLOAD).toEqual({
       applicationPart: 'application',
       cvPart: 'cv',
@@ -93,11 +93,13 @@ describe('the website API contract (T9)', () => {
     expect(websiteJobDetailSchema.safeParse({ ...detail, status: 'DRAFT' }).success).toBe(false);
   });
 
-  it('the list query: page from 1, limit 1–50 (51 refused), default 20', () => {
+  it('the list query: page 1–1000, limit 1–50 (51 refused), default 20', () => {
     expect(websiteJobsQuerySchema.parse({})).toEqual({ page: 1, limit: 20 });
     expect(websiteJobsQuerySchema.parse({ page: '2', limit: '50' })).toEqual({ page: 2, limit: 50 });
     expect(websiteJobsQuerySchema.safeParse({ limit: '51' }).success).toBe(false);
     expect(websiteJobsQuerySchema.safeParse({ page: '0' }).success).toBe(false);
+    expect(websiteJobsQuerySchema.safeParse({ page: '1000' }).success).toBe(true);
+    expect(websiteJobsQuerySchema.safeParse({ page: '1001' }).success).toBe(false);
   });
 
   it('the envelopes', () => {

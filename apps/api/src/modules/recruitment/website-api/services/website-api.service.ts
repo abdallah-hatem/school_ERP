@@ -1,4 +1,4 @@
-import { HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
+import { HttpStatus, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import {
   appIconVersion,
   ErrorCode,
@@ -8,7 +8,6 @@ import {
   type WebsiteJobsPage,
   type WebsiteSchoolProfile,
 } from '@school-erp/shared';
-import sharp from 'sharp';
 import { CodedException } from '../../../../common/errors/coded.exception';
 import { fromIsoDate } from '../../../../common/utils/dates.util';
 import { FileStorageService, SettingsService } from '../../../../core/settings';
@@ -16,7 +15,8 @@ import { ApplicationIntakeService } from '../../applications/services/applicatio
 import { JobsService } from '../../jobs/services/jobs.service';
 import type { ApplicationUpload } from '../application-upload';
 import { WebsiteApiRepository } from '../repositories/website-api.repository';
-import { isPng, jobDetail, jobSummary, schoolProfile } from '../website-api.pure';
+import { jobDetail, jobSummary, schoolProfile } from '../website-api.pure';
+import { logoAsPng } from '../website-logo';
 
 /** The settings `GET /school` reads, in one query. */
 const PROFILE_KEYS = [
@@ -54,8 +54,12 @@ const jobNotFound = () => new CodedException(HttpStatus.NOT_FOUND, ErrorCode.JOB
  */
 @Injectable()
 export class WebsiteApiService {
-  /** The last logo converted to PNG, by its version: converting runs once per logo. */
-  private logoCache: WebsiteLogo | null = null;
+  private readonly logger = new Logger(WebsiteApiService.name);
+  /**
+   * The last logo converted, by its version — the PNG, or null when it couldn't be drawn: either way
+   * converting runs once per logo, never on every read.
+   */
+  private logoCache: { version: string; png: Buffer | null } | null = null;
 
   constructor(
     private readonly repository: WebsiteApiRepository,
@@ -88,19 +92,26 @@ export class WebsiteApiService {
   }
 
   /**
-   * `GET /school/logo`: the current logo as PNG (an older JPEG / WebP / SVG upload converted once),
-   * or 404 without one (or when its file is gone).
+   * `GET /school/logo`: the current logo as a PNG of at most 1024 px (`logoAsPng`), or 404 without
+   * one, when its file is gone, or when it can't be drawn (remembered for that logo).
    */
   async logo(): Promise<WebsiteLogo> {
     const logoUrl = (await this.settings.getValues(['school.logoUrl']))['school.logoUrl'];
     if (!logoUrl) throw new NotFoundException();
     const version = appIconVersion(logoUrl);
-    if (this.logoCache?.version === version) return this.logoCache;
-    const bytes = await this.files.readUrl(logoUrl);
-    if (!bytes) throw new NotFoundException();
-    const png = isPng(bytes) ? bytes : await sharp(bytes, { density: 384 }).png().toBuffer();
-    this.logoCache = { png, version };
-    return this.logoCache;
+    if (this.logoCache?.version !== version) {
+      const bytes = await this.files.readUrl(logoUrl);
+      // A missing file isn't remembered: it may be a moment before a new upload lands.
+      if (!bytes) throw new NotFoundException();
+      const png = await logoAsPng(bytes, logoUrl).catch((e: unknown) => {
+        this.logger.warn(`logo ${version} can't be drawn: ${e instanceof Error ? e.message : String(e)}`);
+        return null;
+      });
+      this.logoCache = { version, png };
+    }
+    const { png } = this.logoCache;
+    if (!png) throw new NotFoundException();
+    return { png, version };
   }
 
   /** `GET /jobs`: the jobs open and accepting today on the school's clock, newest published first. */
