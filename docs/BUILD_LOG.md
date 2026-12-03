@@ -914,6 +914,17 @@ phase live in `docs/build-log/`.
   ("No applications"); a disabled switch looks disabled app-wide. Copy link moves to T20/T11; "Reject the
   remaining N" to T11. The sidebar entry waits for T14.
 
+- 2026-12-04 — Merged into `dev`: **#375 recruitment T5, application pipeline** — moves New ⇄ Shortlisted ⇄
+  Interview ⇄ Offer ⇄ Hired one step at a time (a double click does nothing; a stale screen gets who and
+  when), interview date/place editable at Interview, reject (reason; "other" needs a note) / withdraw /
+  reopen to the stage left, bulk reject up to 200 all-or-nothing, append-only notes, per-person 1–5
+  ratings, Delete now for privacy requests (the one write allowed on an archived job), and one's own
+  application hidden everywhere (lists, counts, search, CV, writes, audit). Core: audit visibility accepts
+  "all except these ids". Every application write locks the job row first.
+  **Next up:** stage-head audit visibility builds a growing id list (as HR's does) — revisit with an SQL
+  subquery filter before the data grows. The API's and website's own translators still say "0 …" where
+  the web now says "No …" — align them.
+
 ## Next up
 
 - **Contracts round 3** (owner, 2026-11-24): fix the rest of the time-walk review's findings (B1 done in
