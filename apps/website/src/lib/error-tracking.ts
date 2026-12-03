@@ -62,9 +62,16 @@ export function nodeInitExtras(sdk: Record<string, unknown>): Record<string, unk
   return { integrations: nodeIntegrations(sdk), skipOpenTelemetrySetup: true, registerEsmLoaderHooks: false };
 }
 
-/** What the browser passes to `@sentry/browser`'s init beyond the shared options: opt-in only. */
+/**
+ * Where the browser posts its error reports: the website's own origin (`app/error-reports/route.ts`),
+ * which forwards them to GlitchTip from the server (`lib/error-tunnel.ts`). So the pages' CSP stays
+ * `connect-src 'self'` and no browser ever talks to GlitchTip.
+ */
+export const ERROR_TUNNEL_PATH = '/error-reports';
+
+/** What the browser passes to `@sentry/browser`'s init beyond the shared options: opt-in only, the tunnel. */
 export function browserInitExtras(sdk: Record<string, unknown>): Record<string, unknown> {
-  return { integrations: browserIntegrations(sdk) };
+  return { integrations: browserIntegrations(sdk), tunnel: ERROR_TUNNEL_PATH };
 }
 
 /** The scope and capture calls a server error report needs (the real SDK, or a fake in tests). */
@@ -107,15 +114,4 @@ export function serverErrorTrackingEnv(env: Record<string, string | undefined>):
     environment: env.SENTRY_ENVIRONMENT ?? env.NEXT_PUBLIC_SENTRY_ENVIRONMENT,
     release: env.SENTRY_RELEASE ?? env.NEXT_PUBLIC_SENTRY_RELEASE,
   };
-}
-
-/** The DSN's origin, for the pages' CSP `connect-src` (the browser posts its events there). */
-export function errorTrackingOrigin(dsn: string | undefined): string | null {
-  const value = blank(dsn);
-  if (!value) return null;
-  try {
-    return new URL(value).origin;
-  } catch {
-    return null;
-  }
 }

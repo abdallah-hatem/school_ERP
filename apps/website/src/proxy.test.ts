@@ -1,16 +1,24 @@
 import { NextRequest } from 'next/server';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { PLACEHOLDER_SCHOOL_PROFILE, setSchoolProfileSource, stubSchoolProfileSource } from '@/lib/school-profile';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Locale } from '@/shared/i18n/config';
 import { config, proxy } from './proxy';
 
 /*
  * The page proxy: a fresh nonce CSP on every response (the render gets the same policy and nonce on
- * its request), HSTS on https, the language routing, and never a cookie.
+ * its request), HSTS on https, the language routing, and never a cookie. The school's default
+ * language is asked for only when the address has none.
  */
+
+const profile = vi.hoisted(() => ({ defaultLanguage: vi.fn<(ip: string | null) => Promise<Locale>>() }));
+vi.mock('@/lib/school-profile', () => ({ defaultLanguage: profile.defaultLanguage }));
+
+beforeEach(() => {
+  profile.defaultLanguage.mockReset();
+  profile.defaultLanguage.mockResolvedValue('en');
+});
 
 afterEach(() => {
   vi.unstubAllEnvs();
-  setSchoolProfileSource(stubSchoolProfileSource);
 });
 
 const nonceOf = (csp: string | null) => /'nonce-([^']+)'/.exec(csp ?? '')?.[1];
@@ -34,10 +42,11 @@ describe('proxy: Content-Security-Policy', () => {
     expect(nonceOf(a.headers.get('content-security-policy'))).not.toBe(nonceOf(b.headers.get('content-security-policy')));
   });
 
-  it('GlitchTip’s origin joins connect-src only in a build with a browser DSN', async () => {
+  it('GlitchTip’s origin never joins connect-src, even in a build with a browser DSN (the tunnel)', async () => {
     vi.stubEnv('NEXT_PUBLIC_SENTRY_DSN', 'https://key@errors.example.com/3');
     const res = await proxy(request('/en/careers'));
-    expect(res.headers.get('content-security-policy')).toContain("connect-src 'self' https://errors.example.com");
+    expect(res.headers.get('content-security-policy')).toContain("connect-src 'self';");
+    expect(res.headers.get('content-security-policy')).not.toContain('errors.example.com');
   });
 
   it('HSTS only when the public address is https', async () => {
@@ -56,9 +65,17 @@ describe('proxy: language routing', () => {
   });
 
   it('the default language comes from the school’s profile', async () => {
-    setSchoolProfileSource({ load: async () => ({ ...PLACEHOLDER_SCHOOL_PROFILE, defaultLanguage: 'ar' }) });
+    profile.defaultLanguage.mockResolvedValue('ar');
     expect((await proxy(request('/'))).headers.get('location')).toBe('http://localhost:4182/ar/careers');
     expect((await proxy(request('/careers'))).headers.get('location')).toBe('http://localhost:4182/ar/careers');
+  });
+
+  it('asks for the school’s default language only for an address without one, with the visitor’s IP', async () => {
+    await proxy(request('/en/careers'));
+    await proxy(request('/ar/careers/abc'));
+    expect(profile.defaultLanguage).not.toHaveBeenCalled();
+    await proxy(new NextRequest('http://localhost:4182/wp-login.php', { headers: { 'x-forwarded-for': '41.33.2.1' } }));
+    expect(profile.defaultLanguage).toHaveBeenCalledWith('41.33.2.1');
   });
 
   it('sets no cookie, on a page or a redirect', async () => {
@@ -76,5 +93,14 @@ describe('proxy: language routing', () => {
     expect(matcher.test('/favicon.ico')).toBe(false);
     expect(matcher.test('/icon.svg')).toBe(false);
     expect(matcher.test('/en/icon.svg')).toBe(true);
+  });
+
+  it('not on the routes outside the language: health, the error tunnel, the logo, the debug routes', () => {
+    const matcher = new RegExp(`^${config.matcher[0]}$`);
+    for (const path of ['/health', '/health/erp', '/error-reports', '/school-logo-abc123.png', '/school-logo/abc123', '/debug/errors/server-error']) {
+      expect(matcher.test(path), path).toBe(false);
+    }
+    expect(matcher.test('/healthy')).toBe(true);
+    expect(matcher.test('/health/other')).toBe(true);
   });
 });

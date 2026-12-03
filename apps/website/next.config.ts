@@ -26,8 +26,13 @@ const nextConfig: NextConfig = {
   },
   // Browsers and crawlers that ask for /favicon.ico without reading the page get the site's icon
   // (app/icon.svg, A1's shield) instead of Next's default not-found page.
+  // The school's logo at one address per version (`lib/school-logo.ts`), served by
+  // app/school-logo/[version] — a route segment can't hold `school-logo-<version>.png` itself.
   async rewrites() {
-    return [{ source: '/favicon.ico', destination: '/icon.svg' }];
+    return [
+      { source: '/favicon.ico', destination: '/icon.svg' },
+      { source: '/school-logo-:version.png', destination: '/school-logo/:version' },
+    ];
   },
 };
 

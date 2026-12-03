@@ -59,6 +59,18 @@ export function routeLocale(pathname: string, defaultLocale: Locale): LocaleRout
   return { kind: 'page', locale: first };
 }
 
+/**
+ * Whether the address starts with a language (`/en/…`), so `routeLocale` won't need the school's
+ * default language — the proxy then doesn't ask for the school's profile.
+ */
+export function pathHasLocale(pathname: string): boolean {
+  const first = pathname
+    .replace(/\\/g, '/')
+    .split('/')
+    .find((s) => s !== '' && s !== '.' && s !== '..');
+  return first !== undefined && isLocale(first);
+}
+
 /** The same page in another language: `/ar/careers/x?y=1` → `/en/careers/x?y=1`. */
 export function swapLocaleInPath(pathname: string, locale: Locale): string {
   const parts = pathname.split('/');

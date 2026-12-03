@@ -3,7 +3,14 @@ import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { scrubEvent } from '@school-erp/shared/error-tracking';
 import { describe, expect, it, vi } from 'vitest';
-import { captureServerError, errorTrackingOrigin, errorTrackingSettings, initErrorTracking, serverErrorTrackingEnv } from './error-tracking';
+import {
+  browserInitExtras,
+  captureServerError,
+  ERROR_TUNNEL_PATH,
+  errorTrackingSettings,
+  initErrorTracking,
+  serverErrorTrackingEnv,
+} from './error-tracking';
 
 /*
  * The website's error tracking (docs/ERROR_TRACKING.md): the shared opt-in setup, off without a DSN,
@@ -44,10 +51,10 @@ describe('error tracking settings', () => {
     expect(serverErrorTrackingEnv({ NEXT_PUBLIC_SENTRY_DSN: 'a' }).dsn).toBe('a');
   });
 
-  it('the DSN’s origin for connect-src, or none', () => {
-    expect(errorTrackingOrigin('https://k@errors.example.com/4')).toBe('https://errors.example.com');
-    expect(errorTrackingOrigin(undefined)).toBeNull();
-    expect(errorTrackingOrigin('nope')).toBeNull();
+  it('the browser sends its reports through the website’s own origin (the tunnel), never to GlitchTip', () => {
+    const extras = browserInitExtras({});
+    expect(extras.tunnel).toBe(ERROR_TUNNEL_PATH);
+    expect(ERROR_TUNNEL_PATH).toMatch(/^\/[a-z-]+$/);
   });
 
   it('a server error is tagged with the route template and the digest, never the raw path', () => {

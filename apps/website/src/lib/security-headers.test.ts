@@ -46,10 +46,9 @@ describe('contentSecurityPolicy', () => {
     expect(prod['script-src']).not.toContain("'unsafe-eval'");
   });
 
-  it('adds GlitchTip’s origin to connect-src only when error tracking is on', () => {
-    const on = directives(contentSecurityPolicy({ nonce: 'n', dev: false, errorTrackingOrigin: 'https://errors.example.com' }));
-    expect(on['connect-src']).toEqual(["'self'", 'https://errors.example.com']);
-    expect(directives(contentSecurityPolicy({ nonce: 'n', dev: false, errorTrackingOrigin: null }))['connect-src']).toEqual(["'self'"]);
+  it('connect-src is the site itself only: error reports go through its own tunnel, not to GlitchTip', () => {
+    expect(directives(contentSecurityPolicy({ nonce: 'n', dev: false }))['connect-src']).toEqual(["'self'"]);
+    expect(directives(contentSecurityPolicy({ nonce: 'n', dev: true }))['connect-src']).toEqual(["'self'"]);
   });
 });
 
