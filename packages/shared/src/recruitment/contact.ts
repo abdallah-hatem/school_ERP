@@ -37,8 +37,10 @@ export function normalizeApplicantPhone(raw: string): string | null {
   // An Egyptian mobile typed without its leading 0 (`1001234567`): 10 digits starting with 1.
   else if (/^1\d{9}$/.test(compact)) digits = `20${compact}`;
   else digits = compact;
-  // The trunk 0 kept after the country code (`+20 (0) 100…`, `+2001001234567`) is dropped once.
-  if (digits.startsWith('200')) digits = `20${digits.slice(3)}`;
+  // The trunk 0 kept after an explicit country code (`+20 (0) 100…`, `+2001001234567`,
+  // `00200100…`) is dropped once. Digits typed without `+` or `00` (`2001234567`) are left alone.
+  const international = compact.startsWith('+') || compact.startsWith('00');
+  if (international && digits.startsWith('200')) digits = `20${digits.slice(3)}`;
   if (!/^\d+$/.test(digits) || digits.length < DIGITS_MIN || digits.length > DIGITS_MAX) return null;
   return `+${digits}`;
 }
