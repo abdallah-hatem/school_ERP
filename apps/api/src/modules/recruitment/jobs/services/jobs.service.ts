@@ -26,9 +26,10 @@ import { AuditService } from '../../../../core/audit';
 import { NotificationsService } from '../../../../core/notifications';
 import { AfterCommit } from '../../../../database/transactions';
 import { RecruitmentAccessService } from '../../access/recruitment-access.service';
-import { JOB_CLOSED_AT_DEADLINE } from '../jobs-close-due.job';
 import {
   acceptingOn,
+  closedAtDeadlineNotice,
+  JOB_CLOSED_AT_DEADLINE,
   archiveRefusal,
   deadlinePassed,
   deadlineRefusal,
@@ -390,6 +391,16 @@ export class JobsService {
         { status: row.status, closedHow: null },
         { status: after.status, closedHow: after.closedHow },
       );
+      // Past its deadline it closed at the deadline (G-11): the other managers are told as by the
+      // nightly run, with the same dedupe key (lead, 2026-12-03); the one who closed it isn't.
+      if (atDeadline) {
+        const { inProgress } = await this.repository.archiveCounts(id);
+        await this.notifications.notify({
+          ...closedAtDeadlineNotice({ id, label: jobAuditLabel(after) }, atDeadline, inProgress),
+          actorId: this.access.actorId(),
+          now,
+        });
+      }
       return this.present(after);
     });
   }

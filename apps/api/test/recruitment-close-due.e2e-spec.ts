@@ -10,10 +10,10 @@ import { JobRunner } from '../src/core/jobs';
 import { DatabaseService } from '../src/database/database.service';
 import { JobsService } from '../src/modules/recruitment/jobs/services/jobs.service';
 import {
-  JOB_CLOSED_AT_DEADLINE,
   JobsCloseDueJob,
   RECRUITMENT_CLOSE_DUE_JOB,
 } from '../src/modules/recruitment/jobs/jobs-close-due.job';
+import { JOB_CLOSED_AT_DEADLINE } from '../src/modules/recruitment/jobs/jobs.pure';
 import { http, unique } from './helpers';
 import { createAppAsTestUser, giveRoles } from './helpers/as-test-user';
 import { outboxIdle } from './helpers/events';
@@ -268,6 +268,34 @@ describe('Recruitment — recruitment.jobs.close_due (e2e)', () => {
     expect(entries).toHaveLength(1);
     expect(entries[0].actorId).toBe(user.id);
     expect(await items(a)).toHaveLength(0);
+  });
+
+  it('T3 (lead, 2026-12-03) — closed by hand after the deadline, before the 00:05 run: closed at the deadline, the other managers told with the same key, the closer not; the run then adds nothing', async () => {
+    const a = await openJob('2027-07-20');
+    await applications(a, [ApplicationStage.NEW, ApplicationStage.NEW]);
+    // 21 Jul 00:02 Cairo (UTC+3): past the deadline, the nightly run not yet.
+    const clock = jest
+      .spyOn(app.get(JobsService), 'now')
+      .mockReturnValue(new Date('2027-07-20T21:02:00Z'));
+    await http(app).post(`/recruitment/jobs/${a}/close`).expect(200);
+    clock.mockRestore();
+    const row = await jobRow(a);
+    expect(row).toMatchObject({ status: JobStatus.CLOSED, closedHow: JobClosedHow.DEADLINE });
+    expect(row.closedAt?.toISOString()).toBe('2027-07-20T20:59:59.999Z');
+
+    const told = await items(a);
+    expect(told.map((i) => i.recipientId)).toContain(officer);
+    expect(told.map((i) => i.recipientId)).not.toContain(user.id); // who closed it
+    for (const item of told) {
+      expect(item.dedupeKey).toBe(`job_closed:${a}:2027-07-20T20:59:59.999Z`);
+      expect(item.params).toMatchObject({ count: 2 });
+    }
+
+    await runAt('2027-07-20T21:05:00Z');
+    expect(await items(a)).toHaveLength(told.length);
+    const entries = await closeEntries(a);
+    expect(entries).toHaveLength(1);
+    expect(entries[0].actorId).toBe(user.id);
   });
 
   it('G-16 — zero applications in progress: the notification carries count 0 (the title alone)', async () => {

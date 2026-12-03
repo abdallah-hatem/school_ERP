@@ -2,7 +2,8 @@ import { AuditEntityType, JobClosedHow, JobStatus } from '@school-erp/shared';
 import type { AuditService } from '../../../core/audit';
 import type { NotificationsService } from '../../../core/notifications';
 import type { AfterCommit } from '../../../database/transactions';
-import { JOB_CLOSED_AT_DEADLINE, JobsCloseDueJob } from './jobs-close-due.job';
+import { JobsCloseDueJob } from './jobs-close-due.job';
+import { deadlineClosedAt, JOB_CLOSED_AT_DEADLINE } from './jobs.pure';
 import type { JobsRepository } from './repositories/jobs.repository';
 
 /*
@@ -36,10 +37,16 @@ function job(id: string, over: Partial<FakeJob> = {}): FakeJob {
   };
 }
 
+/** What `JobRunner` keeps of a failed run: the thrown error's stack, cut to 4,000 characters. */
+const jobErrorText = (e: Error) => (e.stack ?? `${e.name}: ${e.message}`).slice(0, 4000);
+
 /** Cairo is UTC+2 in winter, UTC+3 in summer: `at('2027-01-15', '00:05')` is that school time. */
 const cairo = (iso: string) => new Date(iso);
 
-function makeJob(jobs: FakeJob[], opts: { failOn?: string; beforeLock?: (id: string) => void } = {}) {
+function makeJob(
+  jobs: FakeJob[],
+  opts: { failOn?: string | ((id: string) => boolean); beforeLock?: (id: string) => void } = {},
+) {
   const byId = new Map(jobs.map((j) => [j.id, j]));
   let inTx = false;
   const transactions: string[] = [];
@@ -67,8 +74,10 @@ function makeJob(jobs: FakeJob[], opts: { failOn?: string; beforeLock?: (id: str
       return Promise.resolve(j ? row(j) : null);
     }),
     update: jest.fn((id: string, data: Partial<FakeJob>) => {
-      if (id === opts.failOn) return Promise.reject(new Error('db down'));
       const j = byId.get(id)!;
+      const fails = typeof opts.failOn === 'function' ? opts.failOn(id) : id === opts.failOn;
+      // A database error may quote a value it saw — here the job's title.
+      if (fails) return Promise.reject(new Error(`db down while saving "${j.titleEn}"`));
       Object.assign(j, data);
       return Promise.resolve(row(j));
     }),
@@ -252,10 +261,26 @@ describe('JobsCloseDueJob (recruitment.jobs.close_due)', () => {
     expect(audit.record).toHaveBeenCalledTimes(2);
   });
 
-  it('the failure names job ids only, never a title (Errors: ids and codes)', async () => {
-    const { runAt } = makeJob([job('a', { titleEn: 'Secret title' })], { failOn: 'a' });
-    const error = await runAt(cairo('2027-01-14T22:05:00Z')).catch((e: Error) => e);
-    expect(String((error as Error).message)).not.toContain('Secret title');
+  it('the failure names job ids, never a title — even when the database error quotes one (Errors: ids and codes)', async () => {
+    const { runAt } = makeJob([job('a', { titleEn: 'Secret title' }), job('b', { titleEn: 'Other title' })], {
+      failOn: () => true,
+    });
+    const error = (await runAt(cairo('2027-01-14T22:05:00Z')).catch((e: unknown) => e)) as Error;
+    const recorded = jobErrorText(error);
+    expect(recorded).toContain('Deadline close failed for 2 job(s): a, b');
+    expect(recorded).toContain('job a: Error');
+    expect(recorded).not.toContain('Secret title');
+    expect(recorded).not.toContain('Other title');
+  });
+
+  it('many failing jobs: every id is in the run’s record — the ids come first, before the 4,000-character cut', async () => {
+    const ids = Array.from({ length: 60 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`);
+    const { runAt } = makeJob(ids.map((id) => job(id)), { failOn: () => true });
+    const error = (await runAt(cairo('2027-01-14T22:05:00Z')).catch((e: unknown) => e)) as Error;
+    const recorded = jobErrorText(error);
+    expect(recorded.length).toBeLessThanOrEqual(4000);
+    expect(recorded.split('\n')[0]).toBe(`Error: Deadline close failed for 60 job(s): ${ids.join(', ')}`);
+    for (const id of ids) expect(recorded).toContain(id);
   });
 
   it('a failed job is retried by the next night’s run (still Open, still due)', async () => {
@@ -279,5 +304,25 @@ describe('JobsCloseDueJob (recruitment.jobs.close_due)', () => {
     const { runAt, repository } = makeJob([]);
     await runAt(cairo('2027-01-14T23:30:00Z'));
     expect(repository.dueForDeadlineClose).toHaveBeenCalledWith('2027-01-15');
+  });
+});
+
+describe('deadlineClosedAt on Egypt’s summer-time days', () => {
+  it('29 Apr 2027 (the night clocks jump 00:00 → 01:00): its end is 29 Apr 23:59:59.999 Cairo (UTC+2) = 21:59:59.999 UTC', () => {
+    expect(deadlineClosedAt('2027-04-29').toISOString()).toBe('2027-04-29T21:59:59.999Z');
+  });
+
+  it('30 Apr 2027 (starts at 01:00, summer time): its end is 23:59:59.999 Cairo (UTC+3) = 20:59:59.999 UTC', () => {
+    expect(deadlineClosedAt('2027-04-30').toISOString()).toBe('2027-04-30T20:59:59.999Z');
+  });
+
+  it('28 Oct 2027, the last Thursday of October (23:00–23:59 happens twice): its end is the second 23:59:59.999 (UTC+2) = 21:59:59.999 UTC', () => {
+    expect(deadlineClosedAt('2027-10-28').toISOString()).toBe('2027-10-28T21:59:59.999Z');
+  });
+
+  it('the 00:05 run of 30 Apr 2027 never happens (00:00–00:59 is skipped): the 1 May run closes the 29 Apr job at its deadline day’s end', async () => {
+    const { runAt, byId } = makeJob([job('a', { deadline: '2027-04-29' })]);
+    await runAt(cairo('2027-04-30T21:05:00Z')); // 1 May 00:05 Cairo (UTC+3)
+    expect(byId.get('a')!.closedAt?.toISOString()).toBe('2027-04-29T21:59:59.999Z');
   });
 });
