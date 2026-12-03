@@ -31,7 +31,15 @@ Everyone uses the same skills, so Claude follows the same rules for all of us.
    claude plugin install abdallah-skills@abdallah-hatem --scope project
    ```
 3. Start a new session (or run `/reload-plugins`). The skills then show up as `/abdallah-skills:<skill>`.
-4. Keep the plugin updated, so everyone runs the same version.
+4. **The skills update themselves once a day** (owner, 2026-12-03), so everyone runs the latest
+   version. A `SessionStart` hook in `.claude/settings.json` runs `scripts/update-skills.sh` on the
+   first session of each day (per clone): it refreshes the `abdallah-hatem` marketplace and updates
+   the project-scoped plugin, and never blocks or fails a session (offline, no `claude` CLI: it says
+   so and retries next session). When it updates, it says so; run `/reload-plugins` or start a new
+   session to use the new version. To update right away:
+   ```bash
+   bash scripts/update-skills.sh --force
+   ```
 
 The repo's `CLAUDE.md` overrides the skills where they differ, and it reaches everyone through git.
 Personal Claude settings and memory stay personal; anything the team must follow goes in `CLAUDE.md`.

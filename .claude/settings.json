@@ -9,5 +9,19 @@
   },
   "enabledPlugins": {
     "abdallah-skills@abdallah-hatem": true
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/scripts/update-skills.sh\"",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
   }
 }

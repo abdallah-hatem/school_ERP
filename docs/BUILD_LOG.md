@@ -992,6 +992,10 @@ phase live in `docs/build-log/`.
 - 2026-12-03 — Three team rules added to CONVENTIONS (owner): tooling never changes the app (Errors),
   renumber your migration / recent-changes number when a parallel branch took it (Before opening a
   PR), and every smoke run creates its own data, never reusing an earlier run's (Where tests run).
+- 2026-12-03 — Skills update daily for the whole team (owner): a `SessionStart` hook runs
+  `scripts/update-skills.sh` once a day per clone (marketplace refresh + project-scoped plugin
+  update; never blocks a session). CONVENTIONS → Claude Code setup step 4. This clone went
+  1.62.30 → 1.62.32 on its first run.
 
 ## Next up
 
