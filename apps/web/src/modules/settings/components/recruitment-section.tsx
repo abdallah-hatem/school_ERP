@@ -176,9 +176,11 @@ function RecruitmentForm({
             <p role="status" aria-live="polite" className="font-semibold" data-testid="notice-version">
               {versionLine}
             </p>
-            <p className="text-muted-foreground">
-              {t('settings.recruitment.notice.slotHint', { slot: RETENTION_MONTHS_SLOT })}
-            </p>
+            {canEdit ? (
+              <p className="text-muted-foreground">
+                {t('settings.recruitment.notice.slotHint', { slot: RETENTION_MONTHS_SLOT })}
+              </p>
+            ) : null}
           </div>
         </div>
         <div className="grid gap-5 lg:grid-cols-2">
@@ -254,6 +256,7 @@ function RecruitmentForm({
             label={t('settings.recruitment.spam.perIp')}
             hint={t('settings.recruitment.spam.perIpHint')}
             placeholder={t('settings.recruitment.spam.placeholderPerIp')}
+            suffix={t('settings.recruitment.spam.perHour')}
             required
             disabled={!canEdit}
           />
@@ -263,6 +266,7 @@ function RecruitmentForm({
             label={t('settings.recruitment.spam.perIpEmail')}
             hint={t('settings.recruitment.spam.perIpEmailHint')}
             placeholder={t('settings.recruitment.spam.placeholderPerIpEmail')}
+            suffix={t('settings.recruitment.spam.perHour')}
             required
             disabled={!canEdit}
           />

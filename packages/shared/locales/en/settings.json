@@ -491,10 +491,11 @@
     "spam": {
       "title": "Spam protection",
       "description": "Limits on how many applications the careers website accepts, counted over the last hour.",
-      "perIp": "Applications an hour from one internet address",
+      "perIp": "From one internet address",
       "perIpHint": "A school's Wi-Fi on an open day shares one address, so keep it generous.",
-      "perIpEmail": "Applications an hour from one address with the same email",
+      "perIpEmail": "From one address with the same email",
       "perIpEmailHint": "Stops one person sending the same application again and again.",
+      "perHour": "an hour",
       "placeholderPerIp": "60",
       "placeholderPerIpEmail": "3",
       "captcha": "Ask applicants to prove they're human",
