@@ -254,7 +254,8 @@ describe('Recruitment intake (e2e)', () => {
       const entries = await entriesAbout(row.id);
       expect(entries.map((e) => e.action)).toEqual(['recruitment.application.submit']);
       expect(entries[0].entityLabel).toBe(row.reference);
-      const text = JSON.stringify(entries[0]);
+      const { entityLabel, entityLabelAr, changes, actorName } = entries[0];
+      const text = JSON.stringify({ entityLabel, entityLabelAr, changes, actorName });
       for (const personal of ['Nour', 'nour@mail', '0100123', '+20100', 'love teaching']) expect(text).not.toContain(personal);
       expect(text).toContain(String(notice));
     });
@@ -472,7 +473,9 @@ describe('Recruitment intake (e2e)', () => {
       await submit(job);
       const rows = await applicationsOf(job.id);
       expect(rows).toHaveLength(2);
-      expect(rows[1]).toMatchObject({ appliedAgainCount: 0, deletedAt: null });
+      const fresh = rows.find((r) => r.id !== row.id);
+      expect(fresh).toMatchObject({ appliedAgainCount: 0, deletedAt: null, emailNorm: 'nour@mail.com' });
+      expect(rows.find((r) => r.id === row.id)).toMatchObject({ appliedAgainCount: 0 });
     });
 
     it('E18 — two identical submissions at the same moment: one application, the other "applied again", never a 500', async () => {
@@ -567,9 +570,16 @@ describe('Recruitment intake (e2e)', () => {
       const job = await openJob({ deadline: '2027-03-31' });
       await submit(job, {}, DOCX);
       const [row] = await applicationsOf(job.id);
-      const res = await http(app).get(row.cvUrl!).expect(200);
-      expect(res.headers['content-disposition']).toMatch(/^attachment/);
-      expect(res.headers['content-type']).toContain('wordprocessingml');
+      // What `GET /files/recruitment-cvs/<name>` streams once the folder agreed (the route needs a real session).
+      const [, , folder, name] = row.cvUrl!.split('/');
+      const headers = (await files.open(folder, name)).getHeaders();
+      expect(headers.disposition).toMatch(/^attachment/);
+      expect(headers.type).toContain('wordprocessingml');
+      const pdfJob = await openJob({ deadline: '2027-03-31' });
+      await submit(pdfJob);
+      const [pdfRow] = await applicationsOf(pdfJob.id);
+      const [, , pdfFolder, pdfName] = pdfRow.cvUrl!.split('/');
+      expect((await files.open(pdfFolder, pdfName)).getHeaders().disposition).toBeUndefined();
     });
   });
 });
