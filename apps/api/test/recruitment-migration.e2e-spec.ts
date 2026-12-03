@@ -60,6 +60,27 @@ async function expectRefused(statement: Promise<unknown>, codes: readonly string
   expect(text).toContain(name);
 }
 
+/**
+ * A unique violation: Postgres's message names the key, not the index ("Key (job_id, email_norm)=… already
+ * exists"), so the index is checked by name too — it exists, on exactly those columns, with its predicate.
+ */
+async function expectUniqueRefused(
+  db: DatabaseService,
+  statement: Promise<unknown>,
+  index: string,
+  columns: string,
+  predicate?: string,
+): Promise<void> {
+  const text = await refusal(statement);
+  expect({ text, coded: UNIQUE.some((code) => text.includes(code)) }).toMatchObject({ coded: true });
+  expect(text).toContain(`Key (${columns})`);
+  const [found] = await db.$queryRaw<{ indexdef: string }[]>`SELECT indexdef FROM pg_indexes WHERE indexname = ${index}
+    AND schemaname = current_schema()`;
+  expect(found?.indexdef).toContain(`UNIQUE INDEX ${index}`);
+  expect(found?.indexdef).toContain(`(${columns})`);
+  if (predicate) expect(found?.indexdef).toContain(`WHERE ${predicate}`);
+}
+
 describe('recruitment foundation (migration, e2e)', () => {
   const schema = `recruitment_${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
   let db: DatabaseService;
@@ -128,13 +149,25 @@ describe('recruitment foundation (migration, e2e)', () => {
   it('E16 / E18 — one live application per job per email: a second with the same email (any case) is refused', async () => {
     const { id } = await job();
     await application(id, 'sara@example.com', '01001234567');
-    await expectRefused(rawApplication(id, 'Sara@Example.com', '01119876543'), UNIQUE, 'recruitment_applications_job_email_live_key');
+    await expectUniqueRefused(
+      db,
+      rawApplication(id, 'Sara@Example.com', '01119876543'),
+      'recruitment_applications_job_email_live_key',
+      'job_id, email_norm',
+      '(deleted_at IS NULL)',
+    );
   });
 
   it('E16 / G-10 — one live application per job per phone: +20 100 123 4567 after 01001234567 is the same phone', async () => {
     const { id } = await job();
     await application(id, 'sara@example.com', '01001234567');
-    await expectRefused(rawApplication(id, 'other@example.com', '+20 100 123 4567'), UNIQUE, 'recruitment_applications_job_phone_live_key');
+    await expectUniqueRefused(
+      db,
+      rawApplication(id, 'other@example.com', '+20 100 123 4567'),
+      'recruitment_applications_job_phone_live_key',
+      'job_id, phone_norm',
+      '(deleted_at IS NULL)',
+    );
   });
 
   it('E17 — once the first is deleted (its matching forms kept), the same email and phone make a new application', async () => {
@@ -186,11 +219,12 @@ describe('recruitment foundation (migration, e2e)', () => {
       'recruitment_applications_employee_hired_check',
     );
     await db.recruitmentApplication.update({ where: { id: first.id }, data: { stage: 'HIRED', decidedAt: new Date(), employeeId: employee.id } });
-    await expectRefused(
+    await expectUniqueRefused(
+      db,
       db.$executeRaw`UPDATE recruitment_applications SET stage = 'HIRED', decided_at = now(), employee_id = ${employee.id}::uuid
         WHERE id = ${second.id}::uuid`,
-      UNIQUE,
       'recruitment_applications_employee_id_key',
+      'employee_id',
     );
   });
 
@@ -291,7 +325,7 @@ describe('recruitment foundation (migration, e2e)', () => {
         VALUES (gen_random_uuid(), ${app.id}::uuid, ${user.id}::uuid, ${stars}, now())`;
     await expectRefused(rate(6), CHECK, 'recruitment_application_ratings_stars_check');
     await expect(rate(4)).resolves.toBe(1);
-    await expectRefused(rate(5), UNIQUE, 'recruitment_application_ratings_application_id_user_id_key');
+    await expectUniqueRefused(db, rate(5), 'recruitment_application_ratings_application_id_user_id_key', 'application_id, user_id');
   });
 
   it('search columns: the reference, name, email, phone and its matching form while live; the reference only once cleared', async () => {
