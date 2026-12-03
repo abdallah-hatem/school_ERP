@@ -638,7 +638,8 @@ describe('Recruitment applications — the pipeline (e2e)', () => {
       const read = async () => ({
         summary: (await http(app).get('/audit/summary').query({ from: from.toISOString(), to: to.toISOString() }).expect(200)).body
           .data as { actions: number; people: number },
-        actors: ((await http(app).get('/audit/actors').query({ search: zedName }).expect(200)).body.data as { id: string }[]).map((a) => a.id),
+        // By id: the swapped test user keeps the test user's name on its entries.
+        actors: ((await http(app).get('/audit/actors').query({ id: zed }).expect(200)).body.data as { id: string }[]).map((a) => a.id),
         days: (await http(app).get('/audit/day-totals').query({ periods: period }).expect(200)).body.data as number[],
       });
       const hana = await as(who.hana, read);
