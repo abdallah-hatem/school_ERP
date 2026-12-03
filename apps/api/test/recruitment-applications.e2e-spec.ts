@@ -541,7 +541,7 @@ describe('Recruitment applications — the pipeline (e2e)', () => {
       expect(all.filter((e) => e.action === 'recruitment.application.rate')).toHaveLength(4);
       const note = all.find((e) => e.action === 'recruitment.application.note_add')!;
       expect(entryText(note)).not.toContain('Strong candidate');
-      expect(note.actorName).toBe('Dr Adel');
+      expect(note.actorId).toBe(who.adel);
       expect((await detail(id)).notes).toHaveLength(1);
     });
 
