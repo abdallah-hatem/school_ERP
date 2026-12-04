@@ -1049,9 +1049,16 @@ phase live in `docs/build-log/`.
 - 2026-12-04 — **Started: demo data follows the clock** (owner: "ok fix"). Builder on
   `chore/seed-follows-clock`: the demo month is the month the seed runs in, the six before it are
   approved history, no future dates, a `SEED_TODAY` override for a planned demo date.
+- 2026-12-04 — **#410 merged (demo data follows the clock):** the demo month is the month the seed
+  runs in (Cairo time; on the 1st–3rd, last month), the six before it approved; no record after
+  today; `SEED_TODAY` seeds for a planned demo date. A database seeded for another period is refused
+  before any write (seed a fresh one, `docs/demo/DRY_RUN.md` → 1b). Re-runs match demo penalties in
+  recorded order, so a penalty recorded during the demo is never touched. Don't demo on the 1st–3rd
+  (or 1–3 June) with data seeded then. Cold review: one fix (re-run could approve the presenter's
+  penalty) plus four small ones, all in; CI green. Any database seeded in November must be re-created.
 
 ## Next up
-- **Must fix before the next client demo:** the demo data is a month behind the clock (seed month November → dashboard "Payroll, December 2026 — No run yet"). **In progress** (`chore/seed-follows-clock`, 2026-12-04).
+- The dashboard opens on "12 months" on a phone, but the demo script says a phone opens on 6 (seen 2026-12-04, predates #410): fix the default or the script.
 - Later (dry run 2026-12-04): quick stage moves stack toasts over the heading (worst on phone); a hired application's stage card still lists five greyed buttons; the careers form shows "KB" in Latin on Arabic; an applicant's email breaks mid-word on the phone card; the seed's lists step re-adds a seeded item the school renamed.
 - **CAPTCHA switch does nothing (T21 set aside):** Settings → Recruitment still shows "Turn on a hidden anti-robot check". Hide it (or mark it "coming later") until T21 is built, so HR isn't misled.
 - **ERP image (T20):** `deploy/docker/Dockerfile.web` doesn't exist yet and `apps/web` isn't `output: 'standalone'`; ARCHITECTURE already lists it. Build it like `Dockerfile.website` (compiled output only, no source, tests or source maps).
