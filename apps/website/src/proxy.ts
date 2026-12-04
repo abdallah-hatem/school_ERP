@@ -24,8 +24,14 @@ import { FALLBACK_LOCALE, pathHasLocale, routeLocale, type Locale } from '@/shar
  * the profile may be served for — a page read (GET, HEAD) is answered here with **503** "careers
  * unavailable", `Retry-After` and `noindex`, a whole document with a neutral header (no school data
  * it doesn't have). Next can't give a rendered page a 503, and the page would otherwise fail with a
- * 500. The same cache as above, so this costs no extra trip to the ERP. Other methods (a form's
- * POST) go on to their route handler, which answers for itself.
+ * 500. Other methods (a form's POST) go on to their route handler, which answers for itself.
+ *
+ * **Its own memo:** the proxy is bundled apart from the pages, so it holds its own copy of the
+ * profile memo (`lib/school-profile.ts`) — about one extra profile call to the ERP a minute per
+ * site, never one per request, and never a wait while a profile can be served (stale-while-
+ * revalidate). The two memos may briefly disagree around an outage's edge: the proxy lets a page
+ * through that then finds no profile (a neutral header and the error page, a 500). Accepted: it
+ * lasts until the next minute's refresh.
  */
 export async function proxy(req: NextRequest): Promise<NextResponse> {
   const nonce = createNonce();
@@ -63,8 +69,9 @@ async function careersUnavailable(ip: string | null): Promise<boolean> {
     await getSchoolProfile(ip);
     return false;
   } catch (e) {
-    // An ERP answer or outage: unavailable. Anything else is a bug: the page meets it and reports it.
-    return isErpError(e);
+    // Only the ERP being unavailable. Any other failure (another ERP answer, a bug) is left to the
+    // page, which meets it and reports it.
+    return isErpError(e) && e.code === 'ERP_UNAVAILABLE';
   }
 }
 

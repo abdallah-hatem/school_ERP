@@ -12,11 +12,15 @@ import { erp, erpConfigured, isErpError, type ErpClient } from './erp';
  *   the ERP; without, placeholder values — never a real school's name or logo (CLAUDE.md:
  *   client material is seed data only) — for a website run alone in development.
  * - **Cached in this process** for 60 s on top of the ERP client's data cache, single-flight, so the
- *   proxy — which runs for every request, scanners' 404s included, and may have no data cache —
- *   reaches the ERP at most once a minute. After a failure the last profile is served until an hour
- *   after the ERP last answered (`fetchedAt`, carried through the data cache too — a school's name
- *   and logo rarely change), and a new attempt waits 5 s, so an ERP outage never makes every request
- *   wait for the timeout. Past that hour, or with nothing to serve, the error is thrown: the proxy
+ *   proxy — which runs for every page request, scanners' 404s included, and may have no data cache —
+ *   reaches the ERP about once a minute. The proxy is its own bundle, so it holds its own memo apart
+ *   from the pages': about two profile calls a minute per site, and for a moment the two may
+ *   disagree (accepted: a neutral header and the error page, until the next minute).
+ * - **Stale-while-revalidate** (`createSchoolProfileCache`): a servable profile is returned at once
+ *   and refreshed in the background; the last profile is served until an hour after the ERP last
+ *   answered (`fetchedAt`, carried through the data cache too — a school's name and logo rarely
+ *   change), and after a failed refresh the next waits 5 s. No visitor waits on the ERP's timeout
+ *   while something can be served. Past that hour, or with nothing to serve, the error is thrown: the proxy
  *   answers a page with 503 "careers unavailable" (and routes `/` by the fallback language), the
  *   layout turns its header neutral (`getSchoolProfileOrNull`), a page that still meets it shows
  *   "careers unavailable".
@@ -63,7 +67,14 @@ export interface LoadedProfile {
   fetchedAt: number;
 }
 
-/** A profile cache over `load` (the ERP, or a fake in tests), with its own clock. */
+/**
+ * A profile cache over `load` (the ERP, or a fake in tests), with its own clock.
+ *
+ * **Stale-while-revalidate:** whenever a profile can be served — fresh, or past its minute but
+ * within the hour since the ERP gave it — it is returned at once, and a refresh (when due, and not
+ * within 5 s of a failed one) runs in the background. A visitor waits on the ERP only when there is
+ * nothing to serve: the first request, or the last profile past its hour.
+ */
 export function createSchoolProfileCache(load: (applicantIp: string | null) => Promise<LoadedProfile>, now: () => number = Date.now) {
   /** `checkedAt`: when this memo last asked; `fetchedAt`: when the ERP gave the answer (its age). */
   let value: { profile: SchoolProfile; checkedAt: number; fetchedAt: number } | null = null;
@@ -71,14 +82,8 @@ export function createSchoolProfileCache(load: (applicantIp: string | null) => P
   let failedAt: number | null = null;
   let lastError: unknown = null;
 
-  return async function get(applicantIp: string | null = null): Promise<SchoolProfile> {
-    const t = now();
-    const servable = value && t - value.fetchedAt < PROFILE_STALE_MAX_MS ? value.profile : null;
-    if (servable && value && t - value.checkedAt < PROFILE_FRESH_MS) return servable;
-    if (failedAt !== null && t - failedAt < PROFILE_RETRY_AFTER_FAILURE_MS) {
-      if (servable) return servable;
-      throw lastError;
-    }
+  /** One call to the ERP at a time (single-flight); its outcome updates the memo. */
+  function refresh(applicantIp: string | null): Promise<SchoolProfile> {
     pending ??= load(applicantIp)
       .then(({ profile, fetchedAt }) => {
         value = { profile, checkedAt: now(), fetchedAt };
@@ -93,12 +98,21 @@ export function createSchoolProfileCache(load: (applicantIp: string | null) => P
       .finally(() => {
         pending = null;
       });
-    try {
-      return await pending;
-    } catch (e) {
-      if (servable) return servable;
-      throw e;
+    return pending;
+  }
+
+  return async function get(applicantIp: string | null = null): Promise<SchoolProfile> {
+    const t = now();
+    const servable = value && t - value.fetchedAt < PROFILE_STALE_MAX_MS ? value.profile : null;
+    const due = !value || t - value.checkedAt >= PROFILE_FRESH_MS;
+    const backingOff = failedAt !== null && t - failedAt < PROFILE_RETRY_AFTER_FAILURE_MS;
+    if (servable) {
+      // Served now; the refresh's failure is kept (`failedAt`) and never reaches this visitor.
+      if (due && !backingOff) refresh(applicantIp).catch(() => undefined);
+      return servable;
     }
+    if (backingOff) throw lastError;
+    return refresh(applicantIp);
   };
 }
 

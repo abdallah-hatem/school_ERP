@@ -36,9 +36,9 @@ test('the privacy notice: linked from the footer, its text and version, the lang
 });
 
 test('the spec’s first address for the notice redirects to it', async ({ request }) => {
-  const res = await request.get('/en/careers/privacy', { maxRedirects: 0 });
+  const res = await request.get('/en/careers/privacy?ref=footer', { maxRedirects: 0 });
   expect(res.status()).toBe(308);
-  expect(res.headers()['location']).toMatch(/^(https?:\/\/[^/]+)?\/en\/privacy$/);
+  expect(res.headers()['location']).toMatch(/^(https?:\/\/[^/]+)?\/en\/privacy\?ref=footer$/);
 });
 
 test('the 404 pages are noindex; the language switch keeps the address', async ({ page, baseURL }) => {

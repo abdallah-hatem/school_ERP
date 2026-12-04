@@ -217,5 +217,8 @@ describe('proxy: careers unavailable (T19; the 500 found in T16)', () => {
     expect(profile.getSchoolProfile).toHaveBeenCalledWith(null);
     profile.getSchoolProfile.mockRejectedValue(new TypeError('a bug'));
     expect((await proxy(request('/en/careers'))).headers.get('x-middleware-next')).toBe('1');
+    // Another ERP answer (its rate limit) is not "unavailable" either.
+    profile.getSchoolProfile.mockRejectedValue(new ErpError('TOO_MANY_REQUESTS', 429, { retryAfterSeconds: 30 }));
+    expect((await proxy(request('/en/careers'))).headers.get('x-middleware-next')).toBe('1');
   });
 });

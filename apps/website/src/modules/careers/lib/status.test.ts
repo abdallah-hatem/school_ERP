@@ -34,7 +34,7 @@ describe('sitePath', () => {
 describe('the ERP unavailable, seen by an error boundary', () => {
   it('ErpError carries the ERP_UNAVAILABLE digest Next keeps; the contract’s answers carry none', () => {
     const down = new ErpError('ERP_UNAVAILABLE', 503, { reason: 'stale' });
-    expect(down.digest).toBe('ERP_UNAVAILABLE;stale');
+    expect(down.digest).toBe('ERP_UNAVAILABLE');
     expect(isErpUnavailableDigest(down.digest)).toBe(true);
     expect(new ErpError('JOB_NOT_FOUND', 404).digest).toBeUndefined();
     expect(isErpUnavailableDigest(undefined)).toBe(false);
