@@ -996,8 +996,24 @@ phase live in `docs/build-log/`.
   `scripts/update-skills.sh` once a day per clone (marketplace refresh + project-scoped plugin
   update; never blocks a session). CONVENTIONS → Claude Code setup step 4. This clone went
   1.62.30 → 1.62.32 on its first run.
+- 2026-12-03 — **#394 merged (T17, careers list and job page)** in `apps/website`, from mockup A1: list
+  with the school's intro and ERP paging, job page (plain-text renderer, language fallback, sticky
+  card / phone Apply bar), closed state (noindex, no JSON-LD), 404 and wrong-slug 308, JobPosting
+  JSON-LD, canonical/hreflang from `PUBLIC_BASE_URL`, `sitemap.xml` (503 + Retry-After when the ERP is
+  down) and `robots.txt`, `WEBSITE_NOINDEX`. Departures from A1 (no search/filter, share card, city,
+  salary) are listed in the PR. Cold review: nothing blocking; its fixes are in, including smoke jobs
+  created fresh each run. Screenshots checked against A1. Follow-up: move the plain-text rules to
+  `packages/shared` (Next up).
+- 2026-12-04 — **#391 merged (T12, create employee record)**: a hired application opens HR's own Add
+  employee form in "from application" mode, or links an existing employee (G-24); a duplicate
+  national ID offers "Link this employee instead"; the linked line shows code, name and status.
+  Recruitment reaches HR only through HR's front door `apps/web/src/modules/hr/index.ts`. Cold review:
+  nothing blocking; fixes in (HR reads reused, translated 403 line, toast when the form can't open,
+  skeleton crumbs). Known limit: the client approximates "every salary" with
+  `hr.employees.view_salary` (the API enforces the real scope).
 
 ## Next up
+- Move the careers plain-text rules (`apps/website` + `apps/web` `job-text.ts`) into `packages/shared` (from #394).
 
 - **Contracts round 3** (owner, 2026-11-24): fix the rest of the time-walk review's findings (B1 done in
   #283; B2 done in #328, 2026-11-29);
