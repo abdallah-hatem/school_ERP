@@ -139,8 +139,9 @@ export const NAV_MODULES: readonly NavModule[] = [
       page('lateness', LatenessIcon),
       page('payroll', PayrollIcon),
       // Recruitment (§12, plan T14): the jobs list; an application's pages (reached from a job) keep it current.
-      // Shown with `recruitment.jobs.view` — the list's own key; every role holding
-      // `recruitment.applications.view` holds it too, and applications are reached through a job.
+      // Shown with `recruitment.jobs.view` — the list's own key. Every seeded role holding
+      // `recruitment.applications.view` holds it too (a custom role may not), and applications are
+      // reached through a job.
       page('recruitmentJobs', RecruitmentModuleIcon, '/recruitment'),
     ],
     coming: [{ key: 'leave', icon: LeaveIcon }],

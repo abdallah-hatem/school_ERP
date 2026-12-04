@@ -556,7 +556,7 @@
       "docx": "Word",
       "kb": "{size} KB",
       "mb": "{size} MB",
-      "recorded": "Each time it is opened, that is recorded in the History.",
+      "recorded": "Every time it’s opened is recorded in the History.",
       "none": "No CV"
     },
     "stageLine": {
@@ -654,7 +654,7 @@
       "withdrawTitle": "Mark {reference} withdrawn?",
       "withdrawBody": "Record that the applicant withdrew (by phone or in person). You can reopen it later.",
       "reopenTitle": "Reopen {reference}?",
-      "reopenBody": "It goes back to {stage}, the stage it left, and is no longer deleted under the retention rule.",
+      "reopenBody": "It goes back to {stage}, the stage it left, and its deletion count stops until it is rejected or withdrawn again.",
       "hiredTitle": "Mark {reference} hired?",
       "hiredBody": "Then create the employee record from it. Until that record exists you can move it back to offer."
     },

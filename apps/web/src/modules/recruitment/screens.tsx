@@ -3,6 +3,7 @@ import type { ApiResult } from '@/lib/types';
 import { notFound, redirect } from 'next/navigation';
 import { cache, type ReactNode } from 'react';
 import { JobStatusProvider } from './components/job-status-context';
+import { editedJobShape } from './lib/edited-job-shape';
 import { can, getSession } from '@/core/auth';
 import type { Locale } from '@/shared/lib/i18n';
 import {
@@ -81,9 +82,7 @@ const ERROR_CODES = new Set<string>(Object.values(ErrorCode));
  */
 export async function EditJobLayout({ id, children }: { id: Uuid; children: ReactNode }) {
   const res = await loadJob(id);
-  const job = res.success ? res.data : undefined;
-  const shape = job ? { status: job.status, questions: job.questions.length, questionsLocked: job.questionsLocked } : undefined;
-  return <JobStatusProvider shape={shape}>{children}</JobStatusProvider>;
+  return <JobStatusProvider shape={editedJobShape(res)}>{children}</JobStatusProvider>;
 }
 
 /** Server: a job's form. Outside the viewer's scope (or gone) the API answers 404 → not found (§2). */

@@ -1,4 +1,5 @@
 import type { PermissionKey } from './permissions';
+import { ApplicationStage } from './recruitment/constants';
 import { SCREENS, type ScreenId } from './screens';
 
 /*
@@ -243,7 +244,7 @@ export const NOTIFICATION_TYPES = {
     permission: 'recruitment.applications.manage',
     dedupePrefix: 'application',
     // The job's Applications tab on its New stage, where the new ones wait.
-    link: (s) => ({ screen: 'recruitmentJob', recordId: s.entityId, query: { stage: 'NEW' } }),
+    link: (s) => ({ screen: 'recruitmentJob', recordId: s.entityId, query: { stage: ApplicationStage.NEW } }),
   },
   // The nightly job closed a job at its deadline (with the applications still in progress, G-16);
   // resolved when the job is reopened or archived.
