@@ -84,7 +84,8 @@ export const config = {
   // Pages only. Not Next's own files or the site's icon (`app/icon.svg`, also answered at
   // `/favicon.ico` — next.config.ts), nor the website's routes that live outside the language:
   // `/health`, `/health/erp`, the error-report tunnel (`/error-reports`), the logo
-  // (`/school-logo-<version>.png`), the debug routes, `/sitemap.xml` and `/robots.txt`. Any other address comes through, so its
-  // 404 is the language's not-found page under the nonce CSP.
-  matcher: ['/((?!_next/|favicon\\.ico$|icon\\.svg$|health$|health/erp$|error-reports$|school-logo-[^/]+\\.png$|school-logo/[^/]+$|debug/errors/[^/]+$|sitemap\\.xml$|robots\\.txt$).*)'],
+  // (`/school-logo-<version>.png`), the debug routes, `/sitemap.xml`, `/robots.txt` and the
+  // application form's JSON routes (`/careers/api/…`: its token and its submission). Any other
+  // address comes through, so its 404 is the language's not-found page under the nonce CSP.
+  matcher: ['/((?!_next/|favicon\\.ico$|icon\\.svg$|health$|health/erp$|error-reports$|careers/api/form-token$|careers/api/jobs/[^/]+/apply$|school-logo-[^/]+\\.png$|school-logo/[^/]+$|debug/errors/[^/]+$|sitemap\\.xml$|robots\\.txt$).*)'],
 };

@@ -122,6 +122,14 @@ describe('proxy: language routing', () => {
       expect(matcher.test(path), path).toBe(true);
     }
   });
+
+  it('not on the application form’s JSON routes (T18); anything else under /careers/api is a page', () => {
+    const matcher = new RegExp(`^${config.matcher[0]}$`);
+    for (const path of ['/careers/api/form-token', '/careers/api/jobs/ab12cd34/apply']) expect(matcher.test(path), path).toBe(false);
+    for (const path of ['/careers/api/other', '/careers/api/jobs/ab12cd34', '/careers/api/jobs/a/b/apply', '/careers/x']) {
+      expect(matcher.test(path), path).toBe(true);
+    }
+  });
 });
 
 describe('proxy: search engines (T17)', () => {

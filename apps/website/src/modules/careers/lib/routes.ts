@@ -23,6 +23,8 @@ export async function resolveJobRoute(
   locale: Locale,
   segment: string,
   fetchJob: (publicId: string) => Promise<WebsiteJobDetail>,
+  /** The page's own address for the job: the job page, or its apply / thanks page (T18). */
+  pathOf: (locale: Locale, job: WebsiteJobDetail) => string = jobPath,
 ): Promise<JobRouteOutcome> {
   const ref = parseJobSegment(segment);
   if (!ref) return { kind: 'not-found' };
@@ -33,7 +35,7 @@ export async function resolveJobRoute(
     if (isErpError(e) && e.code === 'JOB_NOT_FOUND') return { kind: 'not-found' };
     throw e;
   }
-  const own = jobPath(locale, job);
+  const own = pathOf(locale, job);
   if (ref.publicId !== job.publicId || ref.slug !== job.slug) return { kind: 'redirect', to: own, job };
   return { kind: 'ok', job };
 }

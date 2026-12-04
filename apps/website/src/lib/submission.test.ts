@@ -5,6 +5,7 @@ import { SUBMISSION_TOTAL_KEY, SubmissionLimiter } from './rate-limit';
 import {
   APPLICATION_BODY_MAX_BYTES,
   APPLICATION_READ_DEADLINE_MS,
+  APPLICATION_READ_IDLE_MS,
   checkDeclaredLength,
   outcomeOf,
   readApplicationBody,
@@ -62,6 +63,33 @@ describe('submission: before reading', () => {
     const started = Date.now();
     expect(await readApplicationBody(stalled, 50)).toEqual({ ok: false, reason: 'timeout' });
     expect(Date.now() - started).toBeLessThan(2_000);
+    expect(cancelled).toBe(true);
+  });
+
+  it('a sender that drips a byte and then goes quiet is given up on after 10 s without one (idle), long before the deadline', async () => {
+    expect(APPLICATION_READ_IDLE_MS).toBe(10_000);
+    let sent = 0;
+    let cancelled = false;
+    const dripping = new ReadableStream<Uint8Array>(
+      {
+        async pull(c) {
+          sent++;
+          if (sent <= 3) {
+            await new Promise((r) => setTimeout(r, 20));
+            c.enqueue(new Uint8Array(1));
+          } else await new Promise(() => undefined);
+        },
+        cancel() {
+          cancelled = true;
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const started = Date.now();
+    // Each byte comes within the idle limit (20 ms < 100 ms), then none: stopped at the idle limit.
+    expect(await readApplicationBody(dripping, 60_000, 100)).toEqual({ ok: false, reason: 'timeout' });
+    expect(Date.now() - started).toBeLessThan(2_000);
+    expect(sent).toBeGreaterThan(3);
     expect(cancelled).toBe(true);
   });
 });
@@ -128,8 +156,8 @@ describe('submission: sending through the limits', () => {
     expect(await busy.send()).toEqual({ ok: false, code: 'SERVICE_BUSY', retryAfterSeconds: 5 });
   });
 
-  it.each(['ERP_UNAVAILABLE', 'SERVICE_BUSY'] as const)(
-    'G-25: %s gives back all three counts — an outage never uses up an applicant’s tries',
+  it.each(['ERP_UNAVAILABLE', 'SERVICE_BUSY', 'PRIVACY_NOTICE_CHANGED'] as const)(
+    'G-25: %s gives back all three counts — an outage, or the school’s own notice change, never uses up an applicant’s tries',
     async (code) => {
       const { limiter, send } = setup(async () => {
         throw new ErpError(code, 503);

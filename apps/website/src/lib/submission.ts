@@ -20,16 +20,16 @@ import {
  *   2. the limiter's `peek` (per IP and total looked at, nothing counted), by the route handler;
  *   3. `takeUploadSlot` — at most 10 uploads held in the process (the 11th → 503 `SERVICE_BUSY`
  *      with `Retry-After`) and 2 per visitor (429); released in a `finally` when the request ends;
- *   4. `readApplicationBody` — the body read within the same cap and a 60 s deadline (a lying
- *      `Content-Length` or a stalled sender stops being read there); an unreadable body counts per
- *      IP only (`countUnreadable`);
+ *   4. `readApplicationBody` — the body read within the same cap, a 60 s deadline and 10 s
+ *      without a byte (a lying `Content-Length`, a stalled sender or one dripping bytes stops being
+ *      read there); an unreadable body counts per IP only (`countUnreadable`);
  *   5. the form's own checks on the JSON part (T18: honeypot, form token, fields) — which give the
  *      email;
  *   6. `sendApplication` — every window counted all or none (`admit`), the bytes forwarded to the
  *      ERP with `X-Applicant-Ip` and the submission's id (`Idempotency-Key`, G-26), `no-store`, then
  *      settled by the answer: a 201 keeps every count; the applicant's own error (400, 404, 409,
- *      413) or the ERP's 429 gives back the total only; the ERP unavailable or busy gives back all
- *      three (G-25).
+ *      413) or the ERP's 429 gives back the total only; the ERP unavailable or busy, or a privacy
+ *      notice that changed under the applicant, gives back all three (G-25).
  *
  * The body is held in memory (at most 5 MB + 64 KB, never on disk) rather than streamed through, so
  * a 503 `SERVICE_BUSY` from the ERP can be retried once without asking the applicant again; the
@@ -39,6 +39,8 @@ import {
 export const APPLICATION_BODY_MAX_BYTES = WEBSITE_APPLICATION_UPLOAD.bodyMaxBytes;
 /** How long a visitor may take to send the body. */
 export const APPLICATION_READ_DEADLINE_MS = 60_000;
+/** How long the body may go without a byte: a sender dripping bytes can't hold an upload slot. */
+export const APPLICATION_READ_IDLE_MS = 10_000;
 
 export type LengthCheck = { ok: true } | { ok: false; status: 411 | 413 | 415 };
 
@@ -57,12 +59,13 @@ export function takeUploadSlot(visitor: string): UploadSlot {
   return uploadSlots().take(visitor);
 }
 
-/** Step 4: the body, read within the cap and the deadline. */
+/** Step 4: the body, read within the cap, the deadline and the idle limit. */
 export function readApplicationBody(
   body: ReadableStream<Uint8Array> | null,
   deadlineMs: number = APPLICATION_READ_DEADLINE_MS,
+  idleMs: number = APPLICATION_READ_IDLE_MS,
 ): Promise<BodyRead> {
-  return readWithin(body, APPLICATION_BODY_MAX_BYTES, deadlineMs);
+  return readWithin(body, APPLICATION_BODY_MAX_BYTES, deadlineMs, idleMs);
 }
 
 export interface ApplicationToSend {
@@ -97,7 +100,8 @@ const defaultDeps: SendDeps = { client: erp, limiter: submissionLimiter };
 
 /** How an ERP refusal settles the counts (G-25). */
 export function outcomeOf(code: ErpErrorCode): SubmissionOutcome {
-  return code === 'ERP_UNAVAILABLE' || code === 'SERVICE_BUSY' ? 'not-reached' : 'refused';
+  // A privacy notice changed under the applicant is the school's change, not their error (lead, 2026-12-04).
+  return code === 'ERP_UNAVAILABLE' || code === 'SERVICE_BUSY' || code === 'PRIVACY_NOTICE_CHANGED' ? 'not-reached' : 'refused';
 }
 
 /** Step 6 (see above). Never throws an `ErpError`: every answer comes back as a `SendResult`. */

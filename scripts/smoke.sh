@@ -182,11 +182,12 @@ if $run_website; then
   # Against the API's internal listener with this run's key (T16): the school's profile, the logo
   # and /health/erp come from the seeded ERP. 127.0.0.1, not localhost, so the server and the
   # browser agree on the address family. PUBLIC_BASE_URL: its own address, for the canonicals,
-  # hreflang and the sitemap (T17).
+  # hreflang and the sitemap (T17). FORM_TOKEN_SECRET: the application form's token key, one per
+  # run (T18; a production server without one sends no application).
   step "starting the website on ${website_port} and running its specs"
   (cd "$site/.next/standalone/apps/website" && exec env NODE_ENV=production HOSTNAME=127.0.0.1 PORT="$website_port" \
     ERP_INTERNAL_URL="http://127.0.0.1:${api_internal_port}" ERP_SERVICE_KEY="$website_key" \
-    PUBLIC_BASE_URL="http://127.0.0.1:${website_port}" \
+    PUBLIC_BASE_URL="http://127.0.0.1:${website_port}" FORM_TOKEN_SECRET="$(openssl rand -base64 48 | tr -d '\n/+=')" \
     node server.js) >"$logs/website.log" 2>&1 &
   website_pid=$!
   # /health, not a careers page: a page now would put the job list in the website's 60 s cache

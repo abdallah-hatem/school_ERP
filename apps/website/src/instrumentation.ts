@@ -41,6 +41,14 @@ let reportFailed = false;
  */
 export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
+    // A switch with a value it doesn't know stops the website here, not quietly at the first visitor.
+    const { trustCloudflare } = await import('@/lib/visitor-ip');
+    try {
+      trustCloudflare(process.env);
+    } catch (e) {
+      console.error(JSON.stringify({ level: 'error', msg: e instanceof Error ? e.message : String(e) }));
+      process.exit(1);
+    }
     // The visitor's own socket address for `visitorIp` when no trusted proxy is in front.
     const { installSocketPeerHeader } = await import('@/lib/socket-peer');
     installSocketPeerHeader();
