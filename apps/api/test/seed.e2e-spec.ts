@@ -16,7 +16,7 @@ import { ErrorCode, PayrollFlag, SEED_ADMIN_EMAIL, shiftMonth } from '@school-er
 import { assertCatalogue, loadSeedData } from '../prisma/seed/data/load';
 import { demoCalendar, FIRST_DEMO_DAY, seedToday } from '../prisma/seed/data/calendar';
 import { ADJUSTMENTS, LATENESS, PENALTIES } from '../prisma/seed/data/demo-month';
-import { EMPLOYEES } from '../prisma/seed/data/employees';
+import { EMPLOYEES, generatedFields } from '../prisma/seed/data/employees';
 import { HISTORY_MONTHS } from '../prisma/seed/data/history';
 import { DEMO_JOB } from '../prisma/seed/data/recruitment';
 import { runSeed } from '../prisma/seed/run';
@@ -24,7 +24,7 @@ import { AppModule } from '../src/app.module';
 import { monthDateRange } from '../src/common/utils/dates.util';
 import { FileStorageService, SettingsService } from '../src/core/settings';
 import { DatabaseService } from '../src/database/database.service';
-import { PayrollService, PenaltyActionsService, PenaltyCatalogueService } from '../src/modules/hr';
+import { PayrollService, PenaltyActionsService, PenaltyCatalogueService, PenaltyRecordsService } from '../src/modules/hr';
 import { countPriorInWindow, penaltyLevel } from '../src/modules/hr/domain';
 import { deleteEmployees } from './helpers/employees';
 import { ACTION_ID } from './helpers/penalty-actions';
@@ -363,7 +363,7 @@ describe('Seed (e2e)', () => {
     const nextPeriod = `${shiftMonth(DEMO_MONTH, 2)}-15`;
     const pastPeriod = `${shiftMonth(DEMO_MONTH, -8)}-15`;
     for (const today of [nextPeriod, pastPeriod]) {
-      await expect(runSeed({ app, today })).rejects.toThrow(/seeded for another month[\s\S]*Seed a fresh database/);
+      await expect(runSeed({ app, today })).rejects.toThrow(/seeded for (an earlier month|a later date)[\s\S]*Seed a fresh database/);
     }
     expect(await snapshot(db)).toEqual(first);
   }, 120_000);
@@ -506,4 +506,37 @@ describe('Seed (e2e)', () => {
     // Only these seven months have payroll.
     expect(await db.payrollRun.count()).toBe(months.length + 1);
   });
+
+  // The tests below add the school's own records; they run last (afterAll wipes them).
+
+  it('A penalty recorded in the demo (backdated between two of the seed\'s) is never taken for a seed record on a re-run', async () => {
+    const employee = await db.employee.findUniqueOrThrow({
+      where: { nationalId: generatedFields(EMPLOYEES.find((e) => e.n === 14)!).nationalId },
+      select: { id: true },
+    });
+    const seedViolation = data.catalogue.groups.flatMap((g) => g.violations).find((v) => v.seedKey === 'unexcused-absence')!;
+    const violation = await db.violation.findFirstOrThrow({ where: { nameEn: seedViolation.nameEn }, select: { id: true } });
+    // The free day between EMP-0014's first and second seeded absence (DEMO_SCRIPT, backdated step).
+    const first = calendar.demoDate(PENALTIES.find((p) => p.employee === 14)!.day);
+    const free = new Date(Date.parse(`${first}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+    const own = await app.get(PenaltyRecordsService).create({ employeeId: employee.id, violationId: violation.id, date: free, note: null }, null);
+    const before = await db.penaltyRecord.findUniqueOrThrow({ where: { id: own.id } });
+
+    await runSeed({ app, today: TODAY });
+
+    expect(await db.penaltyRecord.findUniqueOrThrow({ where: { id: own.id } })).toEqual(before);
+    expect(await db.penaltyRecord.count({ where: { date: monthDateRange(DEMO_MONTH) } })).toBe(PENALTIES.length + 1);
+  }, 120_000);
+
+  it('On the 1st–3rd (the demo month is last month), the school\'s own run for the current month doesn\'t stop the seed', async () => {
+    const current = shiftMonth(DEMO_MONTH, 1);
+    await app.get(PayrollService).create(current, null);
+    const runs = await db.payrollRun.count();
+    // The 2nd of the month after the demo month: the same period.
+    const summary = await runSeed({ app, today: `${current}-02` });
+    expect(summary).toMatchObject({ month: DEMO_MONTH, monthSeeded: true });
+    expect(await db.payrollRun.count()).toBe(runs);
+    // From the 4th, the demo month is that month: the database's demo month is then an earlier one.
+    await expect(runSeed({ app, today: `${current}-10` })).rejects.toThrow(/seeded for an earlier month/);
+  }, 120_000);
 });

@@ -4,7 +4,7 @@ import { extname, join } from 'node:path';
 import type { INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { SEED_ADMIN_EMAIL, SEEDED_PENALTY_ACTIONS, type IsoDate, type Month, type PenaltyAction } from '@school-erp/shared';
-import { monthDateRange } from '../../src/common/utils/dates.util';
+import { monthDateRange, monthOf } from '../../src/common/utils/dates.util';
 import { normalizeEmail } from '../../src/common/utils/password.util';
 import { SettingsService } from '../../src/core/settings';
 import { StagesService } from '../../src/core/school-structure';
@@ -524,9 +524,11 @@ async function seedMonth(
   );
 
   const penalties = get(PenaltyRecordsService);
-  // The nth seed entry of an employee + violation matches their nth record in the demo month (by
-  // date, then as recorded): repeats are recorded once each and keep their order on re-runs — also a
-  // re-run later in the month, whose calendar may place the days differently (`demoDate`).
+  // The nth seed entry of an employee + violation matches their nth record in the demo month in the
+  // order recorded: repeats are recorded once each and keep their order on re-runs — also a re-run
+  // later in the month, whose calendar may place the days differently (`demoDate`). Recorded order,
+  // not date: the seed's own records come first, so one recorded in the demo (a backdated penalty
+  // dated between two of the seed's) is never taken for a seed record and changed.
   const seen = new Map<string, number>();
   const range = monthDateRange(month);
   for (const p of [...PENALTIES].sort((a, b) => a.day - b.day)) {
@@ -538,7 +540,7 @@ async function seedMonth(
     seen.set(key, nth + 1);
     const existing = await db.penaltyRecord.findFirst({
       where: { employeeId, violationId, date: range },
-      orderBy: [{ date: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       skip: nth,
       select: { id: true, status: true, stageId: true },
     });
@@ -596,24 +598,55 @@ async function seedMonth(
 }
 
 /**
- * A database seeded for another period is refused before any write: a payroll run before the first
- * history month or after the demo month means its demo month (with its pending penalties and draft
- * run) isn't this one, and moving it forward would mix two demos — the old demo's penalties would
- * push the new month's repeat levels past the script's. Seed a fresh database instead
- * (docs/demo/DRY_RUN.md). A fresh database, and one seeded earlier in the same period, pass.
+ * A database seeded for another period is refused before any write: payroll, lateness or a penalty
+ * before the first history month, or after the demo month, means its demo (its draft run, pending
+ * penalties and repeats) isn't this one, and moving it forward would mix two demos — the old demo's
+ * penalties would push the new month's repeat levels past the script's. Payroll runs, lateness and
+ * penalties are all looked at, so a seed that stopped before its first run is caught too. Seed a
+ * fresh database instead (docs/demo/DRY_RUN.md). A fresh database, and one seeded earlier in the
+ * same period, pass.
+ *
+ * One exception: on the 1st–3rd the demo month is last month, and the current month (today's) is
+ * the school's own — a run created, lateness entered or a penalty recorded there during the demo is
+ * left alone and doesn't stop the seed (it never writes that month).
  */
 async function assertSamePeriod(db: DatabaseService, calendar: DemoCalendar): Promise<void> {
   const first = calendar.historyMonths[0];
-  const outside = await db.payrollRun.findFirst({
-    where: { OR: [{ month: { lt: first } }, { month: { gt: calendar.demoMonth } }] },
-    orderBy: { month: 'desc' },
-    select: { month: true },
-  });
-  if (!outside) return;
-  throw new Error(
-    `seed: this database already holds payroll for ${outside.month}, outside the months the seed fills ` +
-      `for ${calendar.today} (${first} – ${calendar.demoMonth}): it was seeded for another month. ` +
-      'Nothing was changed. Seed a fresh database (docs/demo/DRY_RUN.md, "Seeding for a date"), ' +
-      'or set SEED_TODAY to a day of the period it was seeded for.',
-  );
+  const todayMonth = calendar.today.slice(0, 7);
+  // The last month data may be in: the demo month, or today's when the demo month is last month.
+  const last = todayMonth > calendar.demoMonth ? todayMonth : calendar.demoMonth;
+  const [runBefore, latenessBefore, penaltyBefore] = await Promise.all([
+    db.payrollRun.findFirst({ where: { month: { lt: first } }, orderBy: { month: 'desc' }, select: { month: true } }),
+    db.latenessEntry.findFirst({ where: { month: { lt: first } }, orderBy: { month: 'desc' }, select: { month: true } }),
+    db.penaltyRecord.findFirst({ where: { date: { lt: monthDateRange(first).gte } }, orderBy: { date: 'desc' }, select: { date: true } }),
+  ]);
+  const before = [runBefore?.month, latenessBefore?.month, penaltyBefore && monthOf(penaltyBefore.date.toISOString().slice(0, 10))]
+    .filter((m): m is string => Boolean(m))
+    .sort()
+    .pop();
+  const [runAfter, latenessAfter, penaltyAfter] = await Promise.all([
+    db.payrollRun.findFirst({ where: { month: { gt: last } }, orderBy: { month: 'asc' }, select: { month: true } }),
+    db.latenessEntry.findFirst({ where: { month: { gt: last } }, orderBy: { month: 'asc' }, select: { month: true } }),
+    db.penaltyRecord.findFirst({ where: { date: { gte: monthDateRange(last).lt } }, orderBy: { date: 'asc' }, select: { date: true } }),
+  ]);
+  const after = [runAfter?.month, latenessAfter?.month, penaltyAfter && monthOf(penaltyAfter.date.toISOString().slice(0, 10))]
+    .filter((m): m is string => Boolean(m))
+    .sort()[0];
+  const fix =
+    'Nothing was changed. Seed a fresh database (docs/demo/DRY_RUN.md, "Seeding for a date"), ' +
+    'or set SEED_TODAY to a day of the period it was seeded for.';
+  if (before) {
+    throw new Error(
+      `seed: this database already holds data for ${before} (payroll, lateness or penalties), before the ` +
+        `months the seed fills for ${calendar.today} (${first} – ${calendar.demoMonth}): it was seeded for ` +
+        `an earlier month. ${fix}`,
+    );
+  }
+  if (after) {
+    throw new Error(
+      `seed: this database already holds data for ${after} (payroll, lateness or penalties), after the ` +
+        `demo month ${calendar.demoMonth} the seed fills for ${calendar.today}: it was seeded for a later ` +
+        `date (an earlier SEED_TODAY?). ${fix}`,
+    );
+  }
 }

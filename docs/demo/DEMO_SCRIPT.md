@@ -14,6 +14,10 @@ days before the seeding day, so today stays free for the penalties recorded in t
 when seeded on the 4th itself: then Mostafa's two pending penalties and EMP-0014's third Unexcused
 absence are dated today (a "once per day" violation for them today is refused). Seed the demo
 database for the demo day (`SEED_TODAY`, `docs/demo/DRY_RUN.md` → Seeding for a date).
+**Don't present on the 1st–3rd** with a database seeded then: the demo month is last month, so the
+dashboard opens on an empty current month ("No run yet"). Seed with `SEED_TODAY` on the 4th or
+later, or present after the 3rd. (On 1–3 June it is worse: May is last contract year, so a penalty
+recorded today starts again at level 1 — §4 counts repeats per contract year.)
 Recruitment (step 10): one open job, **Mathematics Teacher — Preparatory** (two questions), with six
 made-up applications — two New, one Shortlisted (4 stars and a note), one at Interview (Room 12),
 one at Offer and one Rejected. A seed run on an older demo database adds them once.
@@ -22,8 +26,8 @@ After `prisma migrate deploy` on an older demo database, **run the seed once mor
 marks the managing job titles and stores the principal's photo. It also adds the two same-day
 "Late to class" penalties the old rule refused and recalculates the draft run; nothing else in the
 month changes. That works only in the period the database was seeded for: a database seeded for an
-earlier month (its draft run is not this month's) is **refused, nothing changed** — seed a fresh
-database instead.
+earlier month (its draft run is not this demo month's) is **refused, nothing changed** — seed a
+fresh database instead.
 
 Before the demo, on the demo database:
 - **Two more logins** (Administration → Users → Add user): an **HR officer** and an **Accountant**,
@@ -95,8 +99,8 @@ then to HR.
   approval".
 - As **primary.head@school.local**: ✔ the Preparatory penalty is nowhere in their list, search or
   counts (it isn't their stage), though he is a primary teacher.
-- As prep.head, open the seed's Preparatory penalty waiting for review (Mostafa's, recorded
-  earlier this month) and **Reject** it: ✔
+- As prep.head, open the seed's Preparatory penalty waiting for review (Mostafa's, in the demo
+  month) and **Reject** it: ✔
   Reject stays disabled until a reason is typed; the row then reads **Rejected** with "Reason: …".
   ✔ Whoever recorded it gets "Penalty you recorded was rejected".
 - Back as the admin (HR step): filter **Waiting (stage or HR)**; approve one. ✔ Only now are the
@@ -115,15 +119,16 @@ then to HR.
   ✔ the bell shows "Penalty waiting for your approval" with the employee, violation and level;
   clicking it opens that penalty with **Approve** → approve. ✔ The bell item now reads "Approved by
   …". (Whoever records a penalty isn't notified about it — that is why the HR officer records it.)
-  (Pick a pair with no pending penalty — not Mostafa's "Late to class", the seed's third one this
-  month is pending — or approve that earlier one first: penalties are approved in date order.)
+  (Pick a pair with no pending penalty — not Mostafa's "Late to class", the seed's third one in the
+  demo month is pending — or approve that earlier one first: penalties are approved in date order.)
 - Approve any other penalties of the month still waiting (either step) from the list's row menu —
   a stage review first where there is one (payroll can't be approved while any are waiting). ✔ Where one employee has two pending for the same violation,
   the later one's **Approve** is greyed out with "Approve or cancel the … penalty for this
   violation first."; approve the earlier one, then the later one gets the next level.
 - **A backdated penalty** (before the month is approved): record one for an employee who already has
   approved penalties for that violation, dated **before** them (e.g. EMP-0014, Unexcused absence,
-  on a day between his first and second absence this month — the seed always leaves one free). ✔ The
+  on a day between his first and second absence in the demo month — the seed always leaves one
+  free). ✔ The
   form lists the approved penalties it would move up ("<his second absence's date>: level 2 → 3,
   Deduct 0.5 day → Deduct 1 day") and says recording changes nothing. Approve it → ✔ the confirmation
   lists them again and its button reads **Approve and update 2 penalties**; after it, the list shows
