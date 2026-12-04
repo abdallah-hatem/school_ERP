@@ -1011,6 +1011,9 @@ phase live in `docs/build-log/`.
   nothing blocking; fixes in (HR reads reused, translated 403 line, toast when the form can't open,
   skeleton crumbs). Known limit: the client approximates "every salary" with
   `hr.employees.view_salary` (the API enforces the real scope).
+- 2026-12-04 — **Next wave started:** T18 (application form and submission), T19 (privacy notice and
+  error pages, including the first-start 500 → 503 fix) and T14 (menu, skeletons, copy, SCREENS),
+  each in its own worktree. Each gets a cold review and a screenshot check before merge.
 
 ## Next up
 - Move the careers plain-text rules (`apps/website` + `apps/web` `job-text.ts`) into `packages/shared` (from #394).
