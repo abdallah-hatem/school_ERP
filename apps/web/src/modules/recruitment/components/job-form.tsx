@@ -19,6 +19,7 @@ import { useTranslation } from '@/shared/providers/i18n-provider';
 import { CREATE_JOB, GET_DEPARTMENTS, GET_JOB_TITLES, GET_STAGES, PUBLISH_JOB, UPDATE_JOB } from '../apis';
 import {
   emptyJobForm,
+  emptyQuestion,
   formToEdit,
   formToRequest,
   jobFormSchema,
@@ -33,6 +34,7 @@ import { isStale, jobErrorText, jobTitle } from '../lib/job-text';
 import { useListItemOptions } from '../lib/list-item-options';
 import { JobStatusPill, JobTextPreview, StaleNotice } from './job-bits';
 import { JobQuestionsField } from './job-questions-field';
+import type { EditedJobShape } from './job-status-context';
 
 type Intent = 'draft' | 'publish' | 'save';
 
@@ -46,10 +48,11 @@ export interface JobFormProps {
   /** Replaces the page header: the skeleton draws one without the job's title. */
   header?: ReactNode;
   /**
-   * The edit page's skeleton (no job yet): the job's status, read by the route's layout, so the
-   * action bar takes that status's shape (a draft's Save draft and Publish, or Save changes).
+   * The edit page's skeleton (no job yet): the job's shape, read by the route's layout, so the
+   * action bar takes that status's shape (a draft's Save draft and Publish, or Save changes) and the
+   * questions box holds as many (empty) questions as the job, locked or not.
    */
-  skeletonStatus?: JobStatus;
+  skeleton?: EditedJobShape;
   /**
    * A new job's publish was refused after its draft was saved (the error code, handed over once in
    * the URL by the new-job form): said at the top with its reason, and its fields marked.
@@ -64,19 +67,23 @@ export interface JobFormProps {
  * checks. An archived job is read-only and says why. Questions lock once the job has an
  * application. Server refusals land on their field; a stale one names who changed the job and when.
  */
-export function JobForm({ basePath, job, today, header, skeletonStatus, publishFailed }: JobFormProps) {
+export function JobForm({ basePath, job, today, header, skeleton, publishFailed }: JobFormProps) {
   const { t, has, locale } = useTranslation();
   const router = useRouter();
-  const initial = useMemo(() => (job ? jobToForm(job) : emptyJobForm()), [job]);
+  const skeletonQuestions = skeleton?.questions ?? 0;
+  const initial = useMemo(
+    () => (job ? jobToForm(job) : { ...emptyJobForm(), questions: Array.from({ length: skeletonQuestions }, emptyQuestion) }),
+    [job, skeletonQuestions],
+  );
   const form = useForm<JobFormValues>({ resolver: zodResolver(jobFormSchema), defaultValues: initial });
   const { control, setError, clearErrors } = form;
   const { isDirty } = form.formState;
 
-  const status = job?.status ?? skeletonStatus;
+  const status = job?.status ?? skeleton?.status;
   const editing = status !== undefined;
   const isDraft = !status || status === JobStatus.DRAFT;
   const archived = status === JobStatus.ARCHIVED;
-  const locked = job?.questionsLocked ?? false;
+  const locked = job?.questionsLocked ?? skeleton?.questionsLocked ?? false;
 
   const inFlight = useRef(false);
   const [busy, setBusy] = useState<Intent | null>(null);

@@ -1,4 +1,5 @@
 import type { PermissionKey } from './permissions';
+import { ApplicationStage } from './recruitment/constants';
 import { SCREENS, type ScreenId } from './screens';
 
 /*
@@ -232,7 +233,7 @@ export const NOTIFICATION_TYPES = {
   },
   // Recruitment (§12, spec 2026-12-03 → Notifications). Subject `recruitment_job` (the job's stage is
   // the scope). Params: the job's title `{ en, ar }` and counts — never an applicant's name or contact.
-  // No link until the recruitment screens exist (plan T14 adds their `SCREENS` ids).
+  // Both open the job's page (plan T14).
   // A new application, to holders of …applications.manage covering the job — never to the applicant
   // themselves (G-6). Grouped per job per school day; resolved "done" when it leaves New.
   'recruitment.application.received': {
@@ -242,7 +243,8 @@ export const NOTIFICATION_TYPES = {
     defaultChannels: IN_APP,
     permission: 'recruitment.applications.manage',
     dedupePrefix: 'application',
-    link: () => null,
+    // The job's Applications tab on its New stage, where the new ones wait.
+    link: (s) => ({ screen: 'recruitmentJob', recordId: s.entityId, query: { stage: ApplicationStage.NEW } }),
   },
   // The nightly job closed a job at its deadline (with the applications still in progress, G-16);
   // resolved when the job is reopened or archived.
@@ -253,7 +255,7 @@ export const NOTIFICATION_TYPES = {
     defaultChannels: IN_APP,
     permission: 'recruitment.jobs.manage',
     dedupePrefix: 'job_closed',
-    link: () => null,
+    link: (s) => ({ screen: 'recruitmentJob', recordId: s.entityId }),
   },
 } as const satisfies Record<string, NotificationTypeDefinition>;
 

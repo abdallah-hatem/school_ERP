@@ -2,14 +2,16 @@
   "site": {
     "skipToContent": "انتقل إلى المحتوى",
     "homeLink": "{school}، صفحة الوظائف",
-    "logoAlt": "شعار {school}"
+    "logoAlt": "شعار {school}",
+    "careers": "الوظائف"
   },
   "language": {
     "switchTo": "English",
     "switchLabel": "Read this page in English"
   },
   "footer": {
-    "rights": "© {year} {school}"
+    "rights": "© {year} {school}",
+    "privacy": "إشعار الخصوصية"
   },
   "notFound": {
     "title": "الصفحة غير موجودة",

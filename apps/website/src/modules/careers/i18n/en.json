@@ -126,6 +126,28 @@
       "bodyNoJob": "Thank you — we received your application.",
       "next": "If you’re shortlisted, we’ll contact you by phone or email.",
       "more": "See other jobs"
+    },
+    "privacy": {
+      "metaTitle": "Privacy notice · {school}",
+      "metaDescription": "How {school} uses the details and CV you send when you apply for a job.",
+      "title": "Privacy notice",
+      "intro": "How {school} uses the details and CV you send when you apply for a job.",
+      "version": "Notice version {version}"
+    },
+    "unavailable": {
+      "eyebrow": "503",
+      "title": "Careers are unavailable right now",
+      "body": "We can’t show our jobs at the moment. Nothing is wrong on your side. Please try again in a few minutes.",
+      "retry": "Try again"
+    },
+    "tooManyTries": {
+      "eyebrow": "429",
+      "title": "Too many attempts",
+      "body": {
+        "one": "Too many attempts from your connection. Try again in {count} minute.",
+        "other": "Too many attempts from your connection. Try again in {count} minutes."
+      },
+      "action": "See open jobs"
     }
   }
 }

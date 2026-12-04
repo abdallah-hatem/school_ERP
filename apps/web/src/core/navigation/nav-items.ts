@@ -17,6 +17,7 @@ import {
   PayrollIcon,
   PayrollTaxesIcon,
   PenaltiesIcon,
+  RecruitmentModuleIcon,
   RolesIcon,
   SchoolModuleIcon,
   SettingsIcon,
@@ -36,6 +37,7 @@ export interface NavItem {
     | 'penalties'
     | 'lateness'
     | 'payroll'
+    | 'recruitmentJobs'
     | 'accountingPayroll'
     | 'payrollTaxes'
     | 'settings'
@@ -50,6 +52,11 @@ export interface NavItem {
    * Absent: shown to every signed-in user.
    */
   anyOf?: readonly PermissionRequirement[];
+  /**
+   * Another path (after the locale) whose pages also mark this item current — for a section whose
+   * records live outside the list's own path (Recruitment's `/recruitment/applications/:id`).
+   */
+  section?: string;
 }
 
 /**
@@ -86,9 +93,9 @@ export interface NavModule {
  * A sidebar page: its path and who sees it come from `SCREENS` (`@school-erp/shared`), the same
  * entry its page guard (`requireScreen`) reads — so the link and the page can't disagree.
  */
-const page = (key: NavItem['key'], icon: AppIcon): NavItem => {
+const page = (key: NavItem['key'], icon: AppIcon, section?: string): NavItem => {
   const { path, anyOf } = SCREENS[key] as ScreenAccess;
-  return anyOf ? { key, path, icon, anyOf } : { key, path, icon };
+  return { key, path, icon, ...(anyOf ? { anyOf } : {}), ...(section ? { section } : {}) };
 };
 
 /**
@@ -131,6 +138,11 @@ export const NAV_MODULES: readonly NavModule[] = [
       page('penalties', PenaltiesIcon),
       page('lateness', LatenessIcon),
       page('payroll', PayrollIcon),
+      // Recruitment (§12, plan T14): the jobs list; an application's pages (reached from a job) keep it current.
+      // Shown with `recruitment.jobs.view` — the list's own key. Every seeded role holding
+      // `recruitment.applications.view` holds it too (a custom role may not), and applications are
+      // reached through a job.
+      page('recruitmentJobs', RecruitmentModuleIcon, '/recruitment'),
     ],
     coming: [{ key: 'leave', icon: LeaveIcon }],
     status: 'live',
@@ -197,9 +209,12 @@ export const NAV_ITEMS: readonly NavItem[] = NAV_MODULES.flatMap((m) => m.items)
 
 /** Whether `item` is the current section for `pathname` (`/ar/payroll/2026-11` → payroll). */
 export function isActive(item: NavItem, pathname: string, locale: string): boolean {
-  const base = `/${locale}${item.path}`;
-  if (item.path === '') return pathname === base || pathname === `${base}/`;
-  return pathname === base || pathname.startsWith(`${base}/`);
+  const under = (path: string) => {
+    const base = `/${locale}${path}`;
+    return pathname === base || pathname.startsWith(`${base}/`);
+  };
+  if (item.path === '') return pathname === `/${locale}` || pathname === `/${locale}/`;
+  return under(item.path) || (item.section !== undefined && under(item.section));
 }
 
 /** Whether one of `module`'s pages is the current one. */

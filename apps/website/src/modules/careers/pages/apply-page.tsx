@@ -8,7 +8,8 @@ import { BackIcon } from '../components/icons';
 import { careersTranslator } from '../i18n';
 import { formatInstant } from '../lib/dates';
 import { FORM_RULES } from '../lib/form-rules';
-import { isClosed, jobPath, listPath, privacyPath, thanksPath } from '../lib/jobs';
+import { privacyPath } from '@/shared/i18n/config';
+import { isClosed, jobPath, listPath, thanksPath } from '../lib/jobs';
 
 /**
  * `/<lang>/careers/<job>/apply` (design A1 "Apply form"; plan T18): the navy band with the way back

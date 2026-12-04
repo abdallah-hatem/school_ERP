@@ -30,11 +30,6 @@ export function thanksPath(locale: Locale, job: JobRef): string {
   return `${jobPath(locale, job)}/thanks`;
 }
 
-/** The privacy notice the consent line links to (its page is T19's). */
-export function privacyPath(locale: Locale): string {
-  return `/${locale}/privacy`;
-}
-
 // Any case: an uppercase id or slug (a hand-typed link) redirects to the lowercase address.
 const SEGMENT = /^([A-Za-z0-9]{8})(?:-([A-Za-z0-9-]*))?$/;
 

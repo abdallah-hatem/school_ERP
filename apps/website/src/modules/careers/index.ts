@@ -4,6 +4,11 @@ export { JobPage } from './pages/job-page';
 export { JobNotFoundPage } from './pages/job-not-found-page';
 export { ApplyPage } from './pages/apply-page';
 export { ThanksPage } from './pages/thanks-page';
+export { PrivacyPage } from './pages/privacy-page';
+// The status pages (429, 503) and their whole-document answers: also through `status-pages.ts`,
+// the client-safe door.
+export * from './status-pages';
+export { privacyPath } from '@/shared/i18n/config';
 export { careersTranslator, CAREERS_MESSAGES } from './i18n';
 export { allOpenJobs, jobByPublicId, openJobsPage } from './apis';
 export { schoolToday } from './lib/dates';

@@ -71,7 +71,7 @@ describe('notification sentences (N3, N17)', () => {
     const en = notificationText(withFour, deps('en'));
     expect(en.title).toContain('Maths teacher');
     expect(en.body).toBe('4 applications still in progress');
-    expect(notificationText(withFour, deps('ar')).body).toBe('4 طلبات ما زالت قيد المراجعة');
+    expect(notificationText(withFour, deps('ar')).body).toBe('4 طلبات ما زالت قيد المتابعة');
     const none = notification('recruitment.job.closed_at_deadline', [entry({ job: maths, count: 0 })]);
     expect(notificationText(none, deps('en')).body).toBeNull();
     expect(notificationText(none, deps('ar')).body).toBeNull();

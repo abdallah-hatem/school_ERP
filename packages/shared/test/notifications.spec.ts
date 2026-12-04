@@ -155,20 +155,18 @@ describe('notification types (N2)', () => {
     for (const tree of [en, ar]) expect(typePaths(at(tree, 'types') as Tree).sort()).toEqual([...NOTIFICATION_TYPE_KEYS].sort());
   });
 
-  /**
-   * Recruitment's screens come in plan T10–T14; until T14 gives them `SCREENS` ids its two types open
-   * nothing (no link). T14 empties this list — the check below fails the day a link appears.
-   */
-  const LINK_PENDING: readonly string[] = ['recruitment.application.received', 'recruitment.job.closed_at_deadline'];
-
-  it('recruitment’s types have no link until its screens exist (plan T14)', () => {
-    for (const key of LINK_PENDING) {
-      expect(NOTIFICATION_TYPES[key as keyof typeof NOTIFICATION_TYPES].link({ entityType: 'recruitment_job', entityId: 'j-1' }, {})).toBeNull();
-    }
+  it('recruitment’s types open the job’s page (plan T14)', () => {
+    const job = { entityType: 'recruitment_job', entityId: 'j-1' };
+    expect(notificationLinkPath(NOTIFICATION_TYPES['recruitment.application.received'].link(job), 'en')).toBe(
+      '/en/recruitment/jobs/j-1?stage=NEW',
+    );
+    expect(notificationLinkPath(NOTIFICATION_TYPES['recruitment.job.closed_at_deadline'].link(job), 'ar')).toBe(
+      '/ar/recruitment/jobs/j-1',
+    );
   });
 
   it('every type’s link opens a real screen', () => {
-    for (const key of NOTIFICATION_TYPE_KEYS.filter((k) => !LINK_PENDING.includes(k))) {
+    for (const key of NOTIFICATION_TYPE_KEYS) {
       const link = NOTIFICATION_TYPES[key].link({ entityType: 'x', entityId: 'id-1', employeeId: 'emp-1' }, { month: '2026-11' });
       expect(link && Object.keys(SCREENS)).toContain(link?.screen);
     }

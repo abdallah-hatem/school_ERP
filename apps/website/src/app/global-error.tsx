@@ -2,13 +2,17 @@
 
 import { usePathname } from 'next/navigation';
 import { COLOR_TOKENS as C } from '@/shared/design/tokens';
+import { careersTranslator } from '@/modules/careers/status-pages';
 import { shellTranslator } from '@/shared/i18n';
 import { useErrorReference } from '@/shared/lib/error-reference';
+import { isErpUnavailableDigest } from '@/shared/lib/unavailable';
 
 /*
  * The root layout itself failed, so nothing of it can be trusted: no layout, no app CSS, no web
  * fonts. System fonts and one inline style block (allowed by `style-src 'unsafe-inline'`), colours
- * from the A1 tokens. The language comes from the address.
+ * from the A1 tokens. The language comes from the address. Never indexed. The ERP being unavailable
+ * no longer reaches here (the proxy answers 503, the layout turns neutral), but should it, the page
+ * says "careers unavailable" and shows no reference code.
  */
 const PAGE_CSS = `
 html,body{margin:0;min-height:100%}
@@ -28,24 +32,30 @@ export default function GlobalError({ error }: { error: Error & { digest?: strin
   const locale = pathname.split('/')[1] === 'ar' ? 'ar' : 'en';
   const t = shellTranslator(locale);
   const code = useErrorReference(error);
+  const unavailable = isErpUnavailableDigest(error.digest);
+  const careers = careersTranslator(locale);
+  const title = unavailable ? careers('careers.unavailable.title') : t('error.title');
   return (
     <html lang={locale} dir={locale === 'ar' ? 'rtl' : 'ltr'}>
       <head>
-        <title>{t('error.title')}</title>
+        <title>{title}</title>
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="robots" content="noindex" />
         <style>{PAGE_CSS}</style>
       </head>
       <body>
-        <main className="ge">
-          <h1>{t('error.title')}</h1>
-          <p>{t('error.body')}</p>
+        <main className="ge" data-testid="global-error">
+          <h1>{title}</h1>
+          <p>{unavailable ? careers('careers.unavailable.body') : t('error.body')}</p>
           <button type="button" onClick={() => window.location.reload()}>
             {t('error.retry')}
           </button>
-          <small>
-            {`${t('error.code')}: `}
-            <code>{code}</code>
-          </small>
+          {unavailable ? null : (
+            <small>
+              {`${t('error.code')}: `}
+              <code>{code}</code>
+            </small>
+          )}
         </main>
       </body>
     </html>

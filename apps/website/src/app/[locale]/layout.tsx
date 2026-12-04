@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import type { ReactNode } from 'react';
 import { requestVisitorIp } from '@/lib/request-visitor';
-import { getSchoolProfile } from '@/lib/school-profile';
+import { getSchoolProfileOrNull } from '@/lib/school-profile';
 import { robotsMeta } from '@/lib/seo';
 import { SiteFooter } from '@/shared/components/site-footer';
 import { SiteHeader } from '@/shared/components/site-header';
@@ -18,22 +18,25 @@ export const viewport: Viewport = { themeColor: COLOR_TOKENS.primary, colorSchem
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const { locale } = await params;
   if (!isLocale(locale)) return {};
-  const school = await getSchoolProfile(await requestVisitorIp());
+  const school = await getSchoolProfileOrNull(await requestVisitorIp());
   // Dev and testing (`WEBSITE_NOINDEX=1`): every page noindex, the not-found and error pages included.
   const robots = robotsMeta(process.env);
-  return { title: school.name[locale], ...(robots ? { robots } : {}) };
+  return { title: school ? school.name[locale] : shellTranslator(locale)('site.careers'), ...(robots ? { robots } : {}) };
 }
 
 /**
  * The root layout of every page: `lang` and `dir` from the address (en | ar), A1's fonts, the header
- * with the school's name and logo, and the footer. Every page renders per request (`connection()`):
+ * with the school's name and logo, and the footer. The ERP unavailable with no recent profile (the
+ * proxy normally answers 503 before this renders; a profile can still go stale in between): a
+ * neutral header and footer, never a 500 from the layout, and the page shows "careers unavailable".
+ * Every page renders per request (`connection()`):
  * the CSP nonce is per response, and a prerendered page would carry none (its scripts blocked).
  */
 export default async function LocaleLayout({ children, params }: { children: ReactNode; params: Promise<{ locale: string }> }) {
   await connection();
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
-  const school = await getSchoolProfile(await requestVisitorIp());
+  const school = await getSchoolProfileOrNull(await requestVisitorIp());
   const t = shellTranslator(locale);
 
   return (
