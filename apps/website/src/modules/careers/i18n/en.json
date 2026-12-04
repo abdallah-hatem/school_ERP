@@ -90,7 +90,7 @@
       "noticeTitle": "The privacy notice",
       "submit": "Send application",
       "sending": "Sending…",
-      "honeypot": "Company website",
+      "honeypot": "Leave this empty",
       "errors": {
         "check": "Check the highlighted fields before sending.",
         "expired": "This form expired. Your answers are kept — press Send application again.",

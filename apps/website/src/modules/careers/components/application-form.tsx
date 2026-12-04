@@ -19,6 +19,7 @@ import {
   fileSize,
   holdBeforeSending,
   newSubmissionId,
+  SubmissionSession,
   type AnswerValue,
   type CvMeta,
   type FieldErrors,
@@ -39,7 +40,9 @@ import { AlertIcon, FileIcon, UploadIcon } from './icons';
  *   submission leaves no sooner than 3 s after the token arrived, so a quick person is never taken
  *   for a bot (the server's time check).
  * - One submission id per submit (G-26), kept for retries of the same answers (an unavailable ERP,
- *   an expired form) and made afresh once anything is changed.
+ *   an expired form) and made afresh once anything is changed. While a send is on its way every
+ *   input is locked and the id can't change (`SubmissionSession`).
+ * - The job closed → Send stays disabled: there is nothing left to send to.
  * - The CV picker refuses another type or more than 5 MB at once, with the reason (by the file's
  *   name, size and first bytes).
  * - Failures (F2): field problems under each field; the job closed → "stopped accepting" with a link
@@ -114,10 +117,11 @@ export function ApplicationForm(props: ApplicationFormProps) {
   const [errors, setErrors] = useState<FieldErrors>({});
   const [banner, setBanner] = useState<Banner | null>(null);
   const [sending, setSending] = useState(false);
+  const [closed, setClosed] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [notice, setNotice] = useState<{ version: number; text: string | null }>({ version: props.noticeVersion, text: null });
   const token = useRef<{ value: string; receivedAt: number } | null>(null);
-  const submissionId = useRef<string | null>(null);
+  const session = useRef(new SubmissionSession());
   const bannerRef = useRef<HTMLDivElement>(null);
 
   // The form token, as soon as the form is on screen.
@@ -135,30 +139,34 @@ export function ApplicationForm(props: ApplicationFormProps) {
     if (banner) bannerRef.current?.focus();
   }, [banner]);
 
-  /** Any change to the answers: a later submit is a new one (G-26), and that field's problem goes. */
-  const changed = (key: FieldKey) => {
-    submissionId.current = null;
+  /**
+   * Any change to the answers: a later submit is a new one (G-26), and that field's problem goes.
+   * False — and nothing may change — while a send is in flight.
+   */
+  const changed = (key: FieldKey): boolean => {
+    if (!session.current.edit()) return false;
     setErrors((e) => {
       if (!(key in e)) return e;
       const next = { ...e };
       delete next[key];
       return next;
     });
+    return true;
   };
 
   const set = (key: 'fullName' | 'phone' | 'email' | 'nationalId' | 'note') => (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const value = e.target.value;
+    if (!changed(key)) return;
     setValues((v) => ({ ...v, [key]: value }));
-    changed(key);
   };
 
   const setAnswer = (questionId: string, value: AnswerValue) => {
+    if (!changed(`answer:${questionId}`)) return;
     setValues((v) => ({ ...v, answers: { ...v.answers, [questionId]: value } }));
-    changed(`answer:${questionId}`);
   };
 
   const pickCv = async (file: File | null | undefined) => {
-    changed('cv');
+    if (!changed('cv')) return;
     if (!file) {
       setCv(null);
       return;
@@ -178,6 +186,7 @@ export function ApplicationForm(props: ApplicationFormProps) {
   const onDrop = (e: DragEvent<HTMLLabelElement>) => {
     e.preventDefault();
     setDragging(false);
+    if (session.current.sending) return;
     void pickCv(e.dataTransfer.files[0]);
   };
 
@@ -194,7 +203,7 @@ export function ApplicationForm(props: ApplicationFormProps) {
 
   const onSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (sending) return;
+    if (sending || closed) return;
     const honeypot = (new FormData(e.currentTarget).get(APPLY_PARTS.honeypot) as string | null) ?? '';
     const problems = checkForm(values, questions, cv ? { meta: cv.meta, problem: cv.problem } : null, rules);
     if (Object.keys(problems).length > 0) {
@@ -202,6 +211,9 @@ export function ApplicationForm(props: ApplicationFormProps) {
       setBanner({ kind: 'check' });
       return;
     }
+    // From here until the answer the inputs are locked and the id fixed (G-26).
+    const submissionId = session.current.begin(() => newSubmissionId(crypto));
+    if (submissionId === null) return;
     setSending(true);
     setBanner(null);
     let done = false;
@@ -209,17 +221,17 @@ export function ApplicationForm(props: ApplicationFormProps) {
       if (!(await ensureToken())) return;
       const hold = holdBeforeSending(token.current!.receivedAt, Date.now(), TOKEN_MIN_AGE_MS);
       if (hold > 0) await new Promise((resolve) => setTimeout(resolve, hold));
-      submissionId.current ??= newSubmissionId(crypto);
 
       const application = applicationJson(values, questions, notice.version, locale);
       const body = new FormData();
       body.append(APPLY_PARTS.application, JSON.stringify(application));
       body.append(APPLY_PARTS.cv, cv!.file, cv!.file.name);
       body.append(APPLY_PARTS.formToken, token.current!.value);
-      body.append(APPLY_PARTS.submissionId, submissionId.current);
+      body.append(APPLY_PARTS.submissionId, submissionId);
       body.append(APPLY_PARTS.honeypot, honeypot);
 
       const answer = await postApplication(publicId, body);
+      session.current.end();
       switch (answer.result) {
         case 'received':
           // Stays "Sending…" until the confirmation is on screen.
@@ -239,12 +251,14 @@ export function ApplicationForm(props: ApplicationFormProps) {
           setBanner({ kind: 'check' });
           break;
         case 'notice-changed':
-          submissionId.current = null;
+          // The consent is unticked: whatever is sent next is a new submit.
+          session.current.edit();
           setNotice({ version: answer.notice.version, text: answer.notice[locale] });
           setValues((v) => ({ ...v, consent: false }));
           setBanner({ kind: 'noticeChanged' });
           break;
         case 'closed':
+          setClosed(true);
           setBanner({ kind: 'closed' });
           break;
         case 'too-many':
@@ -254,7 +268,10 @@ export function ApplicationForm(props: ApplicationFormProps) {
           setBanner({ kind: 'unavailable' });
       }
     } finally {
-      if (!done) setSending(false);
+      if (!done) {
+        session.current.end();
+        setSending(false);
+      }
     }
   };
 
@@ -348,8 +365,9 @@ export function ApplicationForm(props: ApplicationFormProps) {
     );
   };
 
+  // `disabled` locks every input inside while a send is on its way (G-26).
   const fieldset = (children: ReactNode, testId: string) => (
-    <fieldset data-testid={testId} className="border-line m-0 border-0 border-b px-0 pt-7 pb-1 last-of-type:border-b-0 [&>legend+*]:clear-both">
+    <fieldset disabled={sending} data-testid={testId} className="border-line m-0 border-0 border-b px-0 pt-7 pb-1 last-of-type:border-b-0 [&>legend+*]:clear-both">
       {children}
     </fieldset>
   );
@@ -594,8 +612,8 @@ export function ApplicationForm(props: ApplicationFormProps) {
                 checked={values.consent}
                 onChange={(e) => {
                   const checked = e.target.checked;
+                  if (!changed('consent')) return;
                   setValues((v) => ({ ...v, consent: checked }));
-                  changed('consent');
                 }}
                 aria-invalid={errors.consent ? true : undefined}
                 aria-describedby={described('consent')}
@@ -614,11 +632,16 @@ export function ApplicationForm(props: ApplicationFormProps) {
 
           {/* The honeypot (spec → Abuse): off-screen, hidden from assistive tech and the keyboard. */}
           <div aria-hidden="true" className="absolute -start-[10000px] top-auto size-px overflow-hidden">
-            <label htmlFor={id('website')}>{t('careers.apply.honeypot')}</label>
-            <input id={id('website')} name={APPLY_PARTS.honeypot} tabIndex={-1} autoComplete="off" defaultValue="" />
+            <label htmlFor={id('hp')}>{t('careers.apply.honeypot')}</label>
+            <input id={id('hp')} name={APPLY_PARTS.honeypot} tabIndex={-1} autoComplete="off" defaultValue="" />
           </div>
 
-          <button type="submit" disabled={sending} data-testid="apply-submit" className={`${PRIMARY_BUTTON} w-full disabled:cursor-progress disabled:opacity-80`}>
+          <button
+            type="submit"
+            disabled={sending || closed}
+            data-testid="apply-submit"
+            className={`${PRIMARY_BUTTON} w-full disabled:opacity-80 ${closed ? 'disabled:cursor-not-allowed' : 'disabled:cursor-progress'}`}
+          >
             {sending ? t('careers.apply.sending') : t('careers.apply.submit')}
           </button>
         </>,

@@ -23,8 +23,11 @@ export const APPLY_PARTS = {
   cv: 'cv',
   formToken: 'formToken',
   submissionId: 'submissionId',
-  /** The honeypot ("Company website"), hidden from people. */
-  honeypot: 'website',
+  /**
+   * The honeypot, hidden from people. A name and label no browser autofill recognises (not
+   * "website", "url" or "company"), so a person's autofill never fills it and gets them dropped.
+   */
+  honeypot: 'hp_url',
 } as const;
 
 /** The route's answer (JSON), by what the form shows. */

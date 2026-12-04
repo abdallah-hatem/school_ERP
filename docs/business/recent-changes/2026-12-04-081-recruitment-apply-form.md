@@ -12,4 +12,5 @@ school apply with, at `/<lang>/careers/<job>/apply`:
   ERP unreachable), each with its own message.
 - **§12** — The spam protection is enforced on the website: 60 an hour per internet address and 3
   per address and email (the two settings), the hidden trap field, the 3-second and 2-hour check.
-  An outage uses up no tries (G-25); one press of Send stores one application (G-26).
+  An outage, or a privacy notice the school changed meanwhile, uses up no tries (G-25); one press
+  of Send stores one application (G-26), and nothing can be changed while it is on its way.

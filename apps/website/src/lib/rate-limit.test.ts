@@ -13,7 +13,7 @@ import {
   UploadSlots,
   VisitorLimiter,
 } from './rate-limit';
-import { normalizeIp, visitorIp, visitorKey } from './visitor-ip';
+import { normalizeIp, trustCloudflare, visitorIp, visitorKey } from './visitor-ip';
 
 /*
  * The website's own rate limits (docs/ARCHITECTURE.md → the T16 notes; spec → Abuse, G-12, G-22):
@@ -45,13 +45,26 @@ describe('visitor IP', () => {
     expect(visitorIp(h, { TRUST_PROXY: '0' })).toBe('41.33.2.1');
   });
 
-  it('CF-Connecting-IP only behind Cloudflare (TRUST_CLOUDFLARE=1)', () => {
+  it('CF-Connecting-IP only behind Cloudflare (TRUST_CLOUDFLARE=true or 1, as the API spells it)', () => {
     const h = new Headers({ 'cf-connecting-ip': '41.33.2.1', 'x-forwarded-for': '172.70.1.1' });
     expect(visitorIp(h, PROXY)).toBe('172.70.1.1');
     expect(visitorIp(h, { ...PROXY, TRUST_CLOUDFLARE: '1' })).toBe('41.33.2.1');
+    expect(visitorIp(h, { ...PROXY, TRUST_CLOUDFLARE: 'true' })).toBe('41.33.2.1');
     expect(
       visitorIp(new Headers({ 'cf-connecting-ip': '1.1.1.1, 2.2.2.2', 'x-forwarded-for': '172.70.1.1' }), { ...PROXY, TRUST_CLOUDFLARE: '1' }),
     ).toBe('172.70.1.1');
+  });
+
+  it('TRUST_CLOUDFLARE: `true` and `1` are on, unset or empty is off; any other value refuses to start', () => {
+    expect(trustCloudflare({ TRUST_CLOUDFLARE: 'true' })).toBe(true);
+    expect(trustCloudflare({ TRUST_CLOUDFLARE: '1' })).toBe(true);
+    expect(trustCloudflare({})).toBe(false);
+    expect(trustCloudflare({ TRUST_CLOUDFLARE: '' })).toBe(false);
+    for (const bad of ['yes', 'TRUE', '0', 'false', 'on']) {
+      expect(() => trustCloudflare({ TRUST_CLOUDFLARE: bad })).toThrow(`not "${bad}"`);
+      // Never trusted meanwhile.
+      expect(visitorIp(new Headers({ 'cf-connecting-ip': '41.33.2.1' }), { TRUST_CLOUDFLARE: bad })).toBeNull();
+    }
   });
 
   it('one address only: a list, a port, a zone id or a name is none', () => {

@@ -638,14 +638,17 @@ website image keeps working during a rollout. Details: the spec → The internal
   development; 30 per visitor per 10 minutes) and `POST /careers/api/jobs/<publicId>/apply`
   (`lib/apply.ts`). The route runs `lib/submission.ts`'s order: same origin (`Sec-Fetch-Site`,
   `Origin` against the request's `Host` or `PUBLIC_BASE_URL`; else 403) → `Content-Length` →
-  the limiter's peek → an upload slot (released in a `finally`) → the body within 60 s → the
-  honeypot and the token (a bot is "thanked", nothing sent; expired → a fresh token) → the shared
+  the limiter's peek → an upload slot (released in a `finally`) → the body within 60 s and never 10 s
+  without a byte → the honeypot (`hp_url`) and the token (a bot is "thanked", nothing sent; expired
+  → a fresh token, counted per IP; a token is reusable until 2 h old, by design) → the shared
   `applicationSubmitSchema` and the CV's first bytes → the ERP, with a body **rebuilt** from the
-  checked JSON and the CV only (the token, the honeypot and the submission id never leave the
-  website). The form makes one submission id per submit (`Idempotency-Key`, G-26), kept while the
-  answers don't change, and holds a submission until 3 s after its token arrived, so a quick person
+  checked JSON and the CV only, named `cv.pdf` or `cv.docx` (the token, the honeypot, the
+  submission id and the visitor's file name never leave the website). The form makes one submission
+  id per submit (`Idempotency-Key`, G-26), kept while the answers don't change and locked with them
+  while a send is on its way, and holds a submission until 3 s after its token arrived, so a quick person
   is never taken for a bot. Every failure answers JSON the form shows in place, the typed answers
-  kept; `PRIVACY_NOTICE_CHANGED` brings the current notice past the cache (`erp().schoolFresh`).
+  kept; `PRIVACY_NOTICE_CHANGED` brings the current notice past the cache (`erp().schoolFresh`) and,
+  being the school's change, gives back every count (G-25).
   The confirmation is `/<lang>/careers/<job>/thanks`. Both pages are `noindex`.
 - **Caching:** the website's server keeps the ERP's GET answers for **60 s** in Next's data cache
   (tagged `erp`, `erp:school`, `erp:jobs`, `erp:job:<publicId>`; the same for every visitor because
@@ -674,7 +677,8 @@ website image keeps working during a rollout. Details: the spec → The internal
   other; `scripts/check-client-bundle.mjs` fails a build whose browser files name either, or contain
   the key — the build runs with a throwaway key and is checked for it, in the static files and the
   prerendered pages). It sends `X-Applicant-Ip` on every call a visitor causes — the visitor's IP is
-  `CF-Connecting-IP` when `TRUST_CLOUDFLARE=1` (set where Cloudflare proxies the site), else the last
+  `CF-Connecting-IP` when `TRUST_CLOUDFLARE=true` (or `1`; set where Cloudflare proxies the site — any other
+  non-empty value stops the website from starting), else the last
   `X-Forwarded-For` hop when `TRUST_PROXY=1` (every deployed environment: only Traefik reaches the
   website), else the socket's own peer, stamped by the server on every request (`lib/visitor-ip.ts`,
   `lib/socket-peer.ts`) — and none on its own reads (`/health/erp`). Every answer is validated with

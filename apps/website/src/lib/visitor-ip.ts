@@ -5,7 +5,8 @@ import { isIP } from 'node:net';
  * website sends it to the ERP in `X-Applicant-Ip` on every read and submission a visitor causes, and
  * counts its own rate limits by it.
  *
- * - Behind Cloudflare (`TRUST_CLOUDFLARE=1`, set on the environments Cloudflare proxies):
+ * - Behind Cloudflare (`TRUST_CLOUDFLARE=true` or `1`, set on the environments Cloudflare proxies —
+ *   the API reads the same switch; any other value stops the website from starting):
  *   `CF-Connecting-IP`, the address Cloudflare saw. Never believed otherwise — anyone can write it.
  * - Behind Traefik (`TRUST_PROXY=1`, set on every deployed environment — the website's port is
  *   never published, so every connection comes from Traefik): the last `X-Forwarded-For` hop, the
@@ -32,12 +33,26 @@ export function normalizeIp(raw: string | null | undefined): string | null {
   return isIP(ip) === 0 ? null : ip;
 }
 
+/** The values that turn `TRUST_CLOUDFLARE` on; unset or empty is off, anything else is refused. */
+const CLOUDFLARE_ON = new Set(['true', '1']);
+
+/**
+ * Whether `TRUST_CLOUDFLARE` is on. Throws on a value that is neither on nor empty — run at start-up
+ * (`instrumentation.ts`), so a typo like `yes` stops the website instead of quietly trusting no one.
+ */
+export function trustCloudflare(env: Record<string, string | undefined> = process.env): boolean {
+  const raw = env.TRUST_CLOUDFLARE?.trim() ?? '';
+  if (raw === '') return false;
+  if (CLOUDFLARE_ON.has(raw)) return true;
+  throw new Error(`TRUST_CLOUDFLARE must be "true", "1" or unset, not "${raw}"`);
+}
+
 /** The visitor's IP from a request's headers (see above), or null. */
 export function visitorIp(
   headers: Pick<Headers, 'get'>,
   env: Record<string, string | undefined> = process.env,
 ): string | null {
-  if (env.TRUST_CLOUDFLARE === '1') {
+  if (CLOUDFLARE_ON.has(env.TRUST_CLOUDFLARE?.trim() ?? '')) {
     const cf = normalizeIp(headers.get('cf-connecting-ip'));
     if (cf) return cf;
   }

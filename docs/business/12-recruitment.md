@@ -81,8 +81,10 @@ will be built unless the owner or the school's HR changes them.
   reload loses the chosen file): a wrong field is shown under it; a job that closed meanwhile says
   "this job stopped accepting applications" with a link to the open jobs; a privacy notice that
   changed meanwhile is shown and the consent asked again; too many tries says how many minutes to
-  wait; a form left open over 2 hours asks to press Send again; the ERP unreachable says "we
-  couldn't send your application right now".
+  wait (inside the form, not on a page of its own); a form left open over 2 hours asks to press Send
+  again; the ERP unreachable says "we couldn't send your application right now". While an
+  application is on its way nothing on the form can be changed, and once a job has closed Send stays
+  off.
 - **GUESS** (enforced, plan T4, 2026-12-03) — **One application per job per email and per phone.** Sending again to the same job with
   the same email or phone changes nothing: HR sees "Applied again" on the first one. (Telling them
   "you already applied" would tell a stranger who has applied; replacing the CV would let anyone
@@ -98,7 +100,9 @@ will be built unless the owner or the school's HR changes them.
   the form wasn't sent in under 3 seconds or left open more than 2 hours. A self-hosted "prove you're
   human" check can be switched on in Settings if spam ever appears (off by default).
 - **DECIDED** (lead, 2026-12-03, G-25; enforced, plan T18) — When the ERP can't take an application (it is down or busy),
-  the try **doesn't count** towards those limits: an outage never uses up someone's tries. A send
+  the try **doesn't count** towards those limits: an outage never uses up someone's tries. **DECIDED**
+  (lead, 2026-12-04): nor does a send refused because the school changed its privacy notice
+  meanwhile — that is the school's change, not the applicant's mistake. A send
   the ERP refuses for the applicant's own reason (a wrong field, a closed job, a file too large)
   still counts.
 - **DECIDED** (lead, 2026-12-03, G-26; enforced, plans T9 and T18) — Pressing Submit twice, or the website trying again after a

@@ -11,6 +11,7 @@ import {
   fileSize,
   holdBeforeSending,
   newSubmissionId,
+  SubmissionSession,
   type FormValues,
 } from './application-form';
 
@@ -166,6 +167,24 @@ describe('the submit', () => {
     const fallback = newSubmissionId({ getRandomValues });
     expect(fallback).toMatch(uuid);
     expect(newSubmissionId(crypto)).toMatch(uuid);
+  });
+
+  it('G-26: an edit while a send is in flight is refused and the id kept; after it, a change makes a new id', () => {
+    let n = 0;
+    const make = () => `id-${++n}`;
+    const s = new SubmissionSession();
+    expect(s.begin(make)).toBe('id-1');
+    expect(s.sending).toBe(true);
+    // Mid-send: the edit is blocked and a second submit is refused; the id stays the one on its way.
+    expect(s.edit()).toBe(false);
+    expect(s.begin(make)).toBeNull();
+    s.end();
+    // The same answers again (an unavailable ERP, an expired form): the same id.
+    expect(s.begin(make)).toBe('id-1');
+    s.end();
+    // Something changed: a new submit, a new id.
+    expect(s.edit()).toBe(true);
+    expect(s.begin(make)).toBe('id-2');
   });
 
   it('a file’s size for people', () => {

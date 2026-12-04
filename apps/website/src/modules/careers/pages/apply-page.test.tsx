@@ -33,8 +33,8 @@ describe('ApplyPage', () => {
     expect(html).toContain('Send application');
     expect(html).toContain('accept=".pdf,.docx,');
     // The honeypot is off-screen and hidden from assistive tech and the keyboard.
-    const honeypot = /<div aria-hidden="true"[^>]*><label[^>]*>Company website<\/label>(<input[^>]*>)/.exec(html)?.[1] ?? '';
-    expect(honeypot).toContain('name="website"');
+    const honeypot = /<div aria-hidden="true"[^>]*><label[^>]*>Leave this empty<\/label>(<input[^>]*>)/.exec(html)?.[1] ?? '';
+    expect(honeypot).toContain('name="hp_url"');
     expect(honeypot).toMatch(/tabindex="-1"/i);
     expect(honeypot).toMatch(/autocomplete="off"/i);
   });

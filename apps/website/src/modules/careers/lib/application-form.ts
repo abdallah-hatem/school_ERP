@@ -194,6 +194,42 @@ export function newSubmissionId(c: Pick<Crypto, 'getRandomValues'> & { randomUUI
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
+/**
+ * One submit's id and whether its request is on its way (G-26). While a send is in flight the
+ * answers can't change (the form's inputs are locked too) and the id is never reset, so every
+ * retry of that request carries the id it went with; after it, a change to any answer makes the next
+ * submit a new one, and the same answers sent again keep the id.
+ */
+export class SubmissionSession {
+  private id: string | null = null;
+  private inFlight = false;
+
+  /** Whether a send is in flight. */
+  get sending(): boolean {
+    return this.inFlight;
+  }
+
+  /** An answer is about to change: refused (false) while a send is in flight; else the id is dropped. */
+  edit(): boolean {
+    if (this.inFlight) return false;
+    this.id = null;
+    return true;
+  }
+
+  /** A send starts: the id it carries (the last one, or `make()` after a change); null if one is in flight. */
+  begin(make: () => string): string | null {
+    if (this.inFlight) return null;
+    this.inFlight = true;
+    this.id ??= make();
+    return this.id;
+  }
+
+  /** The send is over (answered, or given up). */
+  end(): void {
+    this.inFlight = false;
+  }
+}
+
 /** A file's size for people: `1.2 MB`, `340 KB`. */
 export function fileSize(bytes: number, locale: Locale): string {
   const fmt = (n: number, digits: number) => new Intl.NumberFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { maximumFractionDigits: digits }).format(n);

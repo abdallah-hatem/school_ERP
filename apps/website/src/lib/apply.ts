@@ -15,7 +15,7 @@ import {
   type UploadSlots,
 } from './rate-limit';
 import { getSchoolProfile } from './school-profile';
-import { APPLICATION_READ_DEADLINE_MS, checkDeclaredLength, readApplicationBody, sendApplication, type SendResult } from './submission';
+import { APPLICATION_READ_DEADLINE_MS, APPLICATION_READ_IDLE_MS, checkDeclaredLength, readApplicationBody, sendApplication, type SendResult } from './submission';
 import { visitorIp } from './visitor-ip';
 
 /*
@@ -30,15 +30,17 @@ import { visitorIp } from './visitor-ip';
  *   3. the visitor (`lib/visitor-ip.ts`) and the school profile's limits (G-22); then the limiter's
  *      `peek` (per IP and total, nothing counted) → 429 (E56);
  *   4. `takeUploadSlot` — released in the `finally` whatever happens next;
- *   5. `readApplicationBody` — within the cap and 60 s; unreadable → counted per IP only;
+ *   5. `readApplicationBody` — within the cap, 60 s and 10 s without a byte; unreadable → counted
+ *      per IP only;
  *   6. the form's checks: the **honeypot** (filled → the confirmation, nothing sent, E54), the
  *      **form token** (under 3 s → the confirmation, nothing sent; expired or tampered → "Form
- *      expired" with a fresh token, E55), the submission id (a UUID, G-26), the JSON part (the
- *      shared `applicationSubmitSchema`), the CV (present, ≤ 5 MB, PDF or ZIP by its first bytes —
+ *      expired" with a fresh token, counted per IP, E55), the submission id (a UUID, G-26), the
+ *      JSON part (the shared `applicationSubmitSchema`), the CV (present, ≤ 5 MB, PDF or ZIP by its first bytes —
  *      the cheap check; the ERP checks it properly). A refusal here counts as the applicant's own
  *      error: per IP and per IP + email, the total given back (G-25);
  *   7. `sendApplication` — the windows counted all or none, the rebuilt body (only `application`
- *      and `cv`: the token, the id and the honeypot never leave the website) forwarded with
+ *      and `cv`, the CV named `cv.pdf` or `cv.docx` by its content, never the visitor's file name: the
+ *      token, the id and the honeypot never leave the website) forwarded with
  *      `X-Applicant-Ip` and `Idempotency-Key`, the counts settled by the answer (G-25).
  *
  * Every answer is JSON (`ApplyAnswer`) and `no-store`: the form shows it in place, the typed
@@ -56,6 +58,8 @@ export interface ApplyDeps {
   slots: () => Pick<UploadSlots, 'take'>;
   client: () => Pick<ErpClient, 'submitApplication'>;
   readDeadlineMs: number;
+  /** How long the body may go without a byte (`APPLICATION_READ_IDLE_MS`). */
+  readIdleMs: number;
   /** A problem worth a look (codes only). */
   report: (message: string) => void;
 }
@@ -173,11 +177,23 @@ async function parseBody(bytes: Uint8Array, contentType: string): Promise<Parsed
   };
 }
 
-/** The body the ERP receives: `application` then `cv`, nothing else (WEBSITE_APPLICATION_UPLOAD). */
+const DOCX_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+/**
+ * The body the ERP receives: `application` then `cv`, nothing else (WEBSITE_APPLICATION_UPLOAD).
+ * The CV goes as `cv.pdf` or `cv.docx` by its first bytes (already checked to be one or the other),
+ * never under the visitor's own file name.
+ */
 async function erpBody(application: string, cv: File): Promise<{ body: Uint8Array; contentType: string }> {
+  const head = new Uint8Array(await cv.slice(0, 8).arrayBuffer());
+  const pdf = startsWith(head, PDF_MAGIC);
   const form = new FormData();
   form.append(WEBSITE_APPLICATION_UPLOAD.applicationPart, application);
-  form.append(WEBSITE_APPLICATION_UPLOAD.cvPart, cv, cv.name || 'cv');
+  form.append(
+    WEBSITE_APPLICATION_UPLOAD.cvPart,
+    new Blob([cv], { type: pdf ? 'application/pdf' : DOCX_TYPE }),
+    pdf ? 'cv.pdf' : 'cv.docx',
+  );
   const encoded = new Response(form);
   const contentType = encoded.headers.get('content-type') ?? '';
   return { body: new Uint8Array(await encoded.arrayBuffer()), contentType };
@@ -226,7 +242,7 @@ export async function handleApply(req: Request, publicId: string, deps: ApplyDep
   if (!slot.ok) return slot.status === 429 ? tooMany(slot.retryAfterSeconds) : unavailable(slot.retryAfterSeconds);
   try {
     // 5: the body, within the cap and the deadline.
-    const read = await readApplicationBody(req.body, deps.readDeadlineMs);
+    const read = await readApplicationBody(req.body, deps.readDeadlineMs, deps.readIdleMs);
     if (!read.ok) {
       limiter.countUnreadable(ip, limits);
       return read.reason === 'too-large' ? json({ result: 'cv', problem: 'size' }, 413) : json({ result: 'unavailable' }, 408);
@@ -247,7 +263,12 @@ export async function handleApply(req: Request, publicId: string, deps: ApplyDep
       limiter.countUnreadable(ip, limits);
       return json({ result: 'received' }, 200);
     }
-    if (!token.ok) return json({ result: 'form-expired', token: issueFormToken(secret, publicId, deps.now()) }, 400);
+    if (!token.ok) {
+      // Counted per IP like any unread submission, so "Form expired" hands out no free tokens and no
+      // way past the per-IP window.
+      limiter.countUnreadable(ip, limits);
+      return json({ result: 'form-expired', token: issueFormToken(secret, publicId, deps.now()) }, 400);
+    }
     if (!websiteSubmissionIdSchema.safeParse(parsed.submissionId).success) {
       limiter.countUnreadable(ip, limits);
       return json({ result: 'unavailable' }, 400);
@@ -331,7 +352,7 @@ export function handleFormToken(req: Request, deps: FormTokenDeps): Response {
   return tokenJson({ token: issueFormToken(secret, job, deps.now()) }, 200);
 }
 
-let reported = false;
+const reported = new Set<string>();
 
 /** The process's dependencies. */
 export const applyDeps: ApplyDeps = {
@@ -349,13 +370,17 @@ export const applyDeps: ApplyDeps = {
   slots: uploadSlots,
   client: erp,
   readDeadlineMs: APPLICATION_READ_DEADLINE_MS,
+  readIdleMs: APPLICATION_READ_IDLE_MS,
   report: reportOnce,
 };
 
-/** Once per process: a missing secret would otherwise report on every request. */
-function reportOnce(message: string): void {
-  if (reported) return;
-  reported = true;
+/**
+ * Each message once per process: a missing secret would otherwise report on every request, and one
+ * problem reported must not silence a different one.
+ */
+export function reportOnce(message: string, seen: Set<string> = reported): void {
+  if (seen.has(message)) return;
+  seen.add(message);
   console.error(JSON.stringify({ level: 'error', msg: message }));
   captureServerMessage(message, { area: 'apply' });
 }
