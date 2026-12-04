@@ -1046,9 +1046,12 @@ phase live in `docs/build-log/`.
   of codes and ids (new entries only). Cold review: nothing blocking; fixes in.
 - 2026-12-04 — **Recruitment plan done** (T1–T19, T22). Left: T20 deploy (with the ERP image), T21
   CAPTCHA set aside.
+- 2026-12-04 — **Started: demo data follows the clock** (owner: "ok fix"). Builder on
+  `chore/seed-follows-clock`: the demo month is the month the seed runs in, the six before it are
+  approved history, no future dates, a `SEED_TODAY` override for a planned demo date.
 
 ## Next up
-- **Must fix before the next client demo:** the demo data is a month behind the clock (seed month November → dashboard "Payroll, December 2026 — No run yet"). Make the seed's months follow the clock, or seed the demo database for the demo date (dry run 2026-12-04).
+- **Must fix before the next client demo:** the demo data is a month behind the clock (seed month November → dashboard "Payroll, December 2026 — No run yet"). **In progress** (`chore/seed-follows-clock`, 2026-12-04).
 - Later (dry run 2026-12-04): quick stage moves stack toasts over the heading (worst on phone); a hired application's stage card still lists five greyed buttons; the careers form shows "KB" in Latin on Arabic; an applicant's email breaks mid-word on the phone card; the seed's lists step re-adds a seeded item the school renamed.
 - **CAPTCHA switch does nothing (T21 set aside):** Settings → Recruitment still shows "Turn on a hidden anti-robot check". Hide it (or mark it "coming later") until T21 is built, so HR isn't misled.
 - **ERP image (T20):** `deploy/docker/Dockerfile.web` doesn't exist yet and `apps/web` isn't `output: 'standalone'`; ARCHITECTURE already lists it. Build it like `Dockerfile.website` (compiled output only, no source, tests or source maps).
