@@ -1037,8 +1037,19 @@ phase live in `docs/build-log/`.
   asked), T22 demo dry run.
 - 2026-12-04 — **T21 (CAPTCHA / ALTCHA) set aside** (owner: "forget altcha now"). The site relies on
   the form token, honeypot, time check and rate limits. T22 (demo script + dry run) started.
+- 2026-12-04 — **#407 merged (T22, recruitment demo + dry run):** DEMO_SCRIPT step 10 Recruitment
+  (post → apply on the careers site AR/EN → bell → rate, note, stages → Hired → create the employee
+  → privacy page → phone); demo seed adds one open job and six fake applications through the real
+  services (idempotent by fixed ids; tolerant of hidden/renamed list items, tested on an older
+  demo DB). Dry run `docs/demo/dry-runs/2026-12-04.md`: 41/41 steps in AR, EN and phone, payroll
+  money checked by hand. Fixed from the run: History shows words and both-language names instead
+  of codes and ids (new entries only). Cold review: nothing blocking; fixes in.
+- 2026-12-04 — **Recruitment plan done** (T1–T19, T22). Left: T20 deploy (with the ERP image), T21
+  CAPTCHA set aside.
 
 ## Next up
+- **Must fix before the next client demo:** the demo data is a month behind the clock (seed month November → dashboard "Payroll, December 2026 — No run yet"). Make the seed's months follow the clock, or seed the demo database for the demo date (dry run 2026-12-04).
+- Later (dry run 2026-12-04): quick stage moves stack toasts over the heading (worst on phone); a hired application's stage card still lists five greyed buttons; the careers form shows "KB" in Latin on Arabic; an applicant's email breaks mid-word on the phone card; the seed's lists step re-adds a seeded item the school renamed.
 - **CAPTCHA switch does nothing (T21 set aside):** Settings → Recruitment still shows "Turn on a hidden anti-robot check". Hide it (or mark it "coming later") until T21 is built, so HR isn't misled.
 - **ERP image (T20):** `deploy/docker/Dockerfile.web` doesn't exist yet and `apps/web` isn't `output: 'standalone'`; ARCHITECTURE already lists it. Build it like `Dockerfile.website` (compiled output only, no source, tests or source maps).
 - Move the careers plain-text rules (`apps/website` + `apps/web` `job-text.ts`) into `packages/shared` (from #394).
