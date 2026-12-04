@@ -1,9 +1,12 @@
-import type { AdjustmentType, Month, PenaltyStatus } from '@school-erp/shared';
+import type { AdjustmentType, PenaltyStatus } from '@school-erp/shared';
 import type { StageKey } from './lists';
 import type { DemoViolationKey } from './types';
 
-/** The demo month: lateness, penalties and a DRAFT payroll run with adjustments. */
-export const DEMO_MONTH: Month = '2026-11';
+/*
+ * The demo month — lateness, penalties in every status and a DRAFT payroll run with adjustments.
+ * Which month that is, and each penalty's date, come from the calendar (`./calendar.ts`): the month
+ * the seed runs in, so the demo always looks live. Nothing here names a year or a month.
+ */
 
 /** [employee seed number, accumulated late + early-leave minutes]. */
 export const LATENESS: [number, number][] = [
@@ -27,7 +30,12 @@ export const LATENESS: [number, number][] = [
 export interface SeedPenalty {
   employee: number;
   violation: DemoViolationKey;
-  date: string;
+  /**
+   * Its day in the demo month as the demo was written (`SPREAD`, 2–16). The calendar turns it into
+   * the date (`demoDate`): this day once it is past, else squeezed, in order, into the days before
+   * today — so the same order and the same same-day pairs, never a future date.
+   */
+  day: number;
   /**
    * Where it ends up (§4 two steps, owner 2026-11-21). Recorded by the system, a penalty in a stage
    * with a demo stage head starts PENDING_REVIEW and is reviewed by that head (`STAGE_HEADS`); in a
@@ -59,38 +67,38 @@ export const STAGE_HEADS: { employee: number; email: string; name: string }[] = 
  * third, employee 12 levels 1 and 2 on the same day). Never hard-coded levels.
  */
 export const PENALTIES: SeedPenalty[] = [
-  { employee: 33, violation: 'chewing-gum', date: '2026-11-02', status: 'APPROVED' },
-  { employee: 14, violation: 'unexcused-absence', date: '2026-11-03', status: 'APPROVED' },
-  { employee: 16, violation: 'late-to-class', date: '2026-11-04', status: 'APPROVED', stage: 'primary' },
-  { employee: 20, violation: 'phone-in-class', date: '2026-11-05', status: 'APPROVED' },
+  { employee: 33, violation: 'chewing-gum', day: 2, status: 'APPROVED' },
+  { employee: 14, violation: 'unexcused-absence', day: 3, status: 'APPROVED' },
+  { employee: 16, violation: 'late-to-class', day: 4, status: 'APPROVED', stage: 'primary' },
+  { employee: 20, violation: 'phone-in-class', day: 5, status: 'APPROVED' },
   // Twice on the same day: recorded and approved in this order → levels 1 then 2 (§4). Late to
   // class can repeat in a day; a once-per-day violation would refuse the second one.
-  { employee: 12, violation: 'late-to-class', date: '2026-11-06', status: 'APPROVED' },
+  { employee: 12, violation: 'late-to-class', day: 6, status: 'APPROVED' },
   {
     employee: 12,
     violation: 'late-to-class',
-    date: '2026-11-06',
+    day: 6,
     status: 'APPROVED',
     note: 'المرة الثانية في نفس اليوم',
   },
   {
     employee: 30,
     violation: 'dress',
-    date: '2026-11-08',
+    day: 8,
     status: 'CANCELLED',
     cancelReason: 'سُجّلت على موظف آخر بالخطأ',
   },
-  { employee: 21, violation: 'dress', date: '2026-11-09', status: 'APPROVED' },
-  { employee: 14, violation: 'unexcused-absence', date: '2026-11-10', status: 'APPROVED' },
+  { employee: 21, violation: 'dress', day: 9, status: 'APPROVED' },
+  { employee: 14, violation: 'unexcused-absence', day: 10, status: 'APPROVED' },
   // No stage head for "none": straight to Waiting for HR.
-  { employee: 26, violation: 'not-signing-attendance', date: '2026-11-11', status: 'WAITING_HR' },
+  { employee: 26, violation: 'not-signing-attendance', day: 11, status: 'WAITING_HR' },
   // Reviewed by the primary head, waiting for HR.
-  { employee: 18, violation: 'phone-in-class', date: '2026-11-11', status: 'WAITING_HR' },
+  { employee: 18, violation: 'phone-in-class', day: 11, status: 'WAITING_HR' },
   // Rejected at the stage review, and at HR — the reasons show on the penalty and its history.
   {
     employee: 20,
     violation: 'dress',
-    date: '2026-11-13',
+    day: 13,
     status: 'REJECTED',
     rejectedAt: 'REVIEW',
     rejectReason: 'كان يرتدي الزي الرياضي لحصة التربية الرياضية',
@@ -98,24 +106,24 @@ export const PENALTIES: SeedPenalty[] = [
   {
     employee: 37,
     violation: 'chewing-gum',
-    date: '2026-11-13',
+    day: 13,
     status: 'REJECTED',
     rejectedAt: 'HR',
     rejectReason: 'لا يوجد شاهد على المخالفة',
   },
   // The multi-stage teacher (primary, also teaches in prep): a prep penalty waits for the prep
   // head — the primary head never sees it.
-  { employee: 16, violation: 'phone-in-class', date: '2026-11-14', status: 'PENDING_REVIEW', stage: 'prep' },
-  { employee: 16, violation: 'late-to-class', date: '2026-11-12', status: 'APPROVED', stage: 'primary' },
+  { employee: 16, violation: 'phone-in-class', day: 14, status: 'PENDING_REVIEW', stage: 'prep' },
+  { employee: 16, violation: 'late-to-class', day: 12, status: 'APPROVED', stage: 'primary' },
   {
     employee: 16,
     violation: 'late-to-class',
-    date: '2026-11-15',
+    day: 15,
     status: 'PENDING_REVIEW',
     stage: 'primary',
     note: 'المرة الثالثة هذا الشهر',
   },
-  { employee: 14, violation: 'unexcused-absence', date: '2026-11-16', status: 'APPROVED' },
+  { employee: 14, violation: 'unexcused-absence', day: 16, status: 'APPROVED' },
 ];
 
 export interface SeedAdjustment {
@@ -127,6 +135,6 @@ export interface SeedAdjustment {
 }
 
 export const ADJUSTMENTS: SeedAdjustment[] = [
-  { employee: 8, type: 'ADDITION', amount: 75_000, reason: 'تغطية حصص إضافية في نوفمبر' },
+  { employee: 8, type: 'ADDITION', amount: 75_000, reason: 'تغطية حصص إضافية هذا الشهر' },
   { employee: 22, type: 'DEDUCTION', amount: 30_000, reason: 'سداد سلفة على الراتب' },
 ];

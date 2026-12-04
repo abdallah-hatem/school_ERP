@@ -381,7 +381,8 @@ run for the first time in the full CI (15–25 minutes), so one small mistake in
 cycle. The `Changed tests (fast)` job (`scripts/changed-tests.mjs`) reports in a few minutes. It
 diffs the PR against its base and runs, per package:
 
-- every added or changed test file: API unit (`apps/api/src/**/*.spec.ts`), API e2e
+- every added or changed test file: API unit (`apps/api/src/**/*.spec.ts`, and the seed's
+  `apps/api/prisma/**/*.spec.ts`), API e2e
   (`apps/api/test/*.e2e-spec.ts`, on a Postgres service set up like the API e2e job's), web and
   website (`src/**/*.test.ts(x)`), shared (`*.spec.ts`) and the repo scripts' tests
   (`scripts/tests/*.test.mjs`);

@@ -14,6 +14,51 @@ docker exec school-erp-db createdb -U postgres -T school_erp school_erp_dryrun
 `createdb -T` needs no open connections to the source database: stop any API that uses
 `school_erp` first.
 
+## 1b. Seeding for a date
+
+The seed's demo data follows the day it runs on (`apps/api/prisma/seed/data/calendar.ts`) — the
+school's day, on Cairo time (`SCHOOL_TIME_ZONE`), not the machine's: between midnight and 02:00 Cairo
+a UTC server is still on the day before, and the seed uses the Cairo day.
+
+- **The demo month is the current month** — its lateness, penalties in every status and the DRAFT
+  run — and **the six months before it are approved** (the dashboard charts). On the **1st–3rd** of a
+  month there are too few days for the demo's penalties, so the demo month is **last month** (and
+  this month shows "No run yet" until the 4th). Seed for the 4th or later (`SEED_TODAY`) or present
+  after the 3rd. **1–3 June** adds a catch: the demo month (May) is in last contract year and today in
+  the new one, and §4 counts repeats per contract year, so the script's "keep today's date → the
+  preview shows the repeat level" step shows level 1. The seed doesn't work around it (May is the only
+  month with room for the demo then); don't demo on 1–3 June with a database seeded then.
+- **No future dates.** Its penalties keep their spread over the 2nd–16th once those days are past;
+  earlier in the month they are squeezed, in the same order, into the days before today. Today is
+  left free (a penalty recorded "today" in the demo never meets a seeded one) — except on the 4th,
+  the first day there is room, when the last three (Mostafa's two pending ones and EMP-0014's third
+  Unexcused absence) sit on today.
+  The script's steps keep what they need: three repeats on separate days, a same-day pair, a free
+  day for the backdated step.
+- **`SEED_TODAY=YYYY-MM-DD`** seeds for another day — a planned demo date. Seed the demo database a
+  day or two before the demo with the demo day, e.g.
+  `SEED_TODAY=2026-12-20 pnpm --filter api db:seed`. Until that day arrives, some penalties may be
+  dated after the real today (the app itself would refuse such a date when typed in).
+- **Running the seed again** in the same period (same demo month) creates nothing, and never takes a
+  penalty recorded in the demo (e.g. the backdated one) for one of its own. A database seeded for
+  **another month** — any payroll run, lateness or penalty before the six approved months or after
+  the demo month — is **refused before any write**, with a message saying whether it was seeded for
+  an earlier month or a later date. The seed never moves an old demo forward, because the old demo
+  month's penalties would push the new month's repeat levels past the script's. One exception: on the
+  1st–3rd (the demo month is last month), a run, lateness or penalty the school made in the current
+  month during the demo is left alone and doesn't stop a re-run. Otherwise, seed a fresh database:
+
+```bash
+docker exec school-erp-db dropdb -U postgres --if-exists school_erp_demo
+docker exec school-erp-db createdb -U postgres school_erp_demo
+cd apps/api && export DATABASE_URL="postgresql://postgres:postgres@localhost:5442/school_erp_demo?schema=public"
+pnpm exec prisma migrate deploy
+SEED_ADMIN_PASSWORD='<at least 12 characters>' SEED_TODAY=2026-12-20 pnpm exec ts-node --transpile-only prisma/seed/index.ts
+```
+
+The seed's last line names the day and the demo month it used (`seed: done ({… "today":…,
+"month":…})`).
+
 ## 2. Build and start the app on the copy
 
 ```bash

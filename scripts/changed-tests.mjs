@@ -30,8 +30,9 @@ export const PACKAGES = [
     label: 'API unit (jest)',
     dir: 'apps/api',
     runner: 'jest',
-    test: /^apps\/api\/src\/.+\.spec\.ts$/,
-    source: /^apps\/api\/src\/.+(?<!\.d)\.ts$/,
+    // The seed's own unit tests (prisma/seed) run with the rest (the jest config's `roots`).
+    test: /^apps\/api\/(src|prisma)\/.+\.spec\.ts$/,
+    source: /^apps\/api\/(src|prisma)\/.+(?<!\.d)\.ts$/,
   },
   {
     id: 'api-e2e',

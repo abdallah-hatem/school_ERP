@@ -3,7 +3,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import type { INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { SEED_ADMIN_EMAIL, SEEDED_PENALTY_ACTIONS, type Month, type PenaltyAction } from '@school-erp/shared';
+import { SEED_ADMIN_EMAIL, SEEDED_PENALTY_ACTIONS, type IsoDate, type Month, type PenaltyAction } from '@school-erp/shared';
+import { monthDateRange, monthOf } from '../../src/common/utils/dates.util';
 import { normalizeEmail } from '../../src/common/utils/password.util';
 import { SettingsService } from '../../src/core/settings';
 import { StagesService } from '../../src/core/school-structure';
@@ -27,8 +28,9 @@ import { seedRecruitment } from './recruitment';
 import { EMPLOYEES, generatedFields } from './data/employees';
 import { levelsOf, loadContractTemplates, loadSeedData } from './data/load';
 import { DEPARTMENTS, EMPLOYEE_GRADE_OF_TITLE, EMPLOYEE_GRADES, JOB_TITLES, NO_STAGE_KEY, STAGES, type SeedListItem } from './data/lists';
+import { demoCalendar, seedToday, type DemoCalendar } from './data/calendar';
+import { ADJUSTMENTS, LATENESS, PENALTIES, STAGE_HEADS } from './data/demo-month';
 import { HISTORY_MONTHS } from './data/history';
-import { ADJUSTMENTS, DEMO_MONTH, LATENESS, PENALTIES, STAGE_HEADS } from './data/november';
 import type { SeedCatalogue, SeedData } from './data/types';
 
 /**
@@ -36,12 +38,6 @@ import type { SeedCatalogue, SeedData } from './data/types';
  * a man. Every other employee has none, so the cards show the silhouette.
  */
 const PORTRAIT = { employee: 1, path: join(__dirname, 'assets', 'portrait-1.jpg') } as const;
-
-/** Every contract runs 1 June – 31 May (§3); the demo employees are on the 2026/27 contract. */
-const CONTRACT = { start: '2026-06-01', end: '2027-05-31' } as const;
-
-/** The day the seed's inactive employees left: the day before the first history month. */
-const SEED_LEFT_ON = '2026-04-30';
 
 const LOGO_MIME: Record<string, string> = {
   '.png': 'image/png',
@@ -51,9 +47,12 @@ const LOGO_MIME: Record<string, string> = {
 
 export interface SeedSummary {
   source: SeedData['source'];
+  /** The day the demo was seeded for (`SEED_TODAY`, else today). */
+  today: IsoDate;
   employees: number;
   violations: number;
   penalties: number;
+  /** The demo month (the calendar's). */
   month: Month;
   monthSeeded: boolean;
   /** Approved months before the demo month (the dashboard charts' trends). */
@@ -69,16 +68,21 @@ const log = (msg: string) => console.log(`seed: ${msg}`);
  * module's service (history rows, events and computed penalty levels included); the database
  * client is used only for the admin account (T2's `seedAdmin`) and for read-only lookups.
  *
+ * Its dates come from the calendar (`data/calendar.ts`) for `today` — the option, else `SEED_TODAY`,
+ * else today on the school's clock: the demo month is the current one, the history the six before.
+ *
  * Pass `app` to reuse a running application context (tests); otherwise one is created and closed.
  */
 export async function runSeed(
-  options: { app?: INestApplicationContext } = {},
+  options: { app?: INestApplicationContext; today?: IsoDate } = {},
 ): Promise<SeedSummary> {
+  // Before anything boots: a wrong SEED_TODAY stops here.
+  const calendar = demoCalendar(options.today ?? seedToday());
   // The seed signs no tokens, but the app's env validation requires a secret to boot.
   process.env.JWT_ACCESS_SECRET ??= randomBytes(48).toString('base64');
   const app = options.app ?? (await createContext());
   try {
-    return await seedAll(app);
+    return await seedAll(app, calendar);
   } finally {
     if (!options.app) {
       // List and catalogue services emit `settings.changed` without awaiting; let the history
@@ -95,11 +99,17 @@ async function createContext(): Promise<INestApplicationContext> {
   return NestFactory.createApplicationContext(AppModule, { logger: ['error', 'warn'] });
 }
 
-async function seedAll(app: INestApplicationContext): Promise<SeedSummary> {
+async function seedAll(app: INestApplicationContext, calendar: DemoCalendar): Promise<SeedSummary> {
   const get = <T>(token: new (...args: never[]) => T): T => app.get(token, { strict: false });
   const db = get(DatabaseService);
   const data = loadSeedData();
   log(`using ${data.source === 'local' ? 'seed-data.local/' : 'the generic fallback'} data`);
+  log(
+    `seeding for ${calendar.today}: demo month ${calendar.demoMonth}, approved ` +
+      `${calendar.historyMonths[0]} – ${calendar.historyMonths[calendar.historyMonths.length - 1]}`,
+  );
+  // Before any write: a database seeded for another period is refused whole, never half-moved.
+  await assertSamePeriod(db, calendar);
 
   await seedAdmin(db);
   const admin = await db.user.findUniqueOrThrow({
@@ -175,8 +185,8 @@ async function seedAll(app: INestApplicationContext): Promise<SeedSummary> {
           workSystem: e.workSystem,
           basicSalary: fields.basicSalary,
           fingerprintId: fields.fingerprintId,
-          contractStart: CONTRACT.start,
-          contractEnd: CONTRACT.end,
+          contractStart: calendar.contract.start,
+          contractEnd: calendar.contract.end,
           usesBus: e.n % 4 === 0,
           paymentMethod: fields.paymentMethod,
           bankName: fields.bankName,
@@ -203,7 +213,7 @@ async function seedAll(app: INestApplicationContext): Promise<SeedSummary> {
     employeeIds.set(e.n, id);
     // Their last working day is before the seeded months (§6, B2: a leaver is in every run of a
     // month they worked a day of), so the history and the demo month have the same lines as before.
-    if (e.inactive) await employees.deactivate(id, SEED_LEFT_ON);
+    if (e.inactive) await employees.deactivate(id, calendar.leftOn);
   }
   log(`employees ready (${EMPLOYEES.length}, ${created} new)`);
   await seedPortrait(employees, db, employeeIds);
@@ -226,8 +236,8 @@ async function seedAll(app: INestApplicationContext): Promise<SeedSummary> {
   const stageHeads = await seedStageHeads(db, employeeIds);
   log(`stage heads ready (${STAGE_HEADS.map((h) => h.email).join(', ')})`);
 
-  const history = await seedHistory(app, db, admin.id, employeeIds, violationIds, stageHeads);
-  const monthSeeded = await seedMonth(app, db, admin.id, employeeIds, violationIds, stageHeads, stages);
+  const history = await seedHistory(app, db, calendar, admin.id, employeeIds, violationIds, stageHeads);
+  const monthSeeded = await seedMonth(app, db, calendar, admin.id, employeeIds, violationIds, stageHeads, stages);
   // Accounting works each approved month's taxes out after the approval (the outbox): let it finish.
   await get(DomainEvents).idle();
   // Recruitment (§12, plan T22): one open job and its applications, for the demo script's section 10.
@@ -236,11 +246,12 @@ async function seedAll(app: INestApplicationContext): Promise<SeedSummary> {
 
   return {
     source: data.source,
+    today: calendar.today,
     employees: EMPLOYEES.length,
     historyMonths: history,
     violations: violationCount,
     penalties: PENALTIES.length,
-    month: DEMO_MONTH,
+    month: calendar.demoMonth,
     monthSeeded,
   };
 }
@@ -430,13 +441,14 @@ async function seedCatalogue(
 }
 
 /**
- * The approved months before November (`HISTORY_MONTHS`), oldest first: lateness, approved
- * penalties, then the run — created and approved. A month already approved is left as it is (an
+ * The approved months before the demo month (`HISTORY_MONTHS` on the calendar's `historyMonths`),
+ * oldest first: lateness, approved penalties, then the run — created and approved. A month already approved is left as it is (an
  * approved month never changes), so a second run creates nothing. Returns how many are approved.
  */
 async function seedHistory(
   app: INestApplicationContext,
   db: DatabaseService,
+  calendar: DemoCalendar,
   adminId: string,
   employeeIds: Map<number, string>,
   violationIds: Map<string, string>,
@@ -446,17 +458,18 @@ async function seedHistory(
   const emp = (n: number) => employeeIds.get(n)!;
   const penalties = get(PenaltyRecordsService);
   const payroll = get(PayrollService);
-  for (const h of HISTORY_MONTHS) {
-    if (await get(MonthLockService).isMonthLocked(h.month)) continue;
+  for (const [i, h] of HISTORY_MONTHS.entries()) {
+    const month = calendar.historyMonths[i];
+    if (await get(MonthLockService).isMonthLocked(month)) continue;
     await get(LatenessService).put(
-      h.month,
+      month,
       { entries: h.lateness.map(([n, minutes]) => ({ employeeId: emp(n), minutes })) },
       adminId,
     );
     for (const [n, violation, day] of h.penalties) {
       const employeeId = emp(n);
       const violationId = violationIds.get(violation)!;
-      const date = `${h.month}-${String(day).padStart(2, '0')}`;
+      const date = `${month}-${String(day).padStart(2, '0')}`;
       const existing = await db.penaltyRecord.findFirst({
         where: { employeeId, violationId, date: new Date(`${date}T00:00:00Z`) },
         select: { id: true, status: true },
@@ -470,25 +483,26 @@ async function seedHistory(
       }
       if (status === 'WAITING_HR') await penalties.approve(record.id, adminId);
     }
-    const run = await db.payrollRun.findUnique({ where: { month: h.month }, select: { id: true } });
-    const id = run?.id ?? (await payroll.create(h.month, adminId)).id;
+    const run = await db.payrollRun.findUnique({ where: { month }, select: { id: true } });
+    const id = run?.id ?? (await payroll.create(month, adminId)).id;
     await payroll.approve(id, adminId);
   }
   const approved = await db.payrollRun.count({
-    where: { month: { in: HISTORY_MONTHS.map((h) => h.month) }, status: 'APPROVED' },
+    where: { month: { in: calendar.historyMonths }, status: 'APPROVED' },
   });
-  log(`${approved} approved months before ${DEMO_MONTH} ready (the dashboard charts)`);
+  log(`${approved} approved months before ${calendar.demoMonth} ready (the dashboard charts)`);
   return approved;
 }
 
 /**
- * November: lateness, penalties (approved / cancelled through the service, in date order so
- * repeat levels are computed), then the DRAFT run with its adjustments. Skipped whole once the
- * month's payroll is approved — an approved month never changes.
+ * The demo month (the calendar's): lateness, penalties (approved / cancelled through the service, in
+ * date order so repeat levels are computed), then the DRAFT run with its adjustments. Skipped whole
+ * once the month's payroll is approved — an approved month never changes.
  */
 async function seedMonth(
   app: INestApplicationContext,
   db: DatabaseService,
+  calendar: DemoCalendar,
   adminId: string,
   employeeIds: Map<number, string>,
   violationIds: Map<string, string>,
@@ -496,30 +510,36 @@ async function seedMonth(
   stages: Map<string, string>,
 ): Promise<boolean> {
   const get = <T>(token: new (...args: never[]) => T): T => app.get(token, { strict: false });
-  if (await get(MonthLockService).isMonthLocked(DEMO_MONTH)) {
-    log(`${DEMO_MONTH} payroll is approved — month data left as it is`);
+  const month = calendar.demoMonth;
+  if (await get(MonthLockService).isMonthLocked(month)) {
+    log(`${month} payroll is approved — month data left as it is`);
     return false;
   }
   const emp = (n: number) => employeeIds.get(n)!;
 
   await get(LatenessService).put(
-    DEMO_MONTH,
+    month,
     { entries: LATENESS.map(([n, minutes]) => ({ employeeId: emp(n), minutes })) },
     adminId,
   );
 
   const penalties = get(PenaltyRecordsService);
-  // The nth seed entry of an employee + violation + date matches the nth such record (in the order
-  // recorded), so same-day repeats are recorded once each and keep their order on re-runs.
+  // The nth seed entry of an employee + violation matches their nth record in the demo month in the
+  // order recorded: repeats are recorded once each and keep their order on re-runs — also a re-run
+  // later in the month, whose calendar may place the days differently (`demoDate`). Recorded order,
+  // not date: the seed's own records come first, so one recorded in the demo (a backdated penalty
+  // dated between two of the seed's) is never taken for a seed record and changed.
   const seen = new Map<string, number>();
-  for (const p of [...PENALTIES].sort((a, b) => a.date.localeCompare(b.date))) {
+  const range = monthDateRange(month);
+  for (const p of [...PENALTIES].sort((a, b) => a.day - b.day)) {
     const employeeId = emp(p.employee);
     const violationId = violationIds.get(p.violation)!;
-    const sameDayKey = `${p.employee}:${p.violation}:${p.date}`;
-    const nth = seen.get(sameDayKey) ?? 0;
-    seen.set(sameDayKey, nth + 1);
+    const date = calendar.demoDate(p.day);
+    const key = `${p.employee}:${p.violation}`;
+    const nth = seen.get(key) ?? 0;
+    seen.set(key, nth + 1);
     const existing = await db.penaltyRecord.findFirst({
-      where: { employeeId, violationId, date: new Date(`${p.date}T00:00:00Z`) },
+      where: { employeeId, violationId, date: range },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       skip: nth,
       select: { id: true, status: true, stageId: true },
@@ -530,7 +550,7 @@ async function seedMonth(
         {
           employeeId,
           violationId,
-          date: p.date,
+          date,
           note: p.note ?? null,
           ...(p.stage ? { stageId: stages.get(p.stage)! } : {}),
         },
@@ -557,11 +577,11 @@ async function seedMonth(
 
   const payroll = get(PayrollService);
   const run = await db.payrollRun.findUnique({
-    where: { month: DEMO_MONTH },
+    where: { month },
     select: { id: true },
   });
   if (!run) {
-    const { id } = await payroll.create(DEMO_MONTH, adminId);
+    const { id } = await payroll.create(month, adminId);
     for (const a of ADJUSTMENTS) {
       await payroll.addAdjustment(
         id,
@@ -569,10 +589,64 @@ async function seedMonth(
         adminId,
       );
     }
-    log(`${DEMO_MONTH} DRAFT payroll run created with ${ADJUSTMENTS.length} adjustments`);
+    log(`${month} DRAFT payroll run created with ${ADJUSTMENTS.length} adjustments`);
   } else {
     await payroll.recalculate(run.id);
-    log(`${DEMO_MONTH} DRAFT payroll run recalculated`);
+    log(`${month} DRAFT payroll run recalculated`);
   }
   return true;
+}
+
+/**
+ * A database seeded for another period is refused before any write: payroll, lateness or a penalty
+ * before the first history month, or after the demo month, means its demo (its draft run, pending
+ * penalties and repeats) isn't this one, and moving it forward would mix two demos — the old demo's
+ * penalties would push the new month's repeat levels past the script's. Payroll runs, lateness and
+ * penalties are all looked at, so a seed that stopped before its first run is caught too. Seed a
+ * fresh database instead (docs/demo/DRY_RUN.md). A fresh database, and one seeded earlier in the
+ * same period, pass.
+ *
+ * One exception: on the 1st–3rd the demo month is last month, and the current month (today's) is
+ * the school's own — a run created, lateness entered or a penalty recorded there during the demo is
+ * left alone and doesn't stop the seed (it never writes that month).
+ */
+async function assertSamePeriod(db: DatabaseService, calendar: DemoCalendar): Promise<void> {
+  const first = calendar.historyMonths[0];
+  const todayMonth = calendar.today.slice(0, 7);
+  // The last month data may be in: the demo month, or today's when the demo month is last month.
+  const last = todayMonth > calendar.demoMonth ? todayMonth : calendar.demoMonth;
+  const [runBefore, latenessBefore, penaltyBefore] = await Promise.all([
+    db.payrollRun.findFirst({ where: { month: { lt: first } }, orderBy: { month: 'desc' }, select: { month: true } }),
+    db.latenessEntry.findFirst({ where: { month: { lt: first } }, orderBy: { month: 'desc' }, select: { month: true } }),
+    db.penaltyRecord.findFirst({ where: { date: { lt: monthDateRange(first).gte } }, orderBy: { date: 'desc' }, select: { date: true } }),
+  ]);
+  const before = [runBefore?.month, latenessBefore?.month, penaltyBefore && monthOf(penaltyBefore.date.toISOString().slice(0, 10))]
+    .filter((m): m is string => Boolean(m))
+    .sort()
+    .pop();
+  const [runAfter, latenessAfter, penaltyAfter] = await Promise.all([
+    db.payrollRun.findFirst({ where: { month: { gt: last } }, orderBy: { month: 'asc' }, select: { month: true } }),
+    db.latenessEntry.findFirst({ where: { month: { gt: last } }, orderBy: { month: 'asc' }, select: { month: true } }),
+    db.penaltyRecord.findFirst({ where: { date: { gte: monthDateRange(last).lt } }, orderBy: { date: 'asc' }, select: { date: true } }),
+  ]);
+  const after = [runAfter?.month, latenessAfter?.month, penaltyAfter && monthOf(penaltyAfter.date.toISOString().slice(0, 10))]
+    .filter((m): m is string => Boolean(m))
+    .sort()[0];
+  const fix =
+    'Nothing was changed. Seed a fresh database (docs/demo/DRY_RUN.md, "Seeding for a date"), ' +
+    'or set SEED_TODAY to a day of the period it was seeded for.';
+  if (before) {
+    throw new Error(
+      `seed: this database already holds data for ${before} (payroll, lateness or penalties), before the ` +
+        `months the seed fills for ${calendar.today} (${first} – ${calendar.demoMonth}): it was seeded for ` +
+        `an earlier month. ${fix}`,
+    );
+  }
+  if (after) {
+    throw new Error(
+      `seed: this database already holds data for ${after} (payroll, lateness or penalties), after the ` +
+        `demo month ${calendar.demoMonth} the seed fills for ${calendar.today}: it was seeded for a later ` +
+        `date (an earlier SEED_TODAY?). ${fix}`,
+    );
+  }
 }

@@ -43,7 +43,7 @@ export interface SeedViolation {
    */
   oncePerDay?: boolean;
   /**
-   * Seed-only handle the November demo penalties use to find this violation (see
+   * Seed-only handle the demo month's penalties use to find this violation (see
    * `DEMO_VIOLATION_KEYS`). Not stored.
    */
   seedKey?: string;
