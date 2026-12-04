@@ -1025,8 +1025,19 @@ phase live in `docs/build-log/`.
   503). Cold review: nothing blocking; fixes in.
 - 2026-12-04 — Push approval (owner): builders' pushes were refused under the global "never push
   without permission" rule; the owner approved pushing this wave's feature branches (T14, T18, T19).
+- 2026-12-04 — **#401 merged (T18, application form and submission):** `/<lang>/careers/<job>/apply`
+  and `/thanks`; form token, honeypot (`hp_url`), time checks; per-IP, per-IP+email and global
+  limits (`CF-Connecting-IP` only with `TRUST_CLOUDFLARE` = `true`/`1`, anything else refuses to
+  start); the apply route in `lib/submission.ts` order with a 10 s idle cut-off, one UUID per submit
+  (G-26), inputs locked while sending. Security cold review: nothing blocking; six fixes in. Lead
+  decisions: `PRIVACY_NOTICE_CHANGED` is ours, so it doesn't count against the applicant (G-25);
+  429 shows inside the form so answers are kept; tokens are reusable for 2 h by design. Merged with
+  T19: one `privacyPath`, the consent links to `/<lang>/privacy`.
+- 2026-12-04 — **Wave complete** (T14, T18, T19). Left in the plan: T20 deploy, T21 CAPTCHA (only if
+  asked), T22 demo dry run.
 
 ## Next up
+- **ERP image (T20):** `deploy/docker/Dockerfile.web` doesn't exist yet and `apps/web` isn't `output: 'standalone'`; ARCHITECTURE already lists it. Build it like `Dockerfile.website` (compiled output only, no source, tests or source maps).
 - Move the careers plain-text rules (`apps/website` + `apps/web` `job-text.ts`) into `packages/shared` (from #394).
 
 - **Contracts round 3** (owner, 2026-11-24): fix the rest of the time-walk review's findings (B1 done in
