@@ -605,6 +605,12 @@
         "removed": "Document removed"
       },
       "uploaded": "Uploaded"
+    },
+    "mark": {
+      "set": "Set",
+      "changed": "Changed",
+      "added": "Added",
+      "text": "Text (not kept in the log)"
     }
   }
 }

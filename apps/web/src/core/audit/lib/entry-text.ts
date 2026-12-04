@@ -200,6 +200,34 @@ function enumOf(field: string, entityType: AuditEntityType | undefined): string 
   }
 }
 
+/** A recruitment field stored as a mark for text the log never keeps (spec → Audit). */
+const RECRUITMENT_MARKS = new Set(['set', 'changed', 'added']);
+/** A job's long text, kept as a fingerprint (`#` + 12 hex) instead of the text. */
+const TEXT_FINGERPRINT = /^#[0-9a-f]{12}$/;
+
+/**
+ * Recruitment's coded values (§12) as words — an application's stage and reasons, a job's status,
+ * how it closed and its employment type — and the marks that stand in for text the log never keeps
+ * (an interview's place or time "set", a note "added", a description's fingerprint). Null: not one.
+ */
+function recruitmentKey(field: string, value: string, entityType: AuditEntityType | undefined): string | null {
+  if (entityType === 'recruitment_application') {
+    if (field === 'stage' || field === 'decidedFromStage') return `recruitment.stage.${value}`;
+    if (field === 'rejectionReason') return `recruitment.rejectionReason.${value}`;
+    if (field === 'deletionReason') return `recruitment.deletionReason.${value}`;
+  }
+  if (entityType === 'recruitment_job') {
+    if (field === 'status') return `recruitment.jobStatus.${value}`;
+    if (field === 'closedHow') return `recruitment.closedHow.${value}`;
+    if (field === 'employmentType') return `common.enums.workSystem.${value}`;
+    if (TEXT_FINGERPRINT.test(value)) return 'audit.values.mark.text';
+  }
+  if ((entityType === 'recruitment_application' || entityType === 'recruitment_job') && RECRUITMENT_MARKS.has(value)) {
+    return `audit.values.mark.${value}`;
+  }
+  return null;
+}
+
 /**
  * A value as the timeline shows it (the timeline draws money with `<Money>`; as text it reads the
  * same, "EGP 6,500.00" / "6,500.00 ج.م", never the stored piastres). Settings keys keep their
@@ -230,6 +258,8 @@ export function formatAuditValue(
     // A stored file (the school logo, an employee's photo) never shows its stored name
     // (`changeRows` turns the change into "Photo changed"); a lone value reads "Uploaded".
     if (fileKind(field)) return t('audit.values.file.uploaded');
+    const recruitment = recruitmentKey(field, value, entityType);
+    if (recruitment && has(recruitment)) return t(recruitment);
     const enumList = enumOf(field, entityType);
     if (enumList && has(`common.enums.${enumList}.${value}`)) return t(`common.enums.${enumList}.${value}`);
     if (field === 'month' && isMonth(value)) return formatMonth(value, locale);
