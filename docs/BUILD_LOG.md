@@ -1011,6 +1011,20 @@ phase live in `docs/build-log/`.
   nothing blocking; fixes in (HR reads reused, translated 403 line, toast when the form can't open,
   skeleton crumbs). Known limit: the client approximates "every salary" with
   `hr.employees.view_salary` (the API enforces the real scope).
+- 2026-12-04 — **#402 merged (T14, menu, skeletons, copy):** Recruitment under HR in the sidebar (key
+  `recruitment.jobs.view`, since the link opens the jobs list; plan row updated), links for the two
+  recruitment notifications (worked out on read, so old ones get them), the edit-job skeleton now
+  matches jobs with questions (was 182/402 px short), and an EN/AR copy pass (consistent Arabic terms;
+  the Reopen dialog now says the deletion count pauses until the next decision). Cold review: nothing
+  blocking; fixes in.
+- 2026-12-04 — **#403 merged (T19, privacy page and error pages):** `/<lang>/privacy` (old
+  `/careers/privacy` 308s), footer link and address, 404 / job gone / 429 / 503 / global error pages
+  (noindex). The first-start 500 is fixed: with no servable school profile the proxy answers its own
+  503 + Retry-After. The profile memo now serves stale-while-revalidate, so no visitor waits on a down
+  ERP. Accepted: an outage after the profile is cached still answers 500 (a rendered page can't be
+  503). Cold review: nothing blocking; fixes in.
+- 2026-12-04 — Push approval (owner): builders' pushes were refused under the global "never push
+  without permission" rule; the owner approved pushing this wave's feature branches (T14, T18, T19).
 
 ## Next up
 - Move the careers plain-text rules (`apps/website` + `apps/web` `job-text.ts`) into `packages/shared` (from #394).
