@@ -52,7 +52,7 @@ describe('ApplyPage', () => {
   it('closed (E59 on arrival): when it stopped accepting and the open jobs, no form', () => {
     const html = render(aJob({ status: 'CLOSED', closedAt: '2026-12-03T14:07:00.000Z' }));
     expect(html).toContain('data-testid="apply-closed"');
-    expect(html).toContain('It stopped accepting applications on 3 Dec 2026, 4:07 PM.');
+    expect(html).toContain('It stopped accepting applications on 3 Dec 2026, 4:07\u00a0PM.');
     expect(html).toContain('href="/en/careers"');
     expect(html).not.toContain('data-testid="apply-form"');
   });
