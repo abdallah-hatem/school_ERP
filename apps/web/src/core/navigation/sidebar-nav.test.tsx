@@ -67,6 +67,9 @@ const payrollLink = (href = '/en/payroll') =>
     .queryAllByRole('link', { name: href === '/en/accounting/payroll' ? 'Approved pay' : 'Payroll' })
     .find((l) => l.getAttribute('href') === href) ?? null;
 
+/** Every key that shows one of HR's pages. */
+const HR_VIEW_KEYS = ['hr.employees.view', 'hr.contracts.view', 'hr.penalties.view', 'hr.lateness.view', 'hr.payroll.view', 'recruitment.jobs.view'];
+
 describe('SidebarNav (grouped by module)', () => {
   beforeEach(() => {
     pathname = '/en';
@@ -132,8 +135,16 @@ describe('SidebarNav (grouped by module)', () => {
     const school = screen.getByRole('button', { name: 'School' });
     expect(school.getAttribute('aria-expanded')).toBe('true');
     expect(groupEntries(school)).toEqual(['locked:Students', 'locked:Academics', 'locked:Attendance', 'locked:Exams & grades']);
-    // Leave after Payroll in HR, Fees after the live pages in Accounting.
-    expect(groupEntries(hrButton())).toEqual(['Employees', 'Contracts', 'Penalties', 'Lateness', 'Payroll', 'locked:Leave & permissions']);
+    // Leave after HR's live pages (Recruitment last), Fees after the live pages in Accounting.
+    expect(groupEntries(hrButton())).toEqual([
+      'Employees',
+      'Contracts',
+      'Penalties',
+      'Lateness',
+      'Payroll',
+      'Recruitment',
+      'locked:Leave & permissions',
+    ]);
     expect(groupEntries(screen.getByRole('button', { name: 'Accounting' }))).toEqual([
       'Approved pay',
       'Payroll taxes',
@@ -269,15 +280,39 @@ describe('SidebarNav (grouped by module)', () => {
     });
 
     it('a module with no visible page is not drawn; coming modules still are', () => {
-      renderNav('full', 'en', sessionWithout('hr.employees.view', 'hr.contracts.view', 'hr.penalties.view', 'hr.lateness.view', 'hr.payroll.view'));
+      renderNav('full', 'en', sessionWithout(...HR_VIEW_KEYS));
       expect(screen.queryByRole('button', { name: 'HR' })).toBeNull();
       // HR's Leave goes with HR; School (4), Accounting's Fees, Transport and Parent portal stay.
       expect(screen.queryByText('Leave & permissions')).toBeNull();
       expect(screen.getAllByText('Soon')).toHaveLength(7);
       expect(screen.getByRole('button', { name: 'School' })).toBeTruthy();
       cleanup();
-      renderNav('rail', 'en', sessionWithout('hr.employees.view', 'hr.contracts.view', 'hr.penalties.view', 'hr.lateness.view', 'hr.payroll.view'));
+      renderNav('rail', 'en', sessionWithout(...HR_VIEW_KEYS));
       expect(screen.queryByRole('button', { name: 'HR' })).toBeNull();
+    });
+
+    it('HR → Recruitment: the jobs list, with recruitment.jobs.view; current on a job and on an application', () => {
+      pathname = '/en/recruitment/applications/a-1';
+      renderNav();
+      const link = screen.getByRole('link', { name: 'Recruitment' });
+      expect(link.getAttribute('href')).toBe('/en/recruitment/jobs');
+      expect(link.getAttribute('aria-current')).toBe('page');
+      expect(hrButton().getAttribute('aria-expanded')).toBe('true');
+      cleanup();
+
+      pathname = '/en/recruitment/jobs/j-1/history';
+      renderNav();
+      expect(screen.getByRole('link', { name: 'Recruitment' }).getAttribute('aria-current')).toBe('page');
+      expect(screen.getByRole('link', { name: 'Employees' }).getAttribute('aria-current')).toBeNull();
+      cleanup();
+
+      renderNav('full', 'en', sessionWithout('recruitment.jobs.view'));
+      expect(screen.queryByRole('link', { name: 'Recruitment' })).toBeNull();
+      expect(screen.getByRole('link', { name: 'Employees' })).toBeTruthy();
+      cleanup();
+
+      renderNav('full', 'ar');
+      expect(screen.getByRole('link', { name: 'التوظيف' }).getAttribute('href')).toBe('/ar/recruitment/jobs');
     });
 
     it('Administration holds Settings and Activity; Activity needs core.audit.view', () => {

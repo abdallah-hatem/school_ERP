@@ -127,7 +127,7 @@ describe('Application page — the actions each stage offers', () => {
   it('without the manage permission: no actions, and why', () => {
     renderPage(application(), sessionWithout('recruitment.applications.manage'));
     expect(screen.queryByTestId('stage-actions')).toBeNull();
-    expect(screen.getByText('You can read this application; moving it needs the manage permission.')).toBeTruthy();
+    expect(screen.getByText('You can read this application; moving it needs the “Manage applications” permission.')).toBeTruthy();
   });
 
   it('without Settings → edit: no Delete now at all', () => {
@@ -334,6 +334,6 @@ describe('Application page — ratings', () => {
   it('without the review permission: read only, with why', () => {
     renderPage(application(), sessionWithout('recruitment.applications.review'));
     expect(screen.queryByRole('button', { name: '1 star' })).toBeNull();
-    expect(screen.getByText('Rating needs the review permission.')).toBeTruthy();
+    expect(screen.getByText('Rating needs the “Review applications” permission.')).toBeTruthy();
   });
 });

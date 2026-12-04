@@ -241,7 +241,7 @@
         "jobTitle": "Not shown on the website. Filled in on the employee record when someone is hired.",
         "openings": "1 to 50. The website shows it (“2 openings”).",
         "deadline": "The last day applications are accepted, until 11:59 PM school time. Empty: open until you close it.",
-        "hiddenItem": "Hidden in its list since — kept on this job. A new choice must be a shown one.",
+        "hiddenItem": "Hidden from new choices; kept on this job.",
         "bullets": "Plain text. Leave an empty line between paragraphs, and start a line with “- ” to make it a bullet.",
         "descriptions": "A description in English or Arabic is needed to publish; the website shows the other language’s text where one is missing.",
         "deadlinePassedOpen": "This deadline has passed: the job no longer takes applications. Close it, or pick today or a later day."
@@ -361,7 +361,7 @@
       "lastStatusChange": "Last status change",
       "byAt": "{name} · {when}",
       "system": "System",
-      "publicId": "Website id",
+      "publicId": "Website ID",
       "inEnglish": "In English",
       "inArabic": "In Arabic"
     }
@@ -426,7 +426,7 @@
         "many": "{count} selected",
         "other": "{count} selected"
       },
-      "acrossPages": "Ticks stay as you move between pages.",
+      "acrossPages": "The selection stays as you move between pages.",
       "clear": "Clear selection",
       "reject": "Reject selected",
       "tooMany": {
@@ -556,7 +556,7 @@
       "docx": "Word",
       "kb": "{size} KB",
       "mb": "{size} MB",
-      "recorded": "Each opening is recorded in the History.",
+      "recorded": "Every time it’s opened is recorded in the History.",
       "none": "No CV"
     },
     "stageLine": {
@@ -634,7 +634,7 @@
       "withdraw": "Mark withdrawn",
       "reopen": "Reopen",
       "deleteNow": "Delete now",
-      "readOnly": "You can read this application; moving it needs the manage permission."
+      "readOnly": "You can read this application; moving it needs the “Manage applications” permission."
     },
     "reasons": {
       "archived": "The job is archived — its applications are read-only.",
@@ -654,7 +654,7 @@
       "withdrawTitle": "Mark {reference} withdrawn?",
       "withdrawBody": "Record that the applicant withdrew (by phone or in person). You can reopen it later.",
       "reopenTitle": "Reopen {reference}?",
-      "reopenBody": "It goes back to {stage}, the stage it left, and its deletion clock stops.",
+      "reopenBody": "It goes back to {stage}, the stage it left, and its deletion count stops until it is rejected or withdrawn again.",
       "hiredTitle": "Mark {reference} hired?",
       "hiredBody": "Then create the employee record from it. Until that record exists you can move it back to offer."
     },
@@ -698,7 +698,7 @@
       "submit": "Add note",
       "by": "{name} · {when}",
       "appendOnly": "Notes stay as written: they can’t be edited or deleted.",
-      "readOnly": "Adding notes needs the review permission.",
+      "readOnly": "Adding notes needs the “Review applications” permission.",
       "tooLong": "Up to 2,000 characters."
     },
     "rating": {
@@ -722,7 +722,7 @@
         "other": "from {count} people"
       },
       "items": "Everyone’s ratings",
-      "readOnly": "Rating needs the review permission."
+      "readOnly": "Rating needs the “Review applications” permission."
     },
     "others": {
       "empty": "No other applications by this applicant.",

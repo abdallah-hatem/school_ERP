@@ -280,3 +280,27 @@ describe('Job form — an archived job', () => {
     expect((screen.getByRole('textbox', { name: /^Title in English/ }) as HTMLInputElement).disabled).toBe(true);
   });
 });
+
+describe('Job form — the edit skeleton takes the job’s shape (plan T14)', () => {
+  afterEach(cleanup);
+
+  it('draws as many empty questions as the job has, locked when it is, and that status’s bar', () => {
+    renderRecruitment(
+      <JobForm basePath="/en/recruitment/jobs" today={TODAY} skeleton={{ status: JobStatus.OPEN, questions: 2, questionsLocked: true }} />,
+    );
+    expect(screen.getAllByTestId('job-question')).toHaveLength(2);
+    expect(screen.getByTestId('questions-locked')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Add question' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeTruthy();
+    for (const input of screen.getAllByRole('textbox', { name: /^Question in English/ })) {
+      expect((input as HTMLInputElement).value).toBe('');
+    }
+    cleanup();
+
+    renderRecruitment(
+      <JobForm basePath="/en/recruitment/jobs" today={TODAY} skeleton={{ status: JobStatus.DRAFT, questions: 0, questionsLocked: false }} />,
+    );
+    expect(screen.queryAllByTestId('job-question')).toHaveLength(0);
+    expect(screen.queryByTestId('questions-locked')).toBeNull();
+  });
+});

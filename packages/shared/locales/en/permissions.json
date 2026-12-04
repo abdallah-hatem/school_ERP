@@ -237,7 +237,7 @@
       "settings": {
         "edit": {
           "label": "Edit recruitment settings",
-          "description": "Change the privacy notice, the careers intro, how long applications are kept, the submission limits and the human check; with Manage applications, delete an application at once."
+          "description": "Change the privacy notice, the careers intro, how long applications are kept, the spam limits and the anti-robot check; with Manage applications, delete an application at once."
         }
       }
     },
