@@ -25,7 +25,8 @@ export async function readWithin(
     timedOut = true;
     cancel();
   };
-  const deadline = deadlineMs !== undefined ? setTimeout(stop, deadlineMs) : undefined;
+  const deadline = deadlineMs !== undefined ? AbortSignal.timeout(deadlineMs) : null;
+  deadline?.addEventListener('abort', stop, { once: true });
   let idle: ReturnType<typeof setTimeout> | undefined;
   const armIdle = () => {
     if (idleMs === undefined) return;
@@ -37,9 +38,9 @@ export async function readWithin(
   try {
     armIdle();
     for (;;) {
-      if (timedOut) return { ok: false, reason: 'timeout' };
+      if (timedOut || deadline?.aborted) return { ok: false, reason: 'timeout' };
       const { done, value } = await reader.read();
-      if (timedOut) return { ok: false, reason: 'timeout' };
+      if (timedOut || deadline?.aborted) return { ok: false, reason: 'timeout' };
       if (done) break;
       size += value.byteLength;
       if (size > limit) {
@@ -53,7 +54,7 @@ export async function readWithin(
     // A cancelled or broken stream: a timer's, or the sender went away.
     return { ok: false, reason: 'timeout' };
   } finally {
-    clearTimeout(deadline);
+    deadline?.removeEventListener('abort', stop);
     clearTimeout(idle);
   }
   const out = new Uint8Array(size);
