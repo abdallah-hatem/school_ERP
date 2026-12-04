@@ -1035,8 +1035,11 @@ phase live in `docs/build-log/`.
   T19: one `privacyPath`, the consent links to `/<lang>/privacy`.
 - 2026-12-04 — **Wave complete** (T14, T18, T19). Left in the plan: T20 deploy, T21 CAPTCHA (only if
   asked), T22 demo dry run.
+- 2026-12-04 — **T21 (CAPTCHA / ALTCHA) set aside** (owner: "forget altcha now"). The site relies on
+  the form token, honeypot, time check and rate limits. T22 (demo script + dry run) started.
 
 ## Next up
+- **CAPTCHA switch does nothing (T21 set aside):** Settings → Recruitment still shows "Turn on a hidden anti-robot check". Hide it (or mark it "coming later") until T21 is built, so HR isn't misled.
 - **ERP image (T20):** `deploy/docker/Dockerfile.web` doesn't exist yet and `apps/web` isn't `output: 'standalone'`; ARCHITECTURE already lists it. Build it like `Dockerfile.website` (compiled output only, no source, tests or source maps).
 - Move the careers plain-text rules (`apps/website` + `apps/web` `job-text.ts`) into `packages/shared` (from #394).
 
