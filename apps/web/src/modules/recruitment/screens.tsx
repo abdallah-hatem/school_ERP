@@ -75,13 +75,15 @@ const loadJob = cache((id: Uuid) => GET_JOB(id));
 const ERROR_CODES = new Set<string>(Object.values(ErrorCode));
 
 /**
- * Server: the edit route's layout. It reads the job's status first, so the route's loading
- * skeleton draws that status's action bar (a draft's or a published job's). A job it can't read
+ * Server: the edit route's layout. It reads the job first, so the route's loading skeleton draws
+ * that status's action bar (a draft's or a published job's) and as many questions as it has. A job it can't read
  * leaves the status unknown; the page then answers (not found, or the error screen).
  */
 export async function EditJobLayout({ id, children }: { id: Uuid; children: ReactNode }) {
   const res = await loadJob(id);
-  return <JobStatusProvider status={res.success ? res.data?.status : undefined}>{children}</JobStatusProvider>;
+  const job = res.success ? res.data : undefined;
+  const shape = job ? { status: job.status, questions: job.questions.length, questionsLocked: job.questionsLocked } : undefined;
+  return <JobStatusProvider shape={shape}>{children}</JobStatusProvider>;
 }
 
 /** Server: a job's form. Outside the viewer's scope (or gone) the API answers 404 → not found (§2). */

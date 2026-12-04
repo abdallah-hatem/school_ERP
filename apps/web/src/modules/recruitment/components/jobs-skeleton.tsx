@@ -1,7 +1,7 @@
 'use client';
 
 import { JobStatus, schoolDayOf } from '@school-erp/shared';
-import { useEditedJobStatus } from './job-status-context';
+import { useEditedJobShape } from './job-status-context';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { PageHeader } from '@/shared/components/layout/page-header';
 import { SkeletonMask, SkeletonPill, SkeletonProse } from '@/shared/components/ui/skeleton';
@@ -46,16 +46,17 @@ function MaskedForm() {
   const { t, locale } = useTranslation();
   const basePath = `/${locale}/recruitment/jobs`;
   const editing = usePathname()?.endsWith('/edit') ?? false;
-  // The edit route's layout read the job's status: the bar and the pill take its shape.
-  const known = useEditedJobStatus();
-  const status = editing ? (known ?? JobStatus.DRAFT) : undefined;
+  // The edit route's layout read the job: the bar, the pill and the questions take its shape.
+  const shape = useEditedJobShape();
+  const known = editing ? shape : undefined;
+  const status = editing ? (known?.status ?? JobStatus.DRAFT) : undefined;
   const title = editing ? t('recruitment.jobs.form.editTitle') : t('recruitment.jobs.form.newTitle');
   return (
     <SkeletonMask>
       <JobForm
         basePath={basePath}
         today={schoolDayOf(new Date())}
-        skeletonStatus={status}
+        skeleton={status ? { status, questions: known?.questions ?? 0, questionsLocked: known?.questionsLocked ?? false } : undefined}
         header={
           <PageHeader
             title={title}

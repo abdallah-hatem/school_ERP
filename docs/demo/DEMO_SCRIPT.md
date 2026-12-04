@@ -49,8 +49,9 @@ Before the demo, on the demo database:
   axis labels sit on the right, digits stay Latin. ✔ Signed in as the HR manager alone: the
   dashboard has no charts and no switch.
 - The menu is grouped by module, in this order: Dashboard; School (المدرسة — Students, Academics,
-  Attendance, Exams & grades, all marked "Soon"); HR (Employees, Penalties, Lateness, Payroll, then
-  Leave & permissions marked "Soon"); Accounting (Approved pay — "الرواتب المعتمدة" in Arabic; its
+  Attendance, Exams & grades, all marked "Soon"); HR (Employees, Contracts, Penalties, Lateness,
+  Payroll, Recruitment — "التوظيف" in Arabic, opening the jobs list — then Leave & permissions marked
+  "Soon"); Accounting (Approved pay — "الرواتب المعتمدة" in Arabic; its
   page is titled Approved payroll — Payroll taxes, then Fees marked "Soon"); Transport and Parent
   portal marked "Soon"; Administration (Settings, Activity, Users, Roles). The "Soon" rows are dimmed
   and do nothing when tapped — they show where the coming modules will live. The bell sits in the
