@@ -1,7 +1,7 @@
 import type { PrismaClient } from '@prisma/client';
 import { SEED_ADMIN_EMAIL, SEED_ADMIN_ROLES, SYSTEM_ADMIN_ROLE } from '@school-erp/shared';
 import { hashPassword, normalizeEmail } from '../../src/common/utils/password.util';
-import { STAGE_HEADS } from './data/november';
+import { STAGE_HEADS } from './data/demo-month';
 
 /** Shortest password the seed accepts for the HR admin. */
 const MIN_PASSWORD_LENGTH = 12;

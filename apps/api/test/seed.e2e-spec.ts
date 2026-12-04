@@ -2,20 +2,26 @@
  * T16 — the demo seed, run twice against the e2e database. One test per planned edge case
  * (plan → "### T16") plus the full flow. Uses the local client data when the git-ignored
  * `prisma/seed-data.local/` exists, else the generic fallback (CI).
+ *
+ * The seed follows the day it runs on (`prisma/seed/data/calendar.ts`): every run here is for
+ * `TODAY` (today, on the school's clock), and the expected months come from the same calendar, so
+ * the spec passes on any day of any month.
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { ErrorCode, PayrollFlag, SEED_ADMIN_EMAIL } from '@school-erp/shared';
+import { ErrorCode, PayrollFlag, SEED_ADMIN_EMAIL, shiftMonth } from '@school-erp/shared';
 import { assertCatalogue, loadSeedData } from '../prisma/seed/data/load';
-import { ADJUSTMENTS, DEMO_MONTH, LATENESS, PENALTIES } from '../prisma/seed/data/november';
+import { demoCalendar, FIRST_DEMO_DAY, seedToday } from '../prisma/seed/data/calendar';
+import { ADJUSTMENTS, LATENESS, PENALTIES } from '../prisma/seed/data/demo-month';
 import { EMPLOYEES } from '../prisma/seed/data/employees';
 import { HISTORY_MONTHS } from '../prisma/seed/data/history';
 import { DEMO_JOB } from '../prisma/seed/data/recruitment';
 import { runSeed } from '../prisma/seed/run';
 import { AppModule } from '../src/app.module';
+import { monthDateRange } from '../src/common/utils/dates.util';
 import { FileStorageService, SettingsService } from '../src/core/settings';
 import { DatabaseService } from '../src/database/database.service';
 import { PayrollService, PenaltyActionsService, PenaltyCatalogueService } from '../src/modules/hr';
@@ -25,6 +31,10 @@ import { ACTION_ID } from './helpers/penalty-actions';
 
 const REPO_ROOT = resolve(__dirname, '..', '..', '..');
 const data = loadSeedData();
+/** The day every seed run here is for, and the months it fills. */
+const TODAY = seedToday({});
+const calendar = demoCalendar(TODAY);
+const DEMO_MONTH = calendar.demoMonth;
 
 /** The seed's recruitment job and its applications (they hold the stages, departments and admin). */
 async function wipeRecruitment(db: DatabaseService, files: FileStorageService): Promise<void> {
@@ -131,7 +141,7 @@ describe('Seed (e2e)', () => {
     db = app.get(DatabaseService);
     await wipe(db, app.get(FileStorageService));
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
-    await runSeed({ app });
+    await runSeed({ app, today: TODAY });
     first = await snapshot(db);
   }, 120_000);
 
@@ -143,7 +153,7 @@ describe('Seed (e2e)', () => {
   });
 
   it('Seed run twice → no duplicate employees or admin; codes not reused', async () => {
-    await runSeed({ app });
+    await runSeed({ app, today: TODAY });
     const second = await snapshot(db);
 
     expect(second).toEqual(first);
@@ -167,7 +177,7 @@ describe('Seed (e2e)', () => {
       data: { deletedAt: new Date(), fullName: null, email: null, emailNorm: null, phone: null, phoneNorm: null },
     });
     try {
-      await runSeed({ app });
+      await runSeed({ app, today: TODAY });
       expect(await db.recruitmentJob.count()).toBe(1);
       expect(await db.recruitmentApplication.count()).toBe(6);
     } finally {
@@ -180,7 +190,7 @@ describe('Seed (e2e)', () => {
     expect(await db.penaltyAction.count({ where: { code: { not: null } } })).toBe(10);
     await actions.update(ACTION_ID.WARNING, { nameEn: 'Written warning', isActive: false }, null);
     try {
-      await runSeed({ app });
+      await runSeed({ app, today: TODAY });
       const warning = await db.penaltyAction.findUniqueOrThrow({ where: { id: ACTION_ID.WARNING }, select: { nameEn: true, isActive: true } });
       expect(warning).toEqual({ nameEn: 'Written warning', isActive: false });
       expect(await db.penaltyAction.count({ where: { code: { not: null } } })).toBe(10);
@@ -214,7 +224,7 @@ describe('Seed (e2e)', () => {
     expect(withPhoto).toHaveLength(1);
     expect(withPhoto[0]).toMatchObject({ nameEn: EMPLOYEES[0].nameEn, gender: 'MALE' });
     expect(withPhoto[0].photoUrl).toMatch(/^\/files\/employee-photos\/.+\.jpg$/);
-    await runSeed({ app });
+    await runSeed({ app, today: TODAY });
     const again = await db.employee.findMany({ where: { photoUrl: { not: null } }, select: { photoUrl: true } });
     expect(again).toEqual([{ photoUrl: withPhoto[0].photoUrl }]);
   }, 120_000);
@@ -240,7 +250,7 @@ describe('Seed (e2e)', () => {
       null,
     );
 
-    await runSeed({ app });
+    await runSeed({ app, today: TODAY });
 
     const after = await db.violation.findUniqueOrThrow({
       where: { id: violation.id },
@@ -336,7 +346,37 @@ describe('Seed (e2e)', () => {
     expect(sameDay.map((r) => r.level)).toEqual([1, 2]);
   });
 
-  it('The seeded November run recalculates with penalty, lateness and adjustment lines, and PENDING_PENALTIES where penalties are pending', async () => {
+  it('Seeding again later in the same month (the calendar may place the days differently) creates nothing', async () => {
+    // A day of the same period: the month's last day, or — while the demo month is last month (the
+    // first days of a month) — the last of those days.
+    const [y, m] = TODAY.split('-').map(Number) as [number, number];
+    const later =
+      DEMO_MONTH === TODAY.slice(0, 7)
+        ? new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10)
+        : `${TODAY.slice(0, 7)}-0${FIRST_DEMO_DAY - 1}`;
+    const summary = await runSeed({ app, today: later });
+    expect(summary).toMatchObject({ month: DEMO_MONTH, monthSeeded: true });
+    expect(await snapshot(db)).toEqual(first);
+  }, 120_000);
+
+  it('A database seeded for another month is refused before any write, naming what to do', async () => {
+    const nextPeriod = `${shiftMonth(DEMO_MONTH, 2)}-15`;
+    const pastPeriod = `${shiftMonth(DEMO_MONTH, -8)}-15`;
+    for (const today of [nextPeriod, pastPeriod]) {
+      await expect(runSeed({ app, today })).rejects.toThrow(/seeded for another month[\s\S]*Seed a fresh database/);
+    }
+    expect(await snapshot(db)).toEqual(first);
+  }, 120_000);
+
+  it('The demo month\'s penalties are all in the demo month and never after today', async () => {
+    const records = await db.penaltyRecord.findMany({ where: { date: monthDateRange(DEMO_MONTH) }, select: { date: true } });
+    expect(records).toHaveLength(PENALTIES.length);
+    for (const r of records) expect(r.date.toISOString().slice(0, 10) <= TODAY).toBe(true);
+    // Nothing anywhere after the demo month either.
+    expect(await db.penaltyRecord.count({ where: { date: { gte: monthDateRange(DEMO_MONTH).lt } } })).toBe(0);
+  });
+
+  it('The seeded demo-month run recalculates with penalty, lateness and adjustment lines, and PENDING_PENALTIES where penalties are pending', async () => {
     const run = await db.payrollRun.findUniqueOrThrow({ where: { month: DEMO_MONTH } });
     expect(run.status).toBe('DRAFT');
     const payroll = app.get(PayrollService);
@@ -395,7 +435,7 @@ describe('Seed (e2e)', () => {
     }
   });
 
-  it('full flow: admin, identity, lists, staff, November lateness, penalties and the DRAFT run', async () => {
+  it('full flow: admin, identity, lists, staff, the demo month\'s lateness, penalties and the DRAFT run', async () => {
     const school = await app.get(SettingsService).getSchoolSettings();
     expect(school.nameEn).toBe(data.school.nameEn);
     expect(school.nameAr).toBe(data.school.nameAr);
@@ -429,7 +469,7 @@ describe('Seed (e2e)', () => {
     expect(salaries._max.basicSalary).toBeLessThanOrEqual(2_000_000);
 
     expect(await db.latenessEntry.count({ where: { month: DEMO_MONTH } })).toBe(LATENESS.length);
-    // November's own penalties (the months before it carry approved ones of their own, below).
+    // The demo month's own penalties (the months before it carry approved ones of their own, below).
     const byStatus = await db.penaltyRecord.groupBy({
       by: ['status'],
       where: { date: { gte: new Date(`${DEMO_MONTH}-01T00:00:00Z`) } },
@@ -448,8 +488,10 @@ describe('Seed (e2e)', () => {
     expect(await db.payrollAdjustment.count()).toBe(ADJUSTMENTS.length);
   });
 
-  it('the months before November are approved, with their lateness, penalties and taxes (the dashboard charts)', async () => {
-    const months = HISTORY_MONTHS.map((h) => h.month);
+  it('the six months before the demo month are approved, with their lateness, penalties and taxes (the dashboard charts)', async () => {
+    const months = calendar.historyMonths;
+    expect(months).toHaveLength(HISTORY_MONTHS.length);
+    expect(months[months.length - 1]).toBe(shiftMonth(DEMO_MONTH, -1));
     const runs = await db.payrollRun.findMany({ where: { month: { in: months } }, select: { month: true, status: true } });
     expect(runs.map((r) => r.month).sort()).toEqual([...months].sort());
     expect(runs.every((r) => r.status === 'APPROVED')).toBe(true);
@@ -458,8 +500,10 @@ describe('Seed (e2e)', () => {
     expect(
       await db.penaltyRecord.count({ where: { status: 'APPROVED', date: { lt: new Date(`${DEMO_MONTH}-01T00:00:00Z`) } } }),
     ).toBe(historyPenalties);
-    // November's penalties go to other employees, so their repeat levels are as before.
-    const novemberPeople = new Set(PENALTIES.map((p) => p.employee));
-    expect(HISTORY_MONTHS.flatMap((h) => h.penalties).some(([n]) => novemberPeople.has(n))).toBe(false);
+    // The demo month's penalties go to other employees, so their repeat levels are as written.
+    const demoPeople = new Set(PENALTIES.map((p) => p.employee));
+    expect(HISTORY_MONTHS.flatMap((h) => h.penalties).some(([n]) => demoPeople.has(n))).toBe(false);
+    // Only these seven months have payroll.
+    expect(await db.payrollRun.count()).toBe(months.length + 1);
   });
 });

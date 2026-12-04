@@ -6,8 +6,14 @@ The story we show a school, in order. Each step lists what to do and what must b
 Demo data: the seed (`pnpm --filter api db:seed`) — about 40 employees (one teaches in two stages:
 Mostafa Reda Salem, Primary, also Preparatory), the school's penalty catalogue, a month of penalties
 in every status (Pending stage review, Waiting for HR, Approved, Rejected, Cancelled) and lateness,
-a DRAFT payroll run for that month, and two stage heads who sign in with the admin's password:
-`primary.head@school.local` and `prep.head@school.local`.
+a DRAFT payroll run for that month, the six months before it approved, and two stage heads who sign
+in with the admin's password: `primary.head@school.local` and `prep.head@school.local`.
+**The demo month is the month the seed runs in** (from the 4th; on the 1st–3rd it is last month),
+so this script says "the demo month" and "last month", never a month's name. Its penalties sit on
+days before the seeding day, so today stays free for the penalties recorded in the demo — except
+when seeded on the 4th itself: then Mostafa's two pending penalties and EMP-0014's third Unexcused
+absence are dated today (a "once per day" violation for them today is refused). Seed the demo
+database for the demo day (`SEED_TODAY`, `docs/demo/DRY_RUN.md` → Seeding for a date).
 Recruitment (step 10): one open job, **Mathematics Teacher — Preparatory** (two questions), with six
 made-up applications — two New, one Shortlisted (4 stars and a note), one at Interview (Room 12),
 one at Offer and one Rejected. A seed run on an older demo database adds them once.
@@ -15,7 +21,9 @@ After `prisma migrate deploy` on an older demo database, **run the seed once mor
 `SEED_ADMIN_PASSWORD`): it switches off "once per day" for the violations that repeat in a day,
 marks the managing job titles and stores the principal's photo. It also adds the two same-day
 "Late to class" penalties the old rule refused and recalculates the draft run; nothing else in the
-month changes.
+month changes. That works only in the period the database was seeded for: a database seeded for an
+earlier month (its draft run is not this month's) is **refused, nothing changed** — seed a fresh
+database instead.
 
 Before the demo, on the demo database:
 - **Two more logins** (Administration → Users → Add user): an **HR officer** and an **Accountant**,
@@ -24,7 +32,7 @@ Before the demo, on the demo database:
 - **Two or three employees insured** (employee → Edit → Social insurance: Insured, number, date,
   insured salary) **before the month is approved**, so the Payroll taxes statement has an Insured
   table and an insurance share.
-- **Older demo database** (seeded before 2026-11-30): after `prisma migrate deploy`, run the seed once
+- **Older demo database** (seeded before 2026-11-30, in the same month): after `prisma migrate deploy`, run the seed once
   more — it gives the demo staff their bank details and pays the two security guards in cash
   (the migration alone makes everyone without an account Cash).
 - **The careers website** (`apps/website`) running beside the ERP on the same data, open in a
@@ -44,13 +52,14 @@ Before the demo, on the demo database:
   circle sits in the corner, clear of the label.
 - **Charts** (signed in as the System admin — no other starting role sees them): between the tiles
   and the quick links, Payroll cost, Headcount, Penalties and lateness, Deductions vs net. The seed
-  approves May–October, so there are trends. ✔ The **6 months / 12 months** switch at the top right
-  reloads them in place (a laptop opens on 12, a phone on 6). ✔ Payroll cost: October in full teal
-  with its net printed, earlier months pale, November a gap (still a draft). ✔ Hovering a month — or
+  approves the six months before the demo month, so there are trends. ✔ The **6 months / 12 months**
+  switch at the top right reloads them in place (a laptop opens on 12, a phone on 6). ✔ Payroll
+  cost: last month in full teal with its net printed, earlier months pale, the demo month a gap
+  (still a draft). ✔ Hovering a month — or
   tabbing to a chart and using the arrow keys — shows its figures. ✔ **Table** on any card shows the
   same numbers as a table, **Chart** brings the chart back. ✔ Deductions vs net: net + insurance +
   income tax + penalties = the gross in the card's line, checked by hand against Accounting →
-  Approved payroll for October. ✔ In Arabic the months run right to left (newest on the left), the
+  Approved payroll for last month. ✔ In Arabic the months run right to left (newest on the left), the
   axis labels sit on the right, digits stay Latin. ✔ Signed in as the HR manager alone: the
   dashboard has no charts and no switch.
 - The menu is grouped by module, in this order: Dashboard; School (المدرسة — Students, Academics,
@@ -86,7 +95,8 @@ then to HR.
   approval".
 - As **primary.head@school.local**: ✔ the Preparatory penalty is nowhere in their list, search or
   counts (it isn't their stage), though he is a primary teacher.
-- As prep.head, open the seed's Preparatory penalty waiting for review (Mostafa, 14 Nov) and **Reject** it: ✔
+- As prep.head, open the seed's Preparatory penalty waiting for review (Mostafa's, recorded
+  earlier this month) and **Reject** it: ✔
   Reject stays disabled until a reason is typed; the row then reads **Rejected** with "Reason: …".
   ✔ Whoever recorded it gets "Penalty you recorded was rejected".
 - Back as the admin (HR step): filter **Waiting (stage or HR)**; approve one. ✔ Only now are the
@@ -105,19 +115,21 @@ then to HR.
   ✔ the bell shows "Penalty waiting for your approval" with the employee, violation and level;
   clicking it opens that penalty with **Approve** → approve. ✔ The bell item now reads "Approved by
   …". (Whoever records a penalty isn't notified about it — that is why the HR officer records it.)
-  (Pick a pair with no pending penalty — not the seed's 15 Nov "Late to class" one — or approve
-  that earlier one first: penalties are approved in date order.)
+  (Pick a pair with no pending penalty — not Mostafa's "Late to class", the seed's third one this
+  month is pending — or approve that earlier one first: penalties are approved in date order.)
 - Approve any other penalties of the month still waiting (either step) from the list's row menu —
   a stage review first where there is one (payroll can't be approved while any are waiting). ✔ Where one employee has two pending for the same violation,
   the later one's **Approve** is greyed out with "Approve or cancel the … penalty for this
   violation first."; approve the earlier one, then the later one gets the next level.
 - **A backdated penalty** (before the month is approved): record one for an employee who already has
   approved penalties for that violation, dated **before** them (e.g. EMP-0014, Unexcused absence,
-  5 Nov). ✔ The form lists the approved penalties it would move up ("10 Nov 2026: level 2 → 3, Deduct
-  0.5 day → Deduct 1 day") and says recording changes nothing. Approve it → ✔ the confirmation lists
-  them again and its button reads **Approve and update 2 penalties**; after it, the list shows the
-  new levels and the employee's **History** has a "Raised the level of the penalty …" entry for each
-  (rows: Penalty date, Occurrence, Days, "Raised by approving the penalty dated" 5 Nov 2026).
+  on a day between his first and second absence this month — the seed always leaves one free). ✔ The
+  form lists the approved penalties it would move up ("<his second absence's date>: level 2 → 3,
+  Deduct 0.5 day → Deduct 1 day") and says recording changes nothing. Approve it → ✔ the confirmation
+  lists them again and its button reads **Approve and update 2 penalties**; after it, the list shows
+  the new levels and the employee's **History** has a "Raised the level of the penalty …" entry for
+  each (rows: Penalty date, Occurrence, Days, "Raised by approving the penalty dated" <the day you
+  chose>).
   The draft run then says "Penalties changed since the last calculation" with **Recalculate now**
   (while a penalty of the month is still pending, the pending notice shows first). A date whose
   later penalties sit in an **approved** payroll month is refused under the date, naming the month —
@@ -210,7 +222,8 @@ then to HR.
   only section listed; the rule can be changed. An HR officer opening `?section=accounting` → ✔
   lands on their first section, no error.
 - Still as the Accountant, **Payroll taxes**: the year's twelve months. ✔ The month approved in
-  step 7 shows *Approved* with its gross (so do May–October, approved by the seed); a month HR
+  step 7 shows *Approved* with its gross (so do the six months before it, approved by the seed —
+  those of the same year); a month HR
   hasn't approved shows *Draft in HR* (dashed);
   the rest say there is no payroll or that they haven't started. Open the approved month → the
   statement: ✔ net + insurance share + income tax + martyrs' fund = gross across the top, checked
