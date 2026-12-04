@@ -186,7 +186,8 @@ export class ApplicationIntakeService {
         action: 'recruitment.application.submit',
         entity: { type: AuditEntityType.RECRUITMENT_APPLICATION, id, label: reference },
         before: undefined,
-        after: { job: jobLabel.en, privacyNoticeVersion: value.privacyNoticeVersion },
+        // The job by its two names, so the History reads it in the screen's language (T22 dry run).
+        after: { job: { nameEn: jobLabel.en, nameAr: jobLabel.ar }, privacyNoticeVersion: value.privacyNoticeVersion },
         ...(input.actor !== undefined ? { actor: input.actor } : {}),
       });
       await this.notifyNew(locked, id, { emailNorm: check.emailNorm, phoneNorm: check.phoneNorm }, now);

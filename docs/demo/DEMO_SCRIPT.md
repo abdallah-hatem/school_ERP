@@ -8,6 +8,9 @@ Mostafa Reda Salem, Primary, also Preparatory), the school's penalty catalogue, 
 in every status (Pending stage review, Waiting for HR, Approved, Rejected, Cancelled) and lateness,
 a DRAFT payroll run for that month, and two stage heads who sign in with the admin's password:
 `primary.head@school.local` and `prep.head@school.local`.
+Recruitment (step 10): one open job, **Mathematics Teacher — Preparatory** (two questions), with six
+made-up applications — two New, one Shortlisted (4 stars and a note), one at Interview (Room 12),
+one at Offer and one Rejected. A seed run on an older demo database adds them once.
 After `prisma migrate deploy` on an older demo database, **run the seed once more** (same
 `SEED_ADMIN_PASSWORD`): it switches off "once per day" for the violations that repeat in a day,
 marks the managing job titles and stores the principal's photo. It also adds the two same-day
@@ -24,6 +27,8 @@ Before the demo, on the demo database:
 - **Older demo database** (seeded before 2026-11-30): after `prisma migrate deploy`, run the seed once
   more — it gives the demo staff their bank details and pays the two security guards in cash
   (the migration alone makes everyone without an account Cash).
+- **The careers website** (`apps/website`) running beside the ERP on the same data, open in a
+  second browser window (in Arabic). Have a small PDF CV ready on the laptop and a phone.
 
 ## 1. Sign in
 - Open the app in Arabic (`/ar` — the default language is English). The sign-in page shows the school's logo and name before signing in.
@@ -249,3 +254,39 @@ then to HR.
 - Same app at phone width: top bar with the school name and the menu, drawer navigation, cards
   instead of tables, the payroll tiles readable without long scrolling; the bell opens as a
   full-screen sheet.
+
+## 10. Recruitment — from a job post to a new employee
+
+HR posts a job in the ERP; a candidate applies on the school's careers website (a separate site);
+HR works the application and hires. Two windows: the ERP (as the admin) and the careers website.
+
+- **Post a job.** HR → Recruitment: ✔ the seeded *Mathematics Teacher — Preparatory* is listed Open
+  with its 6 applications; open it → ✔ the stage tabs count New 2, Shortlisted 1, Interview 1,
+  Offer 1, Rejected 1. Back → **New job**: both titles, department *Science*, stage *Primary*, job
+  title *Teacher*, *Full-time*, a short description with "- " lines, **Show preview** (✔ the lines are
+  bullets), **Add question** "Can you start in January?" (answer type *Yes / no*, Required) →
+  **Publish**. ✔ Listed *Open*.
+- **Apply on the website** — `/ar/careers`. ✔ Both jobs, newest first, with department, stage and
+  type; no count of applicants anywhere. Open the new job → **Apply for this job**: name (in Arabic),
+  mobile, email, national ID, the CV (PDF), *Yes* to the question, tick the consent (its
+  **privacy notice** link opens the notice in a new tab) → **Send application**. ✔ The confirmation
+  "we received your application for …; if you're shortlisted we'll contact you by phone or email" —
+  no account, no reference number. Switch to **English** at the top: ✔ the same pages in English.
+- **The notification.** Back in the ERP: ✔ the bell has "New application for <job>" (the job, never
+  the applicant). Click it → ✔ the job's applications on the **New** tab, with the applicant.
+- **Work the application.** Open it: ✔ details, the answer, the CV (**Open CV** — each opening is
+  recorded), the privacy-notice version agreed to. Give **4 stars**, **Add a note** → ✔ both show at
+  once, with your name. **Shortlist** → **Move to interview** (place "Room 12") → **Make offer** →
+  **Mark hired** → ✔ "Hired — employee record not created yet". Its **History** tab: ✔ every step in
+  words (New → Shortlisted …, "Interview place: Set" — never the applicant's name or the text).
+- **Create the employee.** **Create employee record** → ✔ the Add employee form opens filled in:
+  the name (in its language's field), national ID, phone, email, stage *Primary*, department
+  *Science*, job title *Teacher*, *Full-time*. Fill the rest (other-language name, gender, birth
+  date, hire date — not in the future — salary, bank account) → **Save**. ✔ Back on the application:
+  "EMP-… · name · Active", linked to the new employee's profile; **Back to offer** is greyed. The
+  job shows "The opening is filled" with **Close job**.
+- **Privacy.** On the website, the footer's **Privacy notice** (`/ar/privacy`): ✔ the school's notice
+  from Settings → Recruitment, with its version; the 6-month deletion of unsuccessful applications
+  is in it.
+- **Phone:** ✔ the careers list, job page, form and confirmation, and the ERP's application page,
+  all without sideways scrolling.

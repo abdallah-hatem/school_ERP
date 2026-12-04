@@ -87,14 +87,20 @@ const ref = (
 ): JobListRef | null =>
   r ? { id: r.id, nameEn: r.nameEn, nameAr: r.nameAr, isActive: r.isActive } : null;
 
+/** A list item as the History shows it: its two names, never its id (as on an employee's entries). */
+const names = (item: { nameEn: string; nameAr: string } | null) =>
+  item ? { nameEn: item.nameEn, nameAr: item.nameAr } : null;
+
 /** What the audit log keeps of a job: its fields, long texts as fingerprints (spec → Audit). */
 function snapshot(row: JobRow) {
   return {
     titleEn: row.titleEn,
     titleAr: row.titleAr,
-    departmentId: row.departmentId,
-    stageId: row.stageId,
-    jobTitleId: row.jobTitleId,
+    // The department, stage and job title by their two names under their id fields (T22 dry run:
+    // the job's History showed raw ids).
+    departmentId: names(row.department),
+    stageId: names(row.stage),
+    jobTitleId: names(row.jobTitle),
     employmentType: row.employmentType,
     openings: row.openings,
     deadline: isoDay(row.deadline),
@@ -531,7 +537,7 @@ export class JobsService {
       );
       await this.record('recruitment.job.copy', row, undefined, {
         ...snapshot(row),
-        copiedFrom: jobAuditLabel(source).en,
+        copiedFrom: { nameEn: jobAuditLabel(source).en, nameAr: jobAuditLabel(source).ar },
       });
       return this.present(row);
     });

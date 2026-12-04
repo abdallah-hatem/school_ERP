@@ -23,6 +23,7 @@ import {
   PenaltyRecordsService,
 } from '../../src/modules/hr';
 import { seedAdmin, seedStageHeads } from './admin';
+import { seedRecruitment } from './recruitment';
 import { EMPLOYEES, generatedFields } from './data/employees';
 import { levelsOf, loadContractTemplates, loadSeedData } from './data/load';
 import { DEPARTMENTS, EMPLOYEE_GRADE_OF_TITLE, EMPLOYEE_GRADES, JOB_TITLES, NO_STAGE_KEY, STAGES, type SeedListItem } from './data/lists';
@@ -228,6 +229,9 @@ async function seedAll(app: INestApplicationContext): Promise<SeedSummary> {
   const history = await seedHistory(app, db, admin.id, employeeIds, violationIds, stageHeads);
   const monthSeeded = await seedMonth(app, db, admin.id, employeeIds, violationIds, stageHeads, stages);
   // Accounting works each approved month's taxes out after the approval (the outbox): let it finish.
+  await get(DomainEvents).idle();
+  // Recruitment (§12, plan T22): one open job and its applications, for the demo script's section 10.
+  await seedRecruitment(app, { departments, stages, jobTitles }, admin.id);
   await get(DomainEvents).idle();
 
   return {

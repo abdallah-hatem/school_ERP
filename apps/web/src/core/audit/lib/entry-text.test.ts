@@ -225,3 +225,47 @@ describe('actorName: who did it (recruitment T8, scenario 34)', () => {
     expect(actorName({ actor: null }, deps('ar').t)).toBe('النظام');
   });
 });
+
+describe('formatAuditValue: recruitment entries read in words, never codes (T22 dry run)', () => {
+  const value = (field: string, v: unknown, locale: Locale, type: 'recruitment_application' | 'recruitment_job') => {
+    const { t, has } = deps(locale);
+    return formatAuditValue(field, v, t, has, locale, type);
+  };
+
+  it("an application's stage and reasons", () => {
+    expect(value('stage', 'SHORTLISTED', 'en', 'recruitment_application')).toBe('Shortlisted');
+    expect(value('stage', 'HIRED', 'ar', 'recruitment_application')).toBe('تم التعيين');
+    expect(value('decidedFromStage', 'SHORTLISTED', 'ar', 'recruitment_application')).toBe('القائمة المختصرة');
+    expect(value('rejectionReason', 'NOT_A_FIT', 'ar', 'recruitment_application')).toBe('غير مناسب');
+    expect(value('rejectionReason', 'NOT_A_FIT', 'en', 'recruitment_application')).toBe('Not a fit');
+    expect(value('deletionReason', 'APPLICANT_REQUEST', 'en', 'recruitment_application')).toBe('The applicant’s request');
+  });
+
+  it("a job's status, how it closed and its employment type", () => {
+    expect(value('status', 'OPEN', 'en', 'recruitment_job')).toBe('Open');
+    expect(value('status', 'DRAFT', 'ar', 'recruitment_job')).toBe('مسودة');
+    expect(value('employmentType', 'FULL_TIME', 'ar', 'recruitment_job')).toBe('دوام كامل');
+    expect(value('employmentType', 'FULL_TIME', 'en', 'recruitment_job')).toBe('Full-time');
+  });
+
+  it('the marks for text the log never keeps', () => {
+    expect(value('interviewPlace', 'set', 'en', 'recruitment_application')).toBe('Set');
+    expect(value('interviewPlace', 'changed', 'en', 'recruitment_application')).toBe('Changed');
+    expect(value('interviewAt', 'set', 'ar', 'recruitment_application')).toBe('حُدِّد');
+    expect(value('interviewPlace', 'changed', 'ar', 'recruitment_application')).toBe('تغيّر');
+    expect(value('rejectionNote', 'added', 'ar', 'recruitment_application')).toBe('أُضيفت');
+    expect(value('deletionNote', 'added', 'en', 'recruitment_application')).toBe('Added');
+    expect(value('descriptionEn', '#0123456789ab', 'en', 'recruitment_job')).toBe('Text (not kept in the log)');
+    expect(value('requirementsAr', '#0123456789ab', 'ar', 'recruitment_job')).toBe('نص (لا يُحفظ في السجل)');
+  });
+
+  it("leaves another record's fields alone", () => {
+    expect(value('titleEn', 'Set', 'en', 'recruitment_job')).toBe('Set');
+    // Only the fields that hold a mark or a fingerprint read as one: a title "set" or "#…" stays as typed.
+    expect(value('titleEn', 'set', 'en', 'recruitment_job')).toBe('set');
+    expect(value('titleAr', '#0123456789ab', 'ar', 'recruitment_job')).toBe('#0123456789ab');
+    expect(value('reference', 'added', 'en', 'recruitment_application')).toBe('added');
+    const { t, has } = deps('en');
+    expect(formatAuditValue('stage', 'NEW', t, has, 'en', 'employee')).toBe('NEW');
+  });
+});
