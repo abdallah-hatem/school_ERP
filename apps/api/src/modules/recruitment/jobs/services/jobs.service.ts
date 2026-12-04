@@ -537,7 +537,7 @@ export class JobsService {
       );
       await this.record('recruitment.job.copy', row, undefined, {
         ...snapshot(row),
-        copiedFrom: jobAuditLabel(source).en,
+        copiedFrom: { nameEn: jobAuditLabel(source).en, nameAr: jobAuditLabel(source).ar },
       });
       return this.present(row);
     });

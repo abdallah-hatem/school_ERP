@@ -10,6 +10,11 @@ import type { DepartmentKey, JobTitleKey, StageKey } from './lists';
  */
 
 export const DEMO_JOB = {
+  /**
+   * The seed's key for the job: its public id (the website's address), fixed instead of random, so
+   * a re-run finds the job even after HR renamed it. Looks like any other job's (8 letters/digits).
+   */
+  publicId: 'm7k2q9xd',
   titleEn: 'Mathematics Teacher — Preparatory',
   titleAr: 'معلم/ة رياضيات — المرحلة الإعدادية',
   stage: 'prep' as StageKey,
@@ -46,6 +51,12 @@ export const DEMO_JOB = {
 } as const;
 
 export interface SeedApplicant {
+  /**
+   * The seed's key for the application: the website's submission id it comes in with (G-26), kept
+   * with the application for good — also once it is deleted or anonymised — so a re-run never sends
+   * the applicant again.
+   */
+  submissionId: string;
   fullName: string;
   /** The name printed on the generated CV (Latin: the PDF's built-in font has no Arabic). */
   cvName: string;
@@ -69,6 +80,7 @@ export const DEMO_APPLICANTS: readonly SeedApplicant[] = [
     fullName: 'Nour Hassan Ali',
     cvName: 'Nour Hassan Ali',
     email: 'nour.hassan@example.com',
+    submissionId: '5eed7220-0000-4000-8000-000000000101',
     phone: '01110000101',
     language: 'en',
     answers: ['3', true],
@@ -78,6 +90,7 @@ export const DEMO_APPLICANTS: readonly SeedApplicant[] = [
     fullName: 'منى عبد الرحمن سالم',
     cvName: 'Mona Abdelrahman Salem',
     email: 'mona.salem@example.com',
+    submissionId: '5eed7220-0000-4000-8000-000000000102',
     phone: '01110000102',
     language: 'ar',
     answers: ['٥', true],
@@ -87,6 +100,7 @@ export const DEMO_APPLICANTS: readonly SeedApplicant[] = [
     fullName: 'Salma Fathy Ibrahim',
     cvName: 'Salma Fathy Ibrahim',
     email: 'salma.fathy@example.com',
+    submissionId: '5eed7220-0000-4000-8000-000000000103',
     phone: '01110000103',
     language: 'en',
     answers: ['4', true],
@@ -98,6 +112,7 @@ export const DEMO_APPLICANTS: readonly SeedApplicant[] = [
     fullName: 'عمر سعيد خليل',
     cvName: 'Omar Said Khalil',
     email: 'omar.khalil@example.com',
+    submissionId: '5eed7220-0000-4000-8000-000000000104',
     phone: '01110000104',
     language: 'ar',
     answers: ['7', true],
@@ -109,6 +124,7 @@ export const DEMO_APPLICANTS: readonly SeedApplicant[] = [
     fullName: 'Heba Mahmoud Younis',
     cvName: 'Heba Mahmoud Younis',
     email: 'heba.younis@example.com',
+    submissionId: '5eed7220-0000-4000-8000-000000000105',
     phone: '01110000105',
     language: 'en',
     answers: ['6', false],
@@ -120,6 +136,7 @@ export const DEMO_APPLICANTS: readonly SeedApplicant[] = [
     fullName: 'Youssef Tarek Nabil',
     cvName: 'Youssef Tarek Nabil',
     email: 'youssef.nabil@example.com',
+    submissionId: '5eed7220-0000-4000-8000-000000000106',
     phone: '01110000106',
     language: 'en',
     answers: ['1', null],

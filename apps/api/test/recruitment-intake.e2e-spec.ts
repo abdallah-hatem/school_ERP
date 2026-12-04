@@ -258,6 +258,10 @@ describe('Recruitment intake (e2e)', () => {
       const text = JSON.stringify({ entityLabel, entityLabelAr, changes, actorName });
       for (const personal of ['Nour', 'nour@mail', '0100123', '+20100', 'love teaching']) expect(text).not.toContain(personal);
       expect(text).toContain(String(notice));
+      // The job by its two names, so the History reads it in the screen's language (T22).
+      expect(changes).toEqual(
+        expect.arrayContaining([{ field: 'job', before: null, after: { nameEn: job.titleEn, nameAr: job.titleAr } }]),
+      );
     });
 
     it('references are gapless and in order: a refused submission takes no number', async () => {

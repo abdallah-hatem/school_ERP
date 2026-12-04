@@ -502,6 +502,22 @@ describe('JobsService — edit', () => {
     expect(after.descriptionEn).toMatch(/^#[0-9a-f]{12}$/);
     expect(JSON.stringify(recorded)).not.toContain('long description');
   });
+
+  it('the department, stage and job title are recorded by their two names, never their ids (T22)', async () => {
+    const { service, recorded } = setup({
+      job: row({ jobTitleId: 'jt-1', jobTitle: { id: 'jt-1', nameEn: 'Teacher', nameAr: 'معلم', isActive: true } }),
+    });
+    await service.update('job-1', { openings: 2 });
+    for (const side of [recorded[0].before, recorded[0].after] as Record<string, unknown>[]) {
+      expect(side).toMatchObject({
+        departmentId: { nameEn: 'Teaching', nameAr: 'التدريس' },
+        stageId: { nameEn: 'Primary', nameAr: 'ابتدائي' },
+        jobTitleId: { nameEn: 'Teacher', nameAr: 'معلم' },
+      });
+    }
+    expect(JSON.stringify(recorded[0])).not.toContain(DEPT);
+    expect(JSON.stringify(recorded[0])).not.toContain(PRIMARY);
+  });
 });
 
 describe('JobsService — hidden list items (G-20)', () => {
@@ -600,7 +616,7 @@ describe('JobsService — delete and copy', () => {
       ]);
       expect(recorded[0]).toMatchObject({
         action: 'recruitment.job.copy',
-        after: expect.objectContaining({ copiedFrom: 'Maths teacher' }),
+        after: expect.objectContaining({ copiedFrom: { nameEn: 'Maths teacher', nameAr: 'مدرس رياضيات' } }),
       });
     }
   });

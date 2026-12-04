@@ -28,7 +28,7 @@ const data = loadSeedData();
 
 /** The seed's recruitment job and its applications (they hold the stages, departments and admin). */
 async function wipeRecruitment(db: DatabaseService, files: FileStorageService): Promise<void> {
-  const jobs = (await db.recruitmentJob.findMany({ where: { titleEn: DEMO_JOB.titleEn }, select: { id: true } })).map((j) => j.id);
+  const jobs = (await db.recruitmentJob.findMany({ where: { publicId: DEMO_JOB.publicId }, select: { id: true } })).map((j) => j.id);
   const apps = await db.recruitmentApplication.findMany({ where: { jobId: { in: jobs } }, select: { id: true, cvUrl: true } });
   for (const a of apps) if (a.cvUrl) await files.remove(a.cvUrl);
   const ids = apps.map((a) => a.id);
@@ -36,7 +36,10 @@ async function wipeRecruitment(db: DatabaseService, files: FileStorageService): 
   await db.recruitmentApplicationNote.deleteMany({ where: { applicationId: { in: ids } } });
   await db.recruitmentApplicationRating.deleteMany({ where: { applicationId: { in: ids } } });
   await db.recruitmentApplication.deleteMany({ where: { id: { in: ids } } });
-  await db.notification.deleteMany({ where: { type: { startsWith: 'recruitment.' } } });
+  // Only the seed's own: the "new applications" notifications about its job.
+  await db.notification.deleteMany({
+    where: { type: { startsWith: 'recruitment.' }, items: { some: { entityId: { in: jobs } } } },
+  });
   await db.recruitmentJob.deleteMany({ where: { id: { in: jobs } } });
 }
 
@@ -83,6 +86,14 @@ async function snapshot(db: DatabaseService) {
     db.employee.findMany({ select: { code: true }, orderBy: { code: 'asc' } }),
     db.counter.findUnique({ where: { name: 'employee_code' } }),
   ]);
+  // Recruitment (T22): the demo job, its applications by stage, and the admin's stars and notes.
+  const [recruitmentJobs, applications, notes, ratings, byStage] = await Promise.all([
+    db.recruitmentJob.count(),
+    db.recruitmentApplication.count(),
+    db.recruitmentApplicationNote.count(),
+    db.recruitmentApplicationRating.count(),
+    db.recruitmentApplication.groupBy({ by: ['stage'], _count: true }),
+  ]);
   return {
     counts: {
       users,
@@ -98,7 +109,12 @@ async function snapshot(db: DatabaseService) {
       lateness,
       runs,
       adjustments,
+      recruitmentJobs,
+      applications,
+      notes,
+      ratings,
     },
+    applicationStages: Object.fromEntries(byStage.map((s) => [s.stage, s._count])),
     codes: codes.map((c) => c.code),
     counter: counter?.value ?? 0,
   };
@@ -136,6 +152,27 @@ describe('Seed (e2e)', () => {
     // The counter never advanced on the second run: no code was handed out and thrown away.
     expect(second.counter).toBe(first.counter);
     expect(new Set(second.codes).size).toBe(second.codes.length);
+    // Recruitment: one job, six applications in the demo's spread, three stars and two notes — once.
+    expect(second.counts).toMatchObject({ recruitmentJobs: 1, applications: 6, notes: 2, ratings: 3 });
+    expect(second.applicationStages).toEqual({ NEW: 2, SHORTLISTED: 1, INTERVIEW: 1, OFFER: 1, REJECTED: 1 });
+  }, 120_000);
+
+  it('Recruitment (T22): a demo applicant HR deleted, and the job renamed, are not seeded again', async () => {
+    const job = await db.recruitmentJob.findUniqueOrThrow({ where: { publicId: DEMO_JOB.publicId } });
+    const [gone] = await db.recruitmentApplication.findMany({ where: { jobId: job.id, stage: 'REJECTED' } });
+    await db.recruitmentJob.update({ where: { id: job.id }, data: { titleEn: 'Maths teacher (renamed)' } });
+    // As Delete now leaves it: the record cleared, the row kept.
+    await db.recruitmentApplication.update({
+      where: { id: gone.id },
+      data: { deletedAt: new Date(), fullName: null, email: null, emailNorm: null, phone: null, phoneNorm: null },
+    });
+    try {
+      await runSeed({ app });
+      expect(await db.recruitmentJob.count()).toBe(1);
+      expect(await db.recruitmentApplication.count()).toBe(6);
+    } finally {
+      await db.recruitmentJob.update({ where: { id: job.id }, data: { titleEn: job.titleEn } });
+    }
   }, 120_000);
 
   it('S68 (seed twice, school renames kept) + edge case 27: seed run twice, or after the school renamed "Warning" → the ten are ensured by code, never renamed back', async () => {
