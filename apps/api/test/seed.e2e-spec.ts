@@ -13,9 +13,10 @@ import { assertCatalogue, loadSeedData } from '../prisma/seed/data/load';
 import { ADJUSTMENTS, DEMO_MONTH, LATENESS, PENALTIES } from '../prisma/seed/data/november';
 import { EMPLOYEES } from '../prisma/seed/data/employees';
 import { HISTORY_MONTHS } from '../prisma/seed/data/history';
+import { DEMO_JOB } from '../prisma/seed/data/recruitment';
 import { runSeed } from '../prisma/seed/run';
 import { AppModule } from '../src/app.module';
-import { SettingsService } from '../src/core/settings';
+import { FileStorageService, SettingsService } from '../src/core/settings';
 import { DatabaseService } from '../src/database/database.service';
 import { PayrollService, PenaltyActionsService, PenaltyCatalogueService } from '../src/modules/hr';
 import { countPriorInWindow, penaltyLevel } from '../src/modules/hr/domain';
@@ -25,8 +26,23 @@ import { ACTION_ID } from './helpers/penalty-actions';
 const REPO_ROOT = resolve(__dirname, '..', '..', '..');
 const data = loadSeedData();
 
+/** The seed's recruitment job and its applications (they hold the stages, departments and admin). */
+async function wipeRecruitment(db: DatabaseService, files: FileStorageService): Promise<void> {
+  const jobs = (await db.recruitmentJob.findMany({ where: { titleEn: DEMO_JOB.titleEn }, select: { id: true } })).map((j) => j.id);
+  const apps = await db.recruitmentApplication.findMany({ where: { jobId: { in: jobs } }, select: { id: true, cvUrl: true } });
+  for (const a of apps) if (a.cvUrl) await files.remove(a.cvUrl);
+  const ids = apps.map((a) => a.id);
+  await db.recruitmentApplicationAnswer.deleteMany({ where: { applicationId: { in: ids } } });
+  await db.recruitmentApplicationNote.deleteMany({ where: { applicationId: { in: ids } } });
+  await db.recruitmentApplicationRating.deleteMany({ where: { applicationId: { in: ids } } });
+  await db.recruitmentApplication.deleteMany({ where: { id: { in: ids } } });
+  await db.notification.deleteMany({ where: { type: { startsWith: 'recruitment.' } } });
+  await db.recruitmentJob.deleteMany({ where: { id: { in: jobs } } });
+}
+
 /** Empties every table the seed writes (this is an `_e2e` database — setup-env checks). */
-async function wipe(db: DatabaseService): Promise<void> {
+async function wipe(db: DatabaseService, files: FileStorageService): Promise<void> {
+  await wipeRecruitment(db, files);
   // The approved months' taxes (accounting's own rows, worked out from the seed's approvals).
   await db.accountingPayrollRun.deleteMany({});
   await db.payrollRun.deleteMany({});
@@ -97,7 +113,7 @@ describe('Seed (e2e)', () => {
     // SEED_ADMIN_PASSWORD comes from setup-env.ts (a throwaway e2e value).
     app = await NestFactory.createApplicationContext(AppModule, { logger: ['error', 'warn'] });
     db = app.get(DatabaseService);
-    await wipe(db);
+    await wipe(db, app.get(FileStorageService));
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     await runSeed({ app });
     first = await snapshot(db);
@@ -106,7 +122,7 @@ describe('Seed (e2e)', () => {
   afterAll(async () => {
     // Let fire-and-forget history writes land, then leave the database empty for other suites.
     await new Promise((r) => setTimeout(r, 300));
-    await wipe(db);
+    await wipe(db, app.get(FileStorageService));
     await app.close();
   });
 
