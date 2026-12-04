@@ -17,6 +17,11 @@ export const FALLBACK_LOCALE: Locale = 'en';
 /** The first page of the website today: the careers list. Home, about and news come later. */
 export const HOME_SECTION = 'careers';
 
+/** The privacy notice applicants agree to (`/<lang>/privacy`): the footer and the form's consent line link it. */
+export function privacyPath(locale: Locale): string {
+  return `/${locale}/privacy`;
+}
+
 export function isLocale(value: string): value is Locale {
   return (LOCALES as readonly string[]).includes(value);
 }

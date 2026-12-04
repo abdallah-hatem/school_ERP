@@ -1,5 +1,7 @@
 import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ErpError } from '@/lib/erp';
+import { PLACEHOLDER_SCHOOL_PROFILE, type SchoolProfile } from '@/lib/school-profile';
 import type { Locale } from '@/shared/i18n/config';
 import { config, proxy } from './proxy';
 
@@ -9,12 +11,24 @@ import { config, proxy } from './proxy';
  * language is asked for only when the address has none.
  */
 
-const profile = vi.hoisted(() => ({ defaultLanguage: vi.fn<(ip: string | null) => Promise<Locale>>() }));
-vi.mock('@/lib/school-profile', () => ({ defaultLanguage: profile.defaultLanguage }));
+const profile = vi.hoisted(() => ({
+  defaultLanguage: vi.fn<(ip: string | null) => Promise<Locale>>(),
+  getSchoolProfile: vi.fn<(ip: string | null) => Promise<SchoolProfile>>(),
+}));
+vi.mock('@/lib/school-profile', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/school-profile')>()),
+  defaultLanguage: profile.defaultLanguage,
+  getSchoolProfile: profile.getSchoolProfile,
+}));
+
+/** A school whose name must never show on a page made without its profile. */
+const school: SchoolProfile = { ...PLACEHOLDER_SCHOOL_PROFILE, name: { en: 'Nile Valley School', ar: 'مدرسة وادي النيل' } };
 
 beforeEach(() => {
   profile.defaultLanguage.mockReset();
   profile.defaultLanguage.mockResolvedValue('en');
+  profile.getSchoolProfile.mockReset();
+  profile.getSchoolProfile.mockResolvedValue(school);
 });
 
 afterEach(() => {
@@ -125,5 +139,86 @@ describe('proxy: search engines (T17)', () => {
     for (const path of ['/en/careers', '/', '/ar/careers/ab12cd34-x']) {
       expect((await proxy(request(path))).headers.get('x-robots-tag'), path).toBe('noindex, nofollow');
     }
+  });
+});
+
+describe('proxy: careers unavailable (T19; the 500 found in T16)', () => {
+  const unavailable = (reason: 'network' | 'timeout' | 'stale') => new ErpError('ERP_UNAVAILABLE', 503, { reason });
+
+  it('a first start with the ERP down (no profile ever fetched): 503, Retry-After, noindex, a neutral header — not a 500', async () => {
+    profile.getSchoolProfile.mockRejectedValue(unavailable('network'));
+    const res = await proxy(request('/en/careers'));
+    expect(res.status).toBe(503);
+    expect(res.headers.get('retry-after')).toBe('60');
+    expect(res.headers.get('x-robots-tag')).toBe('noindex');
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(res.headers.get('content-type')).toBe('text/html; charset=utf-8');
+    // Not handed on to a render that would throw.
+    expect(res.headers.get('x-middleware-next')).toBeNull();
+    const html = await res.text();
+    expect(html).toContain('<html lang="en" dir="ltr">');
+    expect(html).toContain('<meta name="robots" content="noindex">');
+    expect(html).toContain('Careers are unavailable right now');
+    expect(html).toContain('<span data-testid="school-name">Careers</span>');
+    // "Try again" loads the same address; the language switch keeps it.
+    expect(html).toContain('class="btn" href="/en/careers"');
+    expect(html).toContain('href="/ar/careers"');
+    expect(html).not.toContain('<script');
+    expect(html).not.toContain('Nile Valley');
+  });
+
+  it('the last profile past its hour (stale): the same 503, in the address’s language, the query kept', async () => {
+    profile.getSchoolProfile.mockRejectedValue(unavailable('stale'));
+    const res = await proxy(request('/ar/careers/ab12cd34-maths?page=2'));
+    expect(res.status).toBe(503);
+    const html = await res.text();
+    expect(html).toContain('<html lang="ar" dir="rtl">');
+    expect(html).toContain('صفحة الوظائف غير متاحة الآن');
+    expect(html).toContain('<span data-testid="school-name">الوظائف</span>');
+    expect(html).toContain('href="/en/careers/ab12cd34-maths?page=2"');
+  });
+
+  it('the 503 keeps its own policy (no script at all), with HSTS and the noindex of dev / testing', async () => {
+    profile.getSchoolProfile.mockRejectedValue(unavailable('timeout'));
+    vi.stubEnv('PUBLIC_BASE_URL', 'https://careers.example.com');
+    vi.stubEnv('WEBSITE_NOINDEX', '1');
+    const res = await proxy(request('/en/privacy'));
+    expect(res.status).toBe(503);
+    expect(res.headers.get('content-security-policy')).toContain("default-src 'none'");
+    expect(res.headers.get('content-security-policy')).not.toContain('script-src');
+    expect(res.headers.get('strict-transport-security')).toBe('max-age=31536000');
+    expect(res.headers.get('x-robots-tag')).toBe('noindex, nofollow');
+    expect(res.headers.get('set-cookie')).toBeNull();
+  });
+
+  it('HEAD: the 503 without a body', async () => {
+    profile.getSchoolProfile.mockRejectedValue(unavailable('network'));
+    const res = await proxy(new NextRequest('http://localhost:4182/en/careers', { method: 'HEAD' }));
+    expect(res.status).toBe(503);
+    expect(await res.text()).toBe('');
+  });
+
+  it('a POST goes on to its route handler, which answers for itself', async () => {
+    profile.getSchoolProfile.mockRejectedValue(unavailable('network'));
+    const res = await proxy(new NextRequest('http://localhost:4182/en/careers/ab12cd34-maths/apply', { method: 'POST' }));
+    expect(res.headers.get('x-middleware-next')).toBe('1');
+    expect(profile.getSchoolProfile).not.toHaveBeenCalled();
+  });
+
+  it('`/` with the ERP down still redirects, by the fallback language', async () => {
+    profile.getSchoolProfile.mockRejectedValue(unavailable('network'));
+    const res = await proxy(request('/'));
+    expect(res.status).toBe(307);
+    expect(res.headers.get('location')).toBe('http://localhost:4182/en/careers');
+  });
+
+  it('with a profile the page renders as usual; a bug that isn’t the ERP is left to the page', async () => {
+    expect((await proxy(request('/en/careers'))).headers.get('x-middleware-next')).toBe('1');
+    expect(profile.getSchoolProfile).toHaveBeenCalledWith(null);
+    profile.getSchoolProfile.mockRejectedValue(new TypeError('a bug'));
+    expect((await proxy(request('/en/careers'))).headers.get('x-middleware-next')).toBe('1');
+    // Another ERP answer (its rate limit) is not "unavailable" either.
+    profile.getSchoolProfile.mockRejectedValue(new ErpError('TOO_MANY_REQUESTS', 429, { retryAfterSeconds: 30 }));
+    expect((await proxy(request('/en/careers'))).headers.get('x-middleware-next')).toBe('1');
   });
 });

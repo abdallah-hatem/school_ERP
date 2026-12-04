@@ -17,7 +17,8 @@ import {
 /*
  * The school profile: its source picked from env (the ERP when configured, placeholders without),
  * and its own cache — at most one ERP call a minute however many requests (the proxy's included),
- * single-flight, the last profile served through a failure, a 5 s pause after one.
+ * single-flight, the last profile served through a failure, a 5 s pause after one, and
+ * stale-while-revalidate: a servable profile never waits on the ERP (T19 review).
  */
 
 afterEach(() => {
@@ -149,5 +150,50 @@ describe('school profile: the cache', () => {
     load.mockResolvedValueOnce({ profile: profile('B'), fetchedAt: c.now() });
     expect((await get()).name.en).toBe('B');
     expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('stale-while-revalidate: past its minute the profile is served at once, the refresh runs behind', async () => {
+    const c = clock();
+    let release!: (p: LoadedProfile) => void;
+    const load = vi
+      .fn<(ip: string | null) => Promise<LoadedProfile>>()
+      .mockResolvedValueOnce({ profile: profile('A'), fetchedAt: c.now() })
+      // The refresh hangs (an ERP timing out) until released.
+      .mockImplementationOnce(() => new Promise<LoadedProfile>((r) => (release = r)));
+    const get = createSchoolProfileCache(load, c.now);
+    await get();
+    c.advance(PROFILE_FRESH_MS + 1);
+    // Answered with the last profile while the ERP hasn't answered: no wait on its timeout.
+    expect((await get('1.2.3.4')).name.en).toBe('A');
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(load).toHaveBeenLastCalledWith('1.2.3.4');
+    // Others meanwhile get it too, without a second call (single-flight).
+    expect((await get()).name.en).toBe('A');
+    expect(load).toHaveBeenCalledTimes(2);
+    // The refresh lands: the next request sees the new profile, with no further call.
+    release({ profile: profile('B'), fetchedAt: c.now() });
+    await vi.waitFor(async () => expect((await get()).name.en).toBe('B'));
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('a background refresh that fails: still served, no error reaches the visitor, the next try after 5 s', async () => {
+    const c = clock();
+    const load = vi
+      .fn<(ip: string | null) => Promise<LoadedProfile>>()
+      .mockResolvedValueOnce({ profile: profile('A'), fetchedAt: c.now() })
+      .mockRejectedValue(down());
+    const get = createSchoolProfileCache(load, c.now);
+    await get();
+    c.advance(PROFILE_FRESH_MS);
+    expect((await get()).name.en).toBe('A');
+    expect(load).toHaveBeenCalledTimes(2);
+    // Let the failed refresh settle, then ask within the 5 s pause: served, no call.
+    await new Promise((r) => setTimeout(r, 0));
+    c.advance(PROFILE_RETRY_AFTER_FAILURE_MS - 1);
+    expect((await get()).name.en).toBe('A');
+    expect(load).toHaveBeenCalledTimes(2);
+    c.advance(1);
+    expect((await get()).name.en).toBe('A');
+    expect(load).toHaveBeenCalledTimes(3);
   });
 });

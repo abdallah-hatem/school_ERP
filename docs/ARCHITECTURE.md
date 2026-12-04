@@ -676,8 +676,24 @@ website image keeps working during a rollout. Details: the spec → The internal
   profile doesn't name is a 404 without asking the ERP.
 - **Errors:** error tracking per `docs/ERROR_TRACKING.md` as for `apps/web` (server `@sentry/node`,
   browser `@sentry/browser`, the shared scrubber, no default integrations, its own DSN, the tunnel,
-  off without a DSN); the ERP unreachable → a calm "careers unavailable" page (503, T19), reported
-  with codes only. `/health` (itself) and `/health/erp` (reaches the ERP, the answer held 10 s) for
+  off without a DSN); the ERP unreachable → a calm "careers unavailable" page, reported with codes
+  only (T19). **Where the 503 comes from:** every page needs the school's profile, so the proxy asks
+  its profile memo on every page read (GET, HEAD). The proxy is its own bundle, so its memo is not
+  the pages': about one extra profile call to the ERP a minute per site, and for a moment around an
+  outage's edge the two may disagree (a page let through then shows a neutral header and the error
+  page, a 500) — accepted. Both memos are stale-while-revalidate: a profile that can be served (up to
+  an hour after the ERP gave it) is returned at once and refreshed in the background, so no visitor
+  waits on the ERP's 8 s timeout while one exists. With no profile to
+  serve — a first start with the ERP down, or the last one past its hour — it answers **503**,
+  `Retry-After: 60`, `noindex`, `no-store`, a whole document with a neutral header ("Careers", the
+  shield; no school data it doesn't have) and its own no-script policy
+  (`modules/careers/pages/status-document.ts`). Next can't give a rendered page a 503, so an outage
+  a page meets after that check (a job list past its 10 minutes while the profile, good for an hour,
+  still serves) shows the same words through `app/[locale]/error.tsx` — `ErpError` carries the digest
+  `ERP_UNAVAILABLE` (no reason: that stays in the server's logs), which Next keeps for the browser — with a 500; the layout never fails
+  on the profile (a neutral header instead). Route handlers answer their own 429 / 503 with the same
+  documents (`tooManyTriesAnswer`, `careersUnavailableAnswer`). The privacy notice is
+  `/<lang>/privacy`; every status page is `noindex`. `/health` (itself) and `/health/erp` (reaches the ERP, the answer held 10 s) for
   Coolify and the uptime monitor; neither goes through the language routing.
 - **CI:** lint, typecheck and unit tests in the `checks` job (turbo runs the website's like every
   package's; `deps:check` cruises `apps/website/src`). The website's smoke specs (`apps/website/e2e`)
