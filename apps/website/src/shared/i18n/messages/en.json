@@ -2,14 +2,16 @@
   "site": {
     "skipToContent": "Skip to content",
     "homeLink": "{school}, careers home",
-    "logoAlt": "{school} logo"
+    "logoAlt": "{school} logo",
+    "careers": "Careers"
   },
   "language": {
     "switchTo": "العربية",
     "switchLabel": "اقرأ هذه الصفحة بالعربية"
   },
   "footer": {
-    "rights": "© {year} {school}"
+    "rights": "© {year} {school}",
+    "privacy": "Privacy notice"
   },
   "notFound": {
     "title": "Page not found",

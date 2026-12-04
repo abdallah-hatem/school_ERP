@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react';
 
 /**
- * A calm message page inside the site's header and footer (not found, something went wrong): a
- * navy band with the heading, then a card with the words and one action. T19 refines the states.
+ * A calm message page inside the site's header and footer (not found, job gone, careers
+ * unavailable, too many attempts, something went wrong): a navy band with the heading, then a card
+ * with the words and one action. Never indexed: it carries its own `noindex` (React puts the tag in
+ * the head), so even a status page a crawler is shown with a 200 stays out of search results.
  */
 export function StatusPage({
   eyebrow,
@@ -19,6 +21,7 @@ export function StatusPage({
 }) {
   return (
     <>
+      <meta name="robots" content="noindex" />
       <section className="site-band">
         <div className="site-wrap relative pt-12 pb-20 max-md:pt-8 max-md:pb-16">
           {eyebrow ? <p className="site-eyebrow relative m-0 text-[15px]">{eyebrow}</p> : null}

@@ -1,19 +1,38 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
+import { Suspense } from 'react';
 import { otherLocale, swapLocaleInPath, type Locale } from '@/shared/i18n/config';
 
+type Props = { locale: Locale; label: string; title: string };
+
 /**
- * The same page in the other language (the address carries the language; no cookie). Its words are
- * in the language it switches to, so a reader who can't read this page still finds it.
+ * The same page in the other language (the address carries the language; no cookie): the path and
+ * its query kept (`/en/careers?page=2` → `/ar/careers?page=2`), on every page — a job, the privacy
+ * notice, a 404. Its words are in the language it switches to, so a reader who can't read this page
+ * still finds it.
  */
-export function LanguageSwitch({ locale, label, title }: { locale: Locale; label: string; title: string }) {
+export function LanguageSwitch(props: Props) {
+  // `useSearchParams` reads the query in the browser; until it can, the link keeps the path alone.
+  return (
+    <Suspense fallback={<SwitchLink {...props} search="" />}>
+      <SwitchWithQuery {...props} />
+    </Suspense>
+  );
+}
+
+function SwitchWithQuery(props: Props) {
+  const query = useSearchParams()?.toString() ?? '';
+  return <SwitchLink {...props} search={query ? `?${query}` : ''} />;
+}
+
+function SwitchLink({ locale, label, title, search }: Props & { search: string }) {
   const pathname = usePathname() ?? `/${locale}`;
   const target = otherLocale(locale);
   return (
     <Link
-      href={swapLocaleInPath(pathname, target)}
+      href={`${swapLocaleInPath(pathname, target)}${search}`}
       hrefLang={target}
       lang={target}
       aria-label={title}

@@ -1,10 +1,13 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { isErpError } from '@/lib/erp';
 import { LOCALE_HEADER } from '@/lib/request-locale';
-import { defaultLanguage } from '@/lib/school-profile';
+import { defaultLanguage, getSchoolProfile } from '@/lib/school-profile';
 import { contentSecurityPolicy, createNonce, NONCE_HEADER, strictTransportSecurity } from '@/lib/security-headers';
 import { indexingOff } from '@/lib/seo';
 import { visitorIp } from '@/lib/visitor-ip';
-import { FALLBACK_LOCALE, pathHasLocale, routeLocale } from '@/shared/i18n/config';
+// The status door, not the module's index: it carries no server-only ERP reads into the proxy.
+import { careersUnavailableAnswer } from '@/modules/careers/status-pages';
+import { FALLBACK_LOCALE, pathHasLocale, routeLocale, type Locale } from '@/shared/i18n/config';
 
 /**
  * Every page request (Next 16's `proxy`): a fresh CSP nonce, then the language routing
@@ -15,18 +18,29 @@ import { FALLBACK_LOCALE, pathHasLocale, routeLocale } from '@/shared/i18n/confi
  * The school's default language is asked for only when the address has no language, and comes from
  * the profile's own cache (`lib/school-profile.ts`): the ERP is reached at most once a minute however
  * many requests come in, scanners' included; an unavailable ERP means the fallback language.
+ *
+ * **Careers unavailable (T19):** every page needs the school's profile (its header, at least). When
+ * the profile can't be had — the ERP down on a first start, or its last answer older than the hour
+ * the profile may be served for — a page read (GET, HEAD) is answered here with **503** "careers
+ * unavailable", `Retry-After` and `noindex`, a whole document with a neutral header (no school data
+ * it doesn't have). Next can't give a rendered page a 503, and the page would otherwise fail with a
+ * 500. The same cache as above, so this costs no extra trip to the ERP. Other methods (a form's
+ * POST) go on to their route handler, which answers for itself.
  */
 export async function proxy(req: NextRequest): Promise<NextResponse> {
   const nonce = createNonce();
   const csp = contentSecurityPolicy({ nonce, dev: process.env.NODE_ENV === 'development' });
 
   const { pathname, search } = req.nextUrl;
-  const fallback = pathHasLocale(pathname) ? FALLBACK_LOCALE : await defaultLanguage(visitorIp(req.headers));
+  const ip = visitorIp(req.headers);
+  const fallback = pathHasLocale(pathname) ? FALLBACK_LOCALE : await defaultLanguage(ip);
   const route = routeLocale(pathname, fallback);
 
   let res: NextResponse;
   if (route.kind === 'redirect') {
     res = NextResponse.redirect(new URL(`${route.to}${search}`, req.url));
+  } else if ((req.method === 'GET' || req.method === 'HEAD') && (await careersUnavailable(ip))) {
+    res = unavailableResponse(route.locale, `${pathname}${search}`, req.method);
   } else {
     const headers = new Headers(req.headers);
     headers.set('content-security-policy', csp);
@@ -34,12 +48,29 @@ export async function proxy(req: NextRequest): Promise<NextResponse> {
     headers.set(LOCALE_HEADER, route.locale);
     res = NextResponse.next({ request: { headers } });
   }
-  res.headers.set('Content-Security-Policy', csp);
+  // The 503 document keeps its own, stricter policy (it runs no script at all).
+  if (!res.headers.has('Content-Security-Policy')) res.headers.set('Content-Security-Policy', csp);
   const hsts = strictTransportSecurity(process.env.PUBLIC_BASE_URL);
   if (hsts) res.headers.set('Strict-Transport-Security', hsts);
   // Dev and testing (`WEBSITE_NOINDEX=1`): no page of theirs is indexed, whatever a crawler reads.
   if (indexingOff(process.env)) res.headers.set('X-Robots-Tag', 'noindex, nofollow');
   return res;
+}
+
+/** Whether the school's profile can't be had: the ERP unavailable and nothing recent to serve. */
+async function careersUnavailable(ip: string | null): Promise<boolean> {
+  try {
+    await getSchoolProfile(ip);
+    return false;
+  } catch (e) {
+    // An ERP answer or outage: unavailable. Anything else is a bug: the page meets it and reports it.
+    return isErpError(e);
+  }
+}
+
+function unavailableResponse(locale: Locale, path: string, method: string): NextResponse {
+  const answer = careersUnavailableAnswer({ locale, path, school: null });
+  return new NextResponse(method === 'HEAD' ? null : answer.body, { status: answer.status, headers: answer.headers });
 }
 
 export const config = {

@@ -330,7 +330,7 @@ Lists are the server's (CONVENTIONS → Lists): jobs and applications page, sear
 
 Website (`apps/website`), each with a `loading.tsx` (a calm skeleton; the website gets its own
 skeleton shape check in its smoke suite): `/[locale]/careers`, `/[locale]/careers/[job]`,
-`/[locale]/careers/[job]/thanks`, `/[locale]/careers/privacy`, plus `not-found`, `error`,
+`/[locale]/careers/[job]/thanks`, `/[locale]/privacy` (T19; `/[locale]/careers/privacy` redirects there), plus `not-found`, `error`,
 `global-error`.
 
 ## Tests

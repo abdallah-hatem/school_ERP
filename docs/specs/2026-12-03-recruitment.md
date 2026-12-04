@@ -351,8 +351,8 @@ setup — **never in code**. Generic default (English; the Arabic default says t
 > that decision. To ask what we hold about you, to correct it or to have it deleted earlier, contact
 > the school. This follows Egypt's Personal Data Protection Law (No. 151 of 2020).
 
-`{retentionMonths}` is filled from the setting. The website shows it on `/<lang>/careers/privacy`
-and links it from the consent line. **Changing the retention months also makes a new notice
+`{retentionMonths}` is filled from the setting. The website shows it on `/<lang>/privacy`
+(T19; the first address, `/<lang>/careers/privacy`, redirects there) and links it from the consent line. **Changing the retention months also makes a new notice
 version** (decided 2026-12-03, G-13), because it changes the text applicants read: a form open at
 that moment gets `PRIVACY_NOTICE_CHANGED` and asks to tick the consent again. Accepted, since the
 setting changes rarely; the version on each application then always names the exact text shown.
@@ -579,7 +579,8 @@ Architecture details: `docs/ARCHITECTURE.md` → Public website. In short:
 - **Next.js 16 app router**, its own app and Docker image, the fourth Coolify app per environment.
 - **Routes**: `/` → `/<school default language>/careers` (until the rest of the website exists);
   `/<lang>/careers` (open jobs); `/<lang>/careers/<publicId>-<slug>` (the job and its form);
-  `/<lang>/careers/<publicId>-<slug>/thanks` (the confirmation); `/<lang>/careers/privacy`;
+  `/<lang>/careers/<publicId>-<slug>/thanks` (the confirmation); `/<lang>/privacy` (the notice;
+  `/<lang>/careers/privacy` redirects there);
   `/sitemap.xml`, `/robots.txt`, `/health`. `<lang>` is `en` or `ar` (`dir="rtl"` for Arabic).
 - **Folders**: `src/app` (routes only), `src/modules/careers` (pages, components, `apis.ts` —
   server-only calls), `src/shared` (UI kit, layout: header with the school's name and logo, footer,

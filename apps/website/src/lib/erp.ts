@@ -20,6 +20,7 @@ import {
   type WebsiteJobsPage,
   type WebsiteSchoolProfile,
 } from '@school-erp/shared';
+import { erpUnavailableDigest } from '@/shared/lib/unavailable';
 import { readWithin } from './body';
 import { captureServerMessage } from './error-tracking';
 
@@ -114,6 +115,12 @@ const CODE_STATUS: Record<WebsiteApiErrorCode, number> = {
 
 export class ErpError extends Error {
   override readonly name = 'ErpError';
+  /**
+   * `ERP_UNAVAILABLE;<reason>` for an unavailable ERP: Next keeps an error's own digest when it
+   * hands the error to the browser's error boundary, which then shows "careers unavailable"
+   * (`shared/lib/unavailable.ts`). None for the contract's answers.
+   */
+  readonly digest?: string;
   constructor(
     readonly code: ErpErrorCode,
     /** The status the website answers with (503 for an unavailable ERP). */
@@ -129,6 +136,7 @@ export class ErpError extends Error {
     } = {},
   ) {
     super(code === 'ERP_UNAVAILABLE' ? `ERP unavailable (${details.reason ?? 'unknown'})` : `ERP answered ${code}`);
+    if (code === 'ERP_UNAVAILABLE') this.digest = erpUnavailableDigest(details.reason ?? 'unknown');
   }
 }
 

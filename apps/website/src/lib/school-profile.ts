@@ -1,7 +1,7 @@
 import 'server-only';
 import type { WebsiteSchoolProfile } from '@school-erp/shared';
 import { FALLBACK_LOCALE, type Locale } from '@/shared/i18n/config';
-import { erp, erpConfigured, type ErpClient } from './erp';
+import { erp, erpConfigured, isErpError, type ErpClient } from './erp';
 
 /*
  * The school this website belongs to. The website is a generic product: every school-specific word
@@ -16,8 +16,10 @@ import { erp, erpConfigured, type ErpClient } from './erp';
  *   reaches the ERP at most once a minute. After a failure the last profile is served until an hour
  *   after the ERP last answered (`fetchedAt`, carried through the data cache too — a school's name
  *   and logo rarely change), and a new attempt waits 5 s, so an ERP outage never makes every request
- *   wait for the timeout. Past that hour, or with nothing to serve, the error is thrown (the page
- *   shows "careers unavailable"; the proxy falls back to the default language).
+ *   wait for the timeout. Past that hour, or with nothing to serve, the error is thrown: the proxy
+ *   answers a page with 503 "careers unavailable" (and routes `/` by the fallback language), the
+ *   layout turns its header neutral (`getSchoolProfileOrNull`), a page that still meets it shows
+ *   "careers unavailable".
  */
 
 export interface SchoolProfile extends Omit<WebsiteSchoolProfile, 'logo'> {
@@ -118,6 +120,20 @@ export function getSchoolProfile(applicantIp: string | null = null): Promise<Sch
   if (!erpConfigured()) return Promise.resolve(PLACEHOLDER_SCHOOL_PROFILE);
   cached ??= createSchoolProfileCache(erpSchoolProfileSource(erp));
   return cached(applicantIp);
+}
+
+/**
+ * The profile, or null while the ERP is unavailable and there is no recent profile — for the parts
+ * that can do without the school (the layout's header and footer turn neutral; the page itself then
+ * shows "careers unavailable"). Any other failure is still thrown.
+ */
+export async function getSchoolProfileOrNull(applicantIp: string | null = null): Promise<SchoolProfile | null> {
+  try {
+    return await getSchoolProfile(applicantIp);
+  } catch (e) {
+    if (isErpError(e)) return null;
+    throw e;
+  }
 }
 
 /** The school's default language, for the language routing: the fallback when the ERP can't say. */
