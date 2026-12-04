@@ -631,6 +631,22 @@ website image keeps working during a rollout. Details: the spec → The internal
   check (`FORM_TOKEN_SECRET`, the website's own); optionally ALTCHA (self-hosted proof-of-work),
   switched by an ERP setting. One website process per school, like the API (a second replica would
   need a shared store).
+- **The application form (built in T18):** the page `/<lang>/careers/<job>/apply` (a client form,
+  `modules/careers/components/application-form.tsx`) and two JSON routes outside the language
+  routing, `no-store`: `GET /careers/api/form-token?job=<publicId>` (HMAC-SHA-256 under
+  `FORM_TOKEN_SECRET`, ≥ 32 characters — required in production, a random one per process in
+  development; 30 per visitor per 10 minutes) and `POST /careers/api/jobs/<publicId>/apply`
+  (`lib/apply.ts`). The route runs `lib/submission.ts`'s order: same origin (`Sec-Fetch-Site`,
+  `Origin` against the request's `Host` or `PUBLIC_BASE_URL`; else 403) → `Content-Length` →
+  the limiter's peek → an upload slot (released in a `finally`) → the body within 60 s → the
+  honeypot and the token (a bot is "thanked", nothing sent; expired → a fresh token) → the shared
+  `applicationSubmitSchema` and the CV's first bytes → the ERP, with a body **rebuilt** from the
+  checked JSON and the CV only (the token, the honeypot and the submission id never leave the
+  website). The form makes one submission id per submit (`Idempotency-Key`, G-26), kept while the
+  answers don't change, and holds a submission until 3 s after its token arrived, so a quick person
+  is never taken for a bot. Every failure answers JSON the form shows in place, the typed answers
+  kept; `PRIVACY_NOTICE_CHANGED` brings the current notice past the cache (`erp().schoolFresh`).
+  The confirmation is `/<lang>/careers/<job>/thanks`. Both pages are `noindex`.
 - **Caching:** the website's server keeps the ERP's GET answers for **60 s** in Next's data cache
   (tagged `erp`, `erp:school`, `erp:jobs`, `erp:job:<publicId>`; the same for every visitor because
   none is per-person — the opposite of `apps/web`, where any request with a session is
@@ -688,7 +704,8 @@ website image keeps working during a rollout. Details: the spec → The internal
   request to another origin. From T16: against the API's internal listener with a key generated
   per run (`03-erp.spec.ts`: `/health/erp`, the school's name from the ERP, the logo, the tunnel
   refusing other DSNs); from T17–T18 also a seeded open job
-  (JSON-LD valid). Any change outside docs (so `apps/website/**` too) runs the full suite.
+  (JSON-LD valid) and a real application through the form (`04-apply*.spec.ts`, with a
+  `FORM_TOKEN_SECRET` per run). Any change outside docs (so `apps/website/**` too) runs the full suite.
 
 ## Per-school differences
 

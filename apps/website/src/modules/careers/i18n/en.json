@@ -56,6 +56,76 @@
       "notFoundTitle": "This job isn’t available",
       "notFoundBody": "It may have closed some time ago, or the link may be wrong.",
       "notFoundAction": "See open jobs"
+    },
+    "apply": {
+      "metaTitle": "Apply: {job} · {school}",
+      "title": "Applying for {job}",
+      "intro": "Every field is needed unless it says Optional. It takes about 5 minutes.",
+      "steps": {
+        "details": "Your details",
+        "cv": "Your CV",
+        "questions": "A few questions",
+        "more": "Anything else?"
+      },
+      "fullName": "Full name",
+      "phone": "Mobile number",
+      "phoneHint": "We call this number if you’re shortlisted.",
+      "email": "Email",
+      "nationalId": "National ID",
+      "nationalIdHint": "14 digits. We only use it if you are hired.",
+      "optional": "Optional",
+      "cvDrop": "Drag your CV here",
+      "cvOr": "or",
+      "cvBrowse": "choose a file",
+      "cvRules": "PDF or Word (.docx), up to 5 MB",
+      "cvChange": "Choose another file",
+      "cvRemove": "Remove",
+      "yes": "Yes",
+      "no": "No",
+      "note": "Anything you’d like us to know",
+      "noteHint": "Up to {max} characters.",
+      "consentBefore": "I agree that {school} may use my details and CV to consider me for this job, as described in the ",
+      "consentLink": "privacy notice",
+      "consentAfter": ".",
+      "noticeTitle": "The privacy notice",
+      "submit": "Send application",
+      "sending": "Sending…",
+      "honeypot": "Company website",
+      "errors": {
+        "check": "Check the highlighted fields before sending.",
+        "expired": "This form expired. Your answers are kept — press Send application again.",
+        "tooMany": {
+          "one": "Too many attempts. Try again in {count} minute.",
+          "other": "Too many attempts. Try again in {count} minutes."
+        },
+        "closed": "Sorry — this job stopped accepting applications.",
+        "closedAction": "See open jobs",
+        "unavailable": "We couldn’t send your application right now. Please try again in a few minutes.",
+        "noticeChanged": "The privacy notice changed while you were filling in the form. Please read it below and tick the box again.",
+        "nameRequired": "Enter your full name.",
+        "nameShort": "Enter at least {min} characters.",
+        "tooLong": "Keep it to {max} characters or fewer.",
+        "phoneRequired": "Enter your mobile number.",
+        "phoneInvalid": "Enter a mobile number, like {example}.",
+        "emailRequired": "Enter your email address.",
+        "emailInvalid": "Enter an email address, like {example}.",
+        "nationalIdInvalid": "A national ID is 14 digits.",
+        "cvRequired": "Choose your CV.",
+        "cvType": "Choose a PDF or Word (.docx) file.",
+        "cvSize": "This file is {size}. The limit is 5 MB.",
+        "cvSizeServer": "Your CV is over 5 MB. Choose a smaller file.",
+        "answerRequired": "Answer this question.",
+        "answerInvalid": "Check this answer.",
+        "consentRequired": "Tick the box to agree before sending."
+      }
+    },
+    "thanks": {
+      "metaTitle": "Application received · {school}",
+      "title": "Application received",
+      "body": "Thank you — we received your application for {job}.",
+      "bodyNoJob": "Thank you — we received your application.",
+      "next": "If you’re shortlisted, we’ll contact you by phone or email.",
+      "more": "See other jobs"
     }
   }
 }

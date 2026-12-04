@@ -245,6 +245,12 @@ export interface ErpClient {
   school(applicantIp: string | null): Promise<WebsiteSchoolProfile>;
   /** `school` with when the ERP gave the answer (ms) — the proxy's memo ages by it. */
   schoolWithTime(applicantIp: string | null): Promise<{ profile: WebsiteSchoolProfile; fetchedAt: number }>;
+  /**
+   * `GET /school` past the cache, for the visitor whose submission the ERP just refused with
+   * `PRIVACY_NOTICE_CHANGED` (T18): the notice they must read again is the current one, not the
+   * cached minute-old one.
+   */
+  schoolFresh(applicantIp: string | null): Promise<WebsiteSchoolProfile>;
   /** `GET /jobs?page&limit` (cached). */
   jobs(query: { page?: number; limit?: number }, applicantIp: string | null): Promise<WebsiteJobsPage>;
   /** `GET /jobs/:publicId` (cached; its 404 too). */
@@ -364,6 +370,11 @@ export function createErpClient(deps: ErpDeps): ErpClient {
     },
 
     schoolWithTime,
+
+    async schoolFresh(applicantIp) {
+      const route = 'GET /school (fresh)';
+      return unwrap(route, await getJson(route, '/school', websiteSchoolProfileSchema, applicantIp), Number.POSITIVE_INFINITY);
+    },
 
     async jobs(query, applicantIp) {
       const page = clamp(query.page, 1, WEBSITE_JOBS_PAGE.maxPage);

@@ -55,6 +55,16 @@ const SPECS: Array<{ key: SmokeJob['key']; status: 'OPEN' | 'CLOSED'; body: Reco
       requirementsEn:
         '- A degree in mathematics or education.\n- At least 2 years of teaching IGCSE.\n- Writes <b>clear</b> reports <script>alert(1)</script>.',
       requirementsAr: '- شهادة جامعية في الرياضيات أو التربية.\n- خبرة سنتين على الأقل في تدريس IGCSE.',
+      // The application form's questions (T18): a short answer and a yes / no, both required.
+      questions: [
+        {
+          labelEn: 'How many years have you taught IGCSE mathematics?',
+          labelAr: 'كم سنة درّست رياضيات IGCSE؟',
+          type: 'SHORT_TEXT',
+          required: true,
+        },
+        { labelEn: 'Can you start in February?', labelAr: 'هل يمكنك البدء في فبراير؟', type: 'YES_NO', required: true },
+      ],
     },
   },
   {

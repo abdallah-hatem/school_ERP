@@ -64,18 +64,25 @@ will be built unless the owner or the school's HR changes them.
 - **GUESS** — The careers website lists the open jobs (newest first) in Arabic and English; each job
   has its own page with the application form. It shows the number of openings but **never how many
   people applied**.
-- **GUESS** (enforced by the ERP, plan T4, 2026-12-03) — The form asks: full name, phone, email (all required), national ID (optional), a CV
+- **GUESS** (enforced by the ERP, plan T4, and by the website's form, plan T18, 2026-12-04) — The form asks: full name, phone, email (all required), national ID (optional), a CV
   (**PDF or Word .docx, up to 5 MB**, required), the job's questions, an optional note, and a
-  **consent** box linking to the privacy notice. Nothing is sent without the consent.
+  **consent** box linking to the privacy notice. Nothing is sent without the consent. The file
+  picker refuses another kind of file or one over 5 MB at once, saying why.
 - **DECIDED** (lead, 2026-12-03; enforced, plan T4) — A CV is judged by **what the file is**, not
   its name. A Word file is refused when it could do anything on HR's computer: macros, embedded
   objects or controls, or anything it would fetch from outside (a remote template, an external
   picture or frame) — links in the text, such as LinkedIn or an email address, are fine. A file that
   is damaged, oversized inside, or built to confuse a reader is refused too. A Word CV is always
   downloaded (as `APP-0012.docx`), never opened in the browser.
-- **GUESS** — After sending, the applicant sees only a **confirmation on screen**: "we received your
+- **GUESS** (enforced, plan T18, 2026-12-04) — After sending, the applicant sees only a **confirmation on screen**: "we received your
   application; if you're shortlisted we'll contact you by phone or email". No account, no tracking
-  page. **Emails to applicants are Planned** (they need email sending, not set up yet).
+  page, no reference number. **Emails to applicants are Planned** (they need email sending, not set up yet).
+- **GUESS** (enforced, plan T18, 2026-12-04) — **Whatever goes wrong, what the applicant typed stays on the page** (only a
+  reload loses the chosen file): a wrong field is shown under it; a job that closed meanwhile says
+  "this job stopped accepting applications" with a link to the open jobs; a privacy notice that
+  changed meanwhile is shown and the consent asked again; too many tries says how many minutes to
+  wait; a form left open over 2 hours asks to press Send again; the ERP unreachable says "we
+  couldn't send your application right now".
 - **GUESS** (enforced, plan T4, 2026-12-03) — **One application per job per email and per phone.** Sending again to the same job with
   the same email or phone changes nothing: HR sees "Applied again" on the first one. (Telling them
   "you already applied" would tell a stranger who has applied; replacing the CV would let anyone
@@ -85,16 +92,16 @@ will be built unless the owner or the school's HR changes them.
   stranger learns nothing. Egyptian phone numbers are compared in one form (`0100…` is the same as
   `+20 100…`).
 - **GUESS** — The website uses no cookies, no analytics and nothing from other companies.
-- **DECIDED** (lead, 2026-12-03) — Protection against spam: at most **60 applications an hour from
+- **DECIDED** (lead, 2026-12-03; enforced, plan T18, 2026-12-04) — Protection against spam: at most **60 applications an hour from
   one internet address** (one school Wi-Fi on an open day) and **3 an hour from one address with the
   same email** — both settings — counted over the last hour; a hidden trap field; and a check that
   the form wasn't sent in under 3 seconds or left open more than 2 hours. A self-hosted "prove you're
   human" check can be switched on in Settings if spam ever appears (off by default).
-- **DECIDED** (lead, 2026-12-03, G-25) — When the ERP can't take an application (it is down or busy),
+- **DECIDED** (lead, 2026-12-03, G-25; enforced, plan T18) — When the ERP can't take an application (it is down or busy),
   the try **doesn't count** towards those limits: an outage never uses up someone's tries. A send
   the ERP refuses for the applicant's own reason (a wrong field, a closed job, a file too large)
   still counts.
-- **DECIDED** (lead, 2026-12-03, G-26) — Pressing Submit twice, or the website trying again after a
+- **DECIDED** (lead, 2026-12-03, G-26; enforced, plans T9 and T18) — Pressing Submit twice, or the website trying again after a
   slow answer, **stores one application**: each press of Submit carries its own reference, and a
   repeat of it gets the same confirmation and changes nothing — no second application, and for
   someone who had already applied, no second "applied again".
