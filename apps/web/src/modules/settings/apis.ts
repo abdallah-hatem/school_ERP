@@ -47,8 +47,8 @@ const ACCOUNTING_SETTINGS_TAG = 'accounting-settings';
 const CATALOGUE_TAG = 'penalty-catalogue';
 const RECRUITMENT_SETTINGS_TAG = 'recruitment-settings';
 
-/** Stages, departments, job titles and grades share one shape and one set of routes. */
-export type ListKind = 'stages' | 'departments' | 'jobTitles' | 'employeeGrades';
+/** Stages, departments, job titles, grades and interview round types share one shape and one set of routes. */
+export type ListKind = 'stages' | 'departments' | 'jobTitles' | 'employeeGrades' | 'interviewTypes';
 /** A list item as the Settings screen holds it: job titles also carry `managesPeople` (§3). */
 export type ManagedListItem = ListItem & Partial<Pick<JobTitle, 'managesPeople'>>;
 const LIST_ROUTES: Record<ListKind, { path: string; tag: string }> = {
@@ -56,6 +56,8 @@ const LIST_ROUTES: Record<ListKind, { path: string; tag: string }> = {
   departments: { path: '/hr/departments', tag: 'departments' },
   jobTitles: { path: '/hr/job-titles', tag: 'job-titles' },
   employeeGrades: { path: '/hr/employee-grades', tag: 'employee-grades' },
+  // Recruitment's round types (owner, 2026-12-05); the round form's picker reads the same tag.
+  interviewTypes: { path: '/recruitment/interview-types', tag: 'interview-types' },
 };
 
 // ── School ───────────────────────────────────────────────────────────────────
@@ -113,6 +115,16 @@ export async function UPDATE_LIST_ITEM(kind: ListKind, id: string, data: UpdateJ
   const res = await apiFetch<ManagedListItem>(`${LIST_ROUTES[kind].path}/${encodeURIComponent(id)}`, {
     method: 'PATCH',
     body: { ...data },
+    revalidateTags: [LIST_ROUTES[kind].tag],
+  });
+  return handleResponse({ response: res });
+}
+
+/** `POST <list>/:id/move` — one place up or down (interview round types only); at that end already: no change. */
+export async function MOVE_LIST_ITEM(kind: 'interviewTypes', id: string, direction: 'up' | 'down') {
+  const res = await apiFetch<ManagedListItem>(`${LIST_ROUTES[kind].path}/${encodeURIComponent(id)}/move`, {
+    method: 'POST',
+    body: { direction },
     revalidateTags: [LIST_ROUTES[kind].tag],
   });
   return handleResponse({ response: res });

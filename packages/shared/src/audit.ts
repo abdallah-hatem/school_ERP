@@ -56,6 +56,8 @@ export const AuditEntityType = {
   RECRUITMENT_APPLICATION: 'recruitment_application',
   /** Settings → Recruitment (privacy notice, intro, retention, limits, CAPTCHA). */
   RECRUITMENT_SETTINGS: 'recruitment_settings',
+  /** An interview round type (Settings → Recruitment, owner 2026-12-05). Label: its two names. */
+  RECRUITMENT_INTERVIEW_TYPE: 'recruitment_interview_type',
 } as const;
 export type AuditEntityType = (typeof AuditEntityType)[keyof typeof AuditEntityType];
 export const AUDIT_ENTITY_TYPES = Object.values(AuditEntityType) as AuditEntityType[];
@@ -368,7 +370,16 @@ export const AUDIT_ACTIONS = {
   'recruitment.application.cv_open': { module: 'recruitment', entityType: E.RECRUITMENT_APPLICATION, kind: 'access' },
   // Deleted under the retention rule (System) or by Delete now (the person, with the reason).
   'recruitment.application.purge': { module: 'recruitment', entityType: E.RECRUITMENT_APPLICATION, kind: 'status' },
+  // Interview rounds (owner, 2026-12-05) — entries on the application (reference only): the round's
+  // type (names), time, result; its place and note only as "set" / "changed", interviewers as a count.
+  'recruitment.application.round_add': { module: 'recruitment', entityType: E.RECRUITMENT_APPLICATION, kind: 'update' },
+  'recruitment.application.round_update': { module: 'recruitment', entityType: E.RECRUITMENT_APPLICATION, kind: 'update' },
+  'recruitment.application.round_result': { module: 'recruitment', entityType: E.RECRUITMENT_APPLICATION, kind: 'update' },
+  'recruitment.application.round_cancel': { module: 'recruitment', entityType: E.RECRUITMENT_APPLICATION, kind: 'update' },
   'recruitment.settings.update': { module: 'recruitment', entityType: E.RECRUITMENT_SETTINGS, kind: 'update' },
+  // Round types (Settings → Recruitment): added; renamed, hidden / shown, moved up or down.
+  'recruitment.interview_type.create': { module: 'recruitment', entityType: E.RECRUITMENT_INTERVIEW_TYPE, kind: 'create' },
+  'recruitment.interview_type.update': { module: 'recruitment', entityType: E.RECRUITMENT_INTERVIEW_TYPE, kind: 'update' },
   // accounting — rules (the payroll tax rule)
   'accounting.settings.update': {
     module: 'accounting',

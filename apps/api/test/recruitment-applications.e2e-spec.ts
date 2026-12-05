@@ -269,8 +269,7 @@ describe('Recruitment applications — the pipeline (e2e)', () => {
           ['OFFER', 'HIRED'],
         ];
         for (const [from, to] of steps) {
-          const extra = from === 'SHORTLISTED' && to === 'INTERVIEW' ? { interviewAt: '2027-03-20T10:00:00+02:00', interviewPlace: 'Room 12' } : {};
-          const res = (await move(id, from, to, extra).expect(200)).body.data as Application;
+          const res = (await move(id, from, to).expect(200)).body.data as Application;
           expect(res.stage).toBe(to);
         }
         expect((await stageOf(id)).decidedAt?.toISOString()).toBe(clock.toISOString());
@@ -283,8 +282,7 @@ describe('Recruitment applications — the pipeline (e2e)', () => {
         expect(res.body.error).toBe(ErrorCode.APPLICATION_MOVE_NOT_ALLOWED);
       });
       const app1 = await detail(id);
-      expect(app1.interviewAt).toBe('2027-03-20T08:00:00.000Z');
-      expect(app1.interviewPlace).toBe('Room 12');
+      expect(app1.rounds).toEqual([]);
       expect(app1.stageChange).toEqual({ by: 'Mona', at: clock.toISOString() });
       const moves = (await entries(id)).filter((e) => e.action === 'recruitment.application.move');
       expect(moves).toHaveLength(12);
@@ -292,8 +290,9 @@ describe('Recruitment applications — the pipeline (e2e)', () => {
         expect(e.entityLabel).toMatch(/^APP-\d{4,}$/);
         expect(entryText(e)).not.toContain('Nour');
       }
-      expect(JSON.stringify(moves[3].changes)).toContain('"set"');
-      expect(JSON.stringify(moves[3].changes)).not.toContain('Room 12');
+      // A plain move: the stage only, no interview fields (rounds are their own entries).
+      expect(JSON.stringify(moves[3].changes)).toContain('INTERVIEW');
+      expect(JSON.stringify(moves[3].changes)).not.toContain('interview');
     });
 
     it('E26 — New → Offer directly: 409 APPLICATION_MOVE_NOT_ALLOWED, nothing written', async () => {
@@ -305,10 +304,11 @@ describe('Recruitment applications — the pipeline (e2e)', () => {
       expect(await actions(id)).toEqual(['recruitment.application.submit']);
     });
 
-    it('interview date and place only with a move to Interview (400 otherwise)', async () => {
+    it('a move carries no interview date or place any more — rounds do (400, owner 2026-12-05)', async () => {
       const job = await openJob();
       const id = await apply(job);
-      const res = await move(id, 'NEW', 'SHORTLISTED', { interviewPlace: 'Room 1' }).expect(400);
+      await move(id, 'NEW', 'SHORTLISTED').expect(200);
+      const res = await move(id, 'SHORTLISTED', 'INTERVIEW', { interviewPlace: 'Room 1' }).expect(400);
       expect(res.body.error).toBe(ErrorCode.VALIDATION_FAILED);
     });
 
@@ -465,38 +465,6 @@ describe('Recruitment applications — the pipeline (e2e)', () => {
       expect(res.body.error).toBe(ErrorCode.APPLICATION_STAGE_CHANGED);
       expect(res.body.data).toEqual({ stage: 'NEW', by: null, at: clock.toISOString() });
       expect(res.body.params).toEqual({ stage: 'NEW', at: clock.toISOString() });
-    });
-  });
-
-  describe('interview date and place', () => {
-    it('at Interview, a changed date or place updates them with one "changed" entry; the same values stay a no-op', async () => {
-      clock = cairo('2027-05-05T09:00:00');
-      const job = await openJob();
-      const id = await apply(job);
-      await move(id, 'NEW', 'SHORTLISTED').expect(200);
-      await move(id, 'SHORTLISTED', 'INTERVIEW', { interviewAt: '2027-05-10T10:00:00+02:00', interviewPlace: 'Room 12' }).expect(200);
-      const countMoves = async () => (await actions(id)).filter((a) => a === 'recruitment.application.move').length;
-      expect(await countMoves()).toBe(2);
-
-      // The same values again: nothing written.
-      await move(id, 'INTERVIEW', 'INTERVIEW', { interviewAt: '2027-05-10T10:00:00+02:00', interviewPlace: 'Room 12' }).expect(200);
-      expect(await countMoves()).toBe(2);
-
-      // A new time and room.
-      const res = (await move(id, 'INTERVIEW', 'INTERVIEW', { interviewAt: '2027-05-11T12:30:00+02:00', interviewPlace: 'Room 7' }).expect(200)).body
-        .data as Application;
-      expect(res).toMatchObject({ stage: 'INTERVIEW', interviewAt: '2027-05-11T10:30:00.000Z', interviewPlace: 'Room 7' });
-      expect(await countMoves()).toBe(3);
-      const last = (await entries(id)).filter((e) => e.action === 'recruitment.application.move').at(-1)!;
-      const text = JSON.stringify(last.changes);
-      expect(text).toContain('changed');
-      expect(text).not.toContain('Room 7');
-      expect(text).not.toContain('"stage"');
-
-      // Only the place sent: the time stays.
-      const placeOnly = (await move(id, 'INTERVIEW', 'INTERVIEW', { interviewPlace: 'Hall' }).expect(200)).body.data as Application;
-      expect(placeOnly).toMatchObject({ interviewAt: '2027-05-11T10:30:00.000Z', interviewPlace: 'Hall' });
-      expect(await countMoves()).toBe(4);
     });
   });
 
@@ -1005,12 +973,12 @@ describe('Recruitment applications — the pipeline (e2e)', () => {
       expect(again).toMatchObject({ stage: 'SHORTLISTED', appliedAgainCount: 1 });
 
       clock = cairo('2027-03-22T10:00:00');
-      await as(who.karim, () => move(nour, 'SHORTLISTED', 'INTERVIEW', { interviewAt: '2027-03-25T10:00:00+02:00', interviewPlace: 'Room 12' }).expect(200));
+      await as(who.karim, () => move(nour, 'SHORTLISTED', 'INTERVIEW').expect(200));
       await as(who.laila, () => http(app).put(`/recruitment/applications/${nour}/rating`).send({ stars: 4 }).expect(200));
       await as(who.adel, () => http(app).post(`/recruitment/applications/${nour}/notes`).send({ text: 'Good' }).expect(201));
       expect(await openCv(who.hana, (await detail(nour)).cv!.url)).toBe(true);
       const at22 = await detail(nour);
-      expect(at22).toMatchObject({ stage: 'INTERVIEW', interviewPlace: 'Room 12' });
+      expect(at22).toMatchObject({ stage: 'INTERVIEW', rounds: [] });
       expect(at22.ratings.average).toBe(4);
 
       clock = cairo('2027-04-01T00:05:00');

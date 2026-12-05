@@ -3,6 +3,7 @@ import type { IsoDate, IsoDateTime, ListPage, Uuid } from '../types/common';
 import type {
   ApplicationDeletionReason,
   ApplicationStage,
+  InterviewRoundResult,
   JobClosedHow,
   JobQuestionType,
   JobStatus,
@@ -161,6 +162,54 @@ export interface ApplicationListItem {
    * shown on the row as on the page; null once deleted.
    */
   cv: { url: string; mimeType: string | null; sizeBytes: number | null } | null;
+  /**
+   * An Interview application's round line (owner, 2026-12-05): the next round still scheduled, else
+   * the last one with its result. Null in every other stage, and with no round.
+   */
+  round: InterviewRoundSummary | null;
+}
+
+/** A round type as a round names it: both names, and whether it is hidden now (it stays on the round). */
+export type InterviewTypeRef = JobListRef;
+
+/** "Round 2 of 3 · Technical, Tue 9 Dec 10:00 AM" (the list's line). Cancelled rounds aren't counted. */
+export interface InterviewRoundSummary {
+  number: number;
+  of: number;
+  /** Null for a round brought over from the old single interview (shown as "Interview"). */
+  type: InterviewTypeRef | null;
+  scheduledAt: IsoDateTime | null;
+  result: InterviewRoundResult;
+}
+
+/** A staff member on a round (HR's employee, read only). */
+export interface InterviewRoundInterviewer {
+  id: Uuid;
+  code: string;
+  nameEn: string;
+  nameAr: string;
+}
+
+/**
+ * One interview round (owner, 2026-12-05). `number` counts the rounds not cancelled, in date order
+ * (null on a cancelled one). `version` goes back with every change (two people editing: 409
+ * INTERVIEW_ROUND_CHANGED).
+ */
+export interface InterviewRound {
+  id: Uuid;
+  number: number | null;
+  type: InterviewTypeRef | null;
+  /** Null only on a round brought over from an old interview with a place and no date. */
+  scheduledAt: IsoDateTime | null;
+  place: string | null;
+  interviewers: InterviewRoundInterviewer[];
+  result: InterviewRoundResult;
+  note: string | null;
+  /** Set once cancelled: who and when (the round stays, read-only). */
+  cancelled: JobChange | null;
+  /** Who last changed it and when (null by = the migration or a removed user). */
+  updated: JobChange;
+  version: number;
 }
 
 /**
@@ -224,6 +273,11 @@ export interface ApplicationActions {
    * `hr.employees.create`.
    */
   createEmployee: boolean;
+  /**
+   * Rounds can be added, edited, given a result or cancelled: only at Interview, not deleted, not on
+   * an archived job (owner, 2026-12-05). The screen also needs `recruitment.applications.manage`.
+   */
+  rounds: boolean;
 }
 
 /** One application with everything its page shows (`GET /recruitment/applications/:id`). */
@@ -235,8 +289,6 @@ export interface Application extends ApplicationListItem {
   privacyNoticeVersion: number;
   rejectionReason: RejectionReason | null;
   rejectionNote: string | null;
-  interviewAt: IsoDateTime | null;
-  interviewPlace: string | null;
   employeeId: Uuid | null;
   /**
    * The employee record created from it (plan T6): "Employee record: EMP-0123 · Name", a link for
@@ -251,6 +303,8 @@ export interface Application extends ApplicationListItem {
   notes: ApplicationNote[];
   ratings: ApplicationRatingSummary & { mine: number | null; items: ApplicationPersonRating[] };
   otherApplications: ApplicationOther[];
+  /** Its interview rounds, in date order (then the order added), cancelled ones included. */
+  rounds: InterviewRound[];
   actions: ApplicationActions;
 }
 

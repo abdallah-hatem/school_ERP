@@ -147,16 +147,18 @@ export function formatClockTime(at: Date | string, lang: Language, timeZone: str
 
 /**
  * A date with its time on the school's clock (unless told otherwise): `17 Nov 2026, 4:07 PM` /
- * `17 نوفمبر 2026، 4:07 م`. `year: false` drops the year (`14 Nov, 10:30 AM`).
+ * `17 نوفمبر 2026، 4:07 م`. `year: false` drops the year (`14 Nov, 10:30 AM`); `weekday: true`
+ * adds the day's short name (`Tue 9 Dec 2026, 10:00 AM`).
  */
 export function formatClockDateTime(
   at: Date | string,
   lang: Language,
-  options: { year?: boolean; timeZone?: string } = {},
+  options: { year?: boolean; weekday?: boolean; timeZone?: string } = {},
 ): string {
   const timeZone = options.timeZone ?? SCHOOL_TIME_ZONE;
   const date = new Intl.DateTimeFormat(DATE_LOCALE[lang], {
     timeZone,
+    weekday: options.weekday ? 'short' : undefined,
     day: 'numeric',
     month: 'short',
     year: options.year === false ? undefined : 'numeric',

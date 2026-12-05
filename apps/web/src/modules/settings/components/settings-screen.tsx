@@ -71,7 +71,12 @@ function SectionBody({ id, slots }: { id: SettingsSectionId; slots?: SectionSlot
     case 'contractTemplates':
       return slots?.contractTemplates ?? null;
     case 'recruitment':
-      return <RecruitmentSection />;
+      return (
+        <div className="flex flex-col gap-6">
+          <RecruitmentSection />
+          <ListManager kind="interviewTypes" />
+        </div>
+      );
     case 'accounting':
       return <AccountingRulesSection />;
     case 'notifications':

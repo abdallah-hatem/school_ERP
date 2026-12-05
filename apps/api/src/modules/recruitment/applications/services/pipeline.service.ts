@@ -95,69 +95,26 @@ export class PipelineService {
   // ── single moves ───────────────────────────────────────────────────────────
 
   /**
-   * One step forward or back (`MOVES`). A move to Interview may set its date and time and place
-   * (left as they were when not sent). At Interview, the same move with a changed date / time or place
-   * edits the interview (one entry, the changed fields as "changed"); with the same values it is a
-   * no-op. Reaching Hired sets "decided at"; Hired → Offer clears it (G-8) and is refused once an
-   * employee record exists (409 `APPLICATION_HAS_EMPLOYEE`). A move clears the stage a past decision
-   * left, so a late Reopen is stale rather than a no-op.
+   * One step forward or back (`MOVES`). The interview's rounds have their own endpoints
+   * (`RoundsService`); a move to Interview is a plain move. Reaching Hired sets "decided at"; Hired →
+   * Offer clears it (G-8) and is refused once an employee record exists (409
+   * `APPLICATION_HAS_EMPLOYEE`). A move clears the stage a past decision left, so a late Reopen is
+   * stale rather than a no-op.
    */
   async move(id: string, input: ApplicationMoveParsed): Promise<Application> {
     return this.afterCommit.inTransaction(async () => {
       const { row } = await this.lockForWrite(id, MANAGE);
-      const interview = this.interviewChange(row, input);
-      const changed = Object.keys(interview.data).length > 0;
-      const outcome = moveOutcome(this.pipelineRow(row), input.fromStage, input.toStage, changed);
+      const outcome = moveOutcome(this.pipelineRow(row), input.fromStage, input.toStage);
       if (!(await this.proceed(row, outcome, 'recruitment.application.move'))) return this.applications.get(id);
-
-      if (row.stage === input.toStage) {
-        // Already at Interview: only its date / time or place change.
-        await this.repository.updateStage(id, interview.data);
-        await this.record('recruitment.application.move', row, interview.before, interview.after);
-        return this.applications.get(id);
-      }
       const now = this.jobs.now();
-      const data: StageData = { stage: input.toStage, decidedFromStage: null, ...interview.data, ...this.stamp(now) };
+      const data: StageData = { stage: input.toStage, decidedFromStage: null, ...this.stamp(now) };
       const decidedAt = decidedAtAfter(row.stage, input.toStage, now);
       if (decidedAt !== undefined) data.decidedAt = decidedAt;
-      const set = Object.fromEntries(Object.entries(interview.data).filter(([, v]) => v !== null).map(([k]) => [k, 'set']));
       await this.repository.updateStage(id, data);
-      await this.record('recruitment.application.move', row, { stage: row.stage }, { stage: input.toStage, ...set });
+      await this.record('recruitment.application.move', row, { stage: row.stage }, { stage: input.toStage });
       await this.leftNew(row);
       return this.applications.get(id);
     });
-  }
-
-  /**
-   * The interview fields a move to Interview sends that differ from what is stored (undefined = not
-   * sent = unchanged), and how the entry shows them: "set" before when there was a value, "changed"
-   * after (the values themselves stay off the log).
-   */
-  private interviewChange(
-    row: ApplicationRow,
-    input: ApplicationMoveParsed,
-  ): { data: Pick<StageData, 'interviewAt' | 'interviewPlace'>; before: Record<string, string | null>; after: Record<string, string | null> } {
-    const data: Pick<StageData, 'interviewAt' | 'interviewPlace'> = {};
-    const before: Record<string, string | null> = {};
-    const after: Record<string, string | null> = {};
-    if (input.toStage !== ApplicationStage.INTERVIEW) return { data, before, after };
-    if (input.interviewAt !== undefined) {
-      const next = input.interviewAt ? new Date(input.interviewAt) : null;
-      if ((next?.getTime() ?? null) !== (row.interviewAt?.getTime() ?? null)) {
-        data.interviewAt = next;
-        before.interviewAt = row.interviewAt ? 'set' : null;
-        after.interviewAt = next ? 'changed' : null;
-      }
-    }
-    if (input.interviewPlace !== undefined) {
-      const next = input.interviewPlace ?? null;
-      if (next !== row.interviewPlace) {
-        data.interviewPlace = next;
-        before.interviewPlace = row.interviewPlace ? 'set' : null;
-        after.interviewPlace = next ? 'changed' : null;
-      }
-    }
-    return { data, before, after };
   }
 
   /** Reject with a reason (the note required with "other", checked by the schema — G-7). From New to Offer. */

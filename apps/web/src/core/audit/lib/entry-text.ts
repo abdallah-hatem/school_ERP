@@ -200,8 +200,11 @@ function enumOf(field: string, entityType: AuditEntityType | undefined): string 
   }
 }
 
-/** An application's fields stored as a mark for text the log never keeps (spec → Audit). */
-const APPLICATION_MARKED = new Set(['interviewPlace', 'interviewAt', 'rejectionNote', 'deletionNote']);
+/**
+ * An application's fields stored as a mark for text the log never keeps (spec → Audit): the old single
+ * interview's place and time (entries before 2026-12-05), a round's place and note, the notes.
+ */
+const APPLICATION_MARKED = new Set(['interviewPlace', 'interviewAt', 'roundPlace', 'roundNote', 'rejectionNote', 'deletionNote']);
 const RECRUITMENT_MARKS = new Set(['set', 'changed', 'added']);
 /** A job's long texts, kept as a fingerprint (`#` + 12 hex) instead of the text. */
 const JOB_FINGERPRINTED = new Set(['descriptionEn', 'descriptionAr', 'requirementsEn', 'requirementsAr']);
@@ -217,6 +220,7 @@ function recruitmentKey(field: string, value: string, entityType: AuditEntityTyp
     if (field === 'stage' || field === 'decidedFromStage') return `recruitment.stage.${value}`;
     if (field === 'rejectionReason') return `recruitment.rejectionReason.${value}`;
     if (field === 'deletionReason') return `recruitment.deletionReason.${value}`;
+    if (field === 'roundResult') return `recruitment.application.rounds.result.${value}`;
     if (APPLICATION_MARKED.has(field) && RECRUITMENT_MARKS.has(value)) return `audit.values.mark.${value}`;
   }
   if (entityType === 'recruitment_job') {

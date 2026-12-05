@@ -145,7 +145,7 @@ export class ApplicationsController {
     return this.hire.linkExisting(id, body.employeeId);
   }
 
-  /** A pipeline move with the stage the screen showed; the interview's date and place only to Interview. */
+  /** A pipeline move with the stage the screen showed (interview rounds have their own endpoints). */
   @Audited('recruitment.application.move')
   @Post('applications/:id/move')
   @Permission('recruitment.applications.manage')

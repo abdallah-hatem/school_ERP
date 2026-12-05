@@ -328,6 +328,14 @@ export const ErrorCode = {
   APPLICATION_DELETED: 'APPLICATION_DELETED',
   /** Nobody acts on their own application (G-6). */
   OWN_APPLICATION: 'OWN_APPLICATION',
+  /** Interview rounds are added and changed only while the application is at Interview (owner, 2026-12-05). */
+  APPLICATION_NOT_AT_INTERVIEW: 'APPLICATION_NOT_AT_INTERVIEW',
+  /** Someone else changed the round since the screen loaded. `params.by` (a name, or empty), `params.at`. */
+  INTERVIEW_ROUND_CHANGED: 'INTERVIEW_ROUND_CHANGED',
+  /** A cancelled round is kept as it is: no edit, no result. */
+  INTERVIEW_ROUND_CANCELLED: 'INTERVIEW_ROUND_CANCELLED',
+  /** An application has at most 20 rounds (`RECRUITMENT_LIMITS.roundsMax`). `params.max`. */
+  INTERVIEW_ROUNDS_FULL: 'INTERVIEW_ROUNDS_FULL',
 
   // service keys (core/auth, ARCHITECTURE → Public website)
   /**

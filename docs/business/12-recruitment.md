@@ -127,7 +127,25 @@ will be built unless the owner or the school's HR changes them.
 - **GUESS** (enforced, plan T5, 2026-12-03) — Anyone who may see applications can add **notes** (kept, never edited or deleted) and
   give their own **1–5 star rating** (changeable). An application shows the average and each
   person's rating.
-- **GUESS** (enforced, plan T5, 2026-12-03) — Interview stage can hold a date, time and place for the record; no invitation is sent.
+- **DECIDED** (owner, 2026-12-05; enforced, plan `docs/plans/2026-12-05-interview-rounds.md`) — An
+  application at Interview has **interview rounds**, as many as needed (at most 20). Each round has a
+  **type** (the school's own list — see Settings), a **date and time**, an optional **place**,
+  optional **interviewers** (up to five staff members), a **result** — Scheduled, Passed, Didn't pass
+  or Didn't attend — and an optional **note**. No invitation is sent.
+  - Rounds can be added, edited, given a result (or set back to Scheduled) and **cancelled** only
+    while the application is at Interview; at other stages they stay on the application, read only.
+    A cancelled round is kept, marked cancelled with who and when, and can't be changed.
+  - The application shows its rounds in date order, numbered ("Round 2 · Technical"); a cancelled
+    round has no number. The applications list shows, for one at Interview, the round to deal with:
+    "Round 2 of 3 · Technical, Tue 9 Dec, 10:00 AM" — the first still Scheduled, else the last with
+    its result.
+  - Whoever manages applications manages rounds; whoever sees applications sees them, interviewers'
+    names included.
+  - Moving to Interview is a plain move; rejecting with "didn't attend the interview" is unchanged.
+  - Two people changing the same round: the second is told who changed it and to reload; the same
+    change twice does it once.
+  - The single interview date, time and place applications had before became each one's first
+    round (no type: "Interview"; "Date not set" when only a place was recorded).
 - **GUESS** (enforced, plan T5, 2026-12-03) — If two people act on the same application at once, the second is told who moved it and
   to reload; pressing the same button twice does it once.
 - **GUESS** (enforced, plan T5, 2026-12-03) — An application shows the applicant's other applications (same email or phone) to
@@ -220,7 +238,9 @@ will be built unless the owner or the school's HR changes them.
 - **GUESS** — Recorded: every job post change and status change; every application received (by "the
   careers website") or received again; every stage move, rejection, withdrawal, reopening, note added
   (not its text), rating; the employee created from it; each CV opened; each deletion with its
-  reason; recruitment settings. Application entries name the **reference, never the applicant**, so
+  reason; recruitment settings; each interview round added, edited, given a result or cancelled
+  (its type, time and result in words; its place and note only as "set" / "changed"); each round type
+  added, renamed, hidden or moved. Application entries name the **reference, never the applicant**, so
   the log keeps no personal data after the application is deleted. Reading job lists by the website
   isn't recorded. Entries made by the careers website keep no internet address or device.
 
@@ -230,3 +250,8 @@ will be built unless the owner or the school's HR changes them.
   introduction shown on the website (English, Arabic), how many months to keep rejected and withdrawn
   applications (6), how many applications one internet address may send an hour (60) and one address
   with the same email (3), and the "prove you're human" check (off).
+- **DECIDED** (owner, 2026-12-05) — Settings → Recruitment also holds the **interview round types**,
+  first HR, Technical, Demo lesson and Principal. The school adds, renames (both languages), hides
+  and reorders them (Move up / Move down); none is deleted. A hidden type can't be picked for a new
+  round, and stays on the rounds that have it. Changed by whoever may change recruitment settings;
+  read by every recruitment role.

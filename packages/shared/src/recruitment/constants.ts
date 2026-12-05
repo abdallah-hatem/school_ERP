@@ -105,6 +105,30 @@ export const DELETE_NOW_REASONS = [
 ] as const;
 export type DeleteNowReason = (typeof DELETE_NOW_REASONS)[number];
 
+/**
+ * An interview round's result (owner, 2026-12-05): still scheduled, or what happened. Values match
+ * the Prisma enum `RecruitmentInterviewResult`.
+ */
+export const InterviewRoundResult = {
+  SCHEDULED: 'SCHEDULED',
+  PASSED: 'PASSED',
+  NOT_PASSED: 'NOT_PASSED',
+  NO_SHOW: 'NO_SHOW',
+} as const;
+export type InterviewRoundResult = (typeof InterviewRoundResult)[keyof typeof InterviewRoundResult];
+export const INTERVIEW_ROUND_RESULTS = values(InterviewRoundResult);
+
+/**
+ * The round types every school starts with (the migration inserts them with these fixed ids; the
+ * school renames, hides and reorders them in Settings → Recruitment). Rules never go by a code.
+ */
+export const SEEDED_INTERVIEW_TYPES = [
+  { id: '5eed0000-0000-4000-8000-0000000001a1', code: 'HR', nameEn: 'HR', nameAr: 'الموارد البشرية' },
+  { id: '5eed0000-0000-4000-8000-0000000001a2', code: 'TECHNICAL', nameEn: 'Technical', nameAr: 'فنية' },
+  { id: '5eed0000-0000-4000-8000-0000000001a3', code: 'DEMO_LESSON', nameEn: 'Demo lesson', nameAr: 'حصة تجريبية' },
+  { id: '5eed0000-0000-4000-8000-0000000001a4', code: 'PRINCIPAL', nameEn: 'Principal', nameAr: 'مدير المدرسة' },
+] as const;
+
 /** The careers website's languages; an application records the one it was sent in. */
 export const APPLICATION_LANGUAGES = ['en', 'ar'] as const;
 export type ApplicationLanguage = (typeof APPLICATION_LANGUAGES)[number];
@@ -130,6 +154,12 @@ export const RECRUITMENT_LIMITS = {
   deletionNoteMax: 500,
   noteMax: 2000,
   interviewPlaceMax: 200,
+  /** Interview rounds (owner, 2026-12-05): per application, interviewers per round, the note. */
+  roundsMax: 20,
+  roundInterviewersMax: 5,
+  roundNoteMax: 1000,
+  /** A round type's name, each language (the named-list rule, §3). */
+  interviewTypeNameMax: 100,
   starsMin: 1,
   starsMax: 5,
   /** More is refused before anything is sent: 400 SELECTION_TOO_LARGE (G-5). */

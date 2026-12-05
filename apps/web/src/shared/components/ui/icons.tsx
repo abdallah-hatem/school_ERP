@@ -125,6 +125,8 @@ import {
   TextItalicIcon as TextItalic,
   TextUnderlineIcon as TextUnderline,
   SignatureIcon as Signature,
+  ArrowUpIcon as ArrowUp,
+  ArrowDownIcon as ArrowDown,
 } from '@phosphor-icons/react/ssr';
 import type { ComponentType, SVGProps } from 'react';
 import { cn } from '@/shared/lib/utils';
@@ -284,6 +286,9 @@ export const HomeIcon = duotone(House, 'Home');
 export const FailedSignInIcon = duotone(LockKey, 'FailedSignIn');
 export const CreatedIcon = duotone(PlusCircle, 'Created');
 export const CancelledIcon = duotone(XCircle, 'Cancelled');
+/** A list's order (interview round types): one place up or down. */
+export const MoveUpIcon = duotone(ArrowUp, 'MoveUp');
+export const MoveDownIcon = duotone(ArrowDown, 'MoveDown');
 export const CoreModuleIcon = duotone(GearSix, 'CoreModule');
 export const FieldIcon = duotone(ListMagnifyingGlass, 'Field');
 export const PersonIcon = duotone(UserCircle, 'Person');

@@ -1,4 +1,11 @@
-import { ApplicationStage, JobQuestionType, RejectionReason, WorkSystem } from '@school-erp/shared';
+import {
+  ApplicationStage,
+  InterviewRoundResult,
+  JobQuestionType,
+  RejectionReason,
+  SEEDED_INTERVIEW_TYPES,
+  WorkSystem,
+} from '@school-erp/shared';
 import type { DepartmentKey, JobTitleKey, StageKey } from './lists';
 
 /*
@@ -67,12 +74,26 @@ export interface SeedApplicant {
   answers: readonly [string, boolean | null];
   /** Where the seed leaves it: reached one step at a time from New, as HR would. */
   stage: ApplicationStage;
-  /** Interview stage: the place recorded (the date is left empty). */
-  interviewPlace?: string;
+  /**
+   * Interview rounds (owner, 2026-12-05), added while the application is at Interview: the seeded
+   * type's code, the school day relative to the seed's today, the time on the school's clock, and
+   * the result recorded.
+   */
+  rounds?: readonly SeedRound[];
   rejection?: RejectionReason;
   /** The admin's own stars (1–5) and note, when HR has looked at it. */
   stars?: number;
   note?: string;
+}
+
+export interface SeedRound {
+  type: (typeof SEEDED_INTERVIEW_TYPES)[number]['code'];
+  /** Days from the seed's today (negative: already happened). */
+  dayOffset: number;
+  /** `HH:mm` on the school's clock. */
+  time: string;
+  place?: string;
+  result: InterviewRoundResult;
 }
 
 export const DEMO_APPLICANTS: readonly SeedApplicant[] = [
@@ -117,7 +138,11 @@ export const DEMO_APPLICANTS: readonly SeedApplicant[] = [
     language: 'ar',
     answers: ['7', true],
     stage: ApplicationStage.INTERVIEW,
-    interviewPlace: 'Room 12, main building',
+    // A passed HR round and a Technical round still to come.
+    rounds: [
+      { type: 'HR', dayOffset: -3, time: '10:00', place: 'Room 12, main building', result: InterviewRoundResult.PASSED },
+      { type: 'TECHNICAL', dayOffset: 2, time: '11:30', place: 'Room 12, main building', result: InterviewRoundResult.SCHEDULED },
+    ],
     stars: 5,
   },
   {
@@ -129,6 +154,10 @@ export const DEMO_APPLICANTS: readonly SeedApplicant[] = [
     language: 'en',
     answers: ['6', false],
     stage: ApplicationStage.OFFER,
+    rounds: [
+      { type: 'HR', dayOffset: -10, time: '09:30', place: 'Room 12, main building', result: InterviewRoundResult.PASSED },
+      { type: 'DEMO_LESSON', dayOffset: -7, time: '12:00', place: 'Grade 8 classroom', result: InterviewRoundResult.PASSED },
+    ],
     stars: 4,
     note: 'Good demo lesson. Offer sent by phone; waiting for her answer.',
   },

@@ -13,6 +13,10 @@ import {
   type CreateEmployeeRequest,
   type Department,
   type EmployeeDraft,
+  type InterviewRoundCreateInput,
+  type InterviewRoundResult,
+  type InterviewRoundUpdateInput,
+  type ListItem,
   type Job,
   type JobEditInput,
   type JobInput,
@@ -28,7 +32,7 @@ import {
 } from '@school-erp/shared';
 import { apiFetch } from '@/lib/api';
 import { handleResponse } from '@/lib/handleResponse';
-import { APPLICATIONS_TAG, JOBS_TAG, LISTS_TAGS } from './lib/cache-tags';
+import { APPLICATIONS_TAG, INTERVIEW_TYPES_TAG, JOBS_TAG, LISTS_TAGS } from './lib/cache-tags';
 import { EMPLOYEES_TAG } from '@/modules/hr';
 import type { ApplicationsQuery } from './lib/applications-query';
 import type { JobsListQuery } from './lib/list-query';
@@ -212,7 +216,7 @@ export async function LINK_APPLICATION_EMPLOYEE(id: Uuid, employeeId: Uuid) {
   return handleResponse({ response });
 }
 
-/** `POST /recruitment/applications/:id/move` — with the stage the screen showed; Interview may carry its date and place. */
+/** `POST /recruitment/applications/:id/move` — with the stage the screen showed (rounds have their own writes). */
 export async function MOVE_APPLICATION(id: Uuid, body: ApplicationMoveInput) {
   const response = await apiFetch<Application>(`${applicationPath(id)}/move`, {
     method: 'POST',
@@ -220,6 +224,62 @@ export async function MOVE_APPLICATION(id: Uuid, body: ApplicationMoveInput) {
     revalidateTags: APPLICATION_WRITE_TAGS,
   });
   return handleResponse({ response });
+}
+
+// ── Interview rounds (owner, 2026-12-05) ────────────────────────────────────
+// Only at Interview; each answers the application. A round changes the list's line too.
+
+const roundPath = (id: Uuid, roundId?: Uuid) =>
+  `${applicationPath(id)}/rounds${roundId ? `/${encodeURIComponent(roundId)}` : ''}`;
+
+/** `POST /recruitment/applications/:id/rounds` — a new round, Scheduled. */
+export async function ADD_ROUND(id: Uuid, body: InterviewRoundCreateInput) {
+  const response = await apiFetch<Application>(roundPath(id), {
+    method: 'POST',
+    body: body as Record<string, unknown>,
+    revalidateTags: [APPLICATIONS_TAG],
+  });
+  return handleResponse({ response });
+}
+
+/** `PATCH …/rounds/:roundId` — the whole round with the version shown (409 `INTERVIEW_ROUND_CHANGED` when stale). */
+export async function UPDATE_ROUND(id: Uuid, roundId: Uuid, body: InterviewRoundUpdateInput) {
+  const response = await apiFetch<Application>(roundPath(id, roundId), {
+    method: 'PATCH',
+    body: body as Record<string, unknown>,
+    revalidateTags: [APPLICATIONS_TAG],
+  });
+  return handleResponse({ response });
+}
+
+/** `PUT …/rounds/:roundId/result` — Passed, Didn't pass, Didn't attend, or Scheduled again. */
+export async function SET_ROUND_RESULT(id: Uuid, roundId: Uuid, result: InterviewRoundResult, version: number) {
+  const response = await apiFetch<Application>(`${roundPath(id, roundId)}/result`, {
+    method: 'PUT',
+    body: { result, version },
+    revalidateTags: [APPLICATIONS_TAG],
+  });
+  return handleResponse({ response });
+}
+
+/** `POST …/rounds/:roundId/cancel` — kept, marked cancelled. */
+export async function CANCEL_ROUND(id: Uuid, roundId: Uuid, version: number) {
+  const response = await apiFetch<Application>(`${roundPath(id, roundId)}/cancel`, {
+    method: 'POST',
+    body: { version },
+    revalidateTags: [APPLICATIONS_TAG],
+  });
+  return handleResponse({ response });
+}
+
+/** `GET /recruitment/interview-types` — one page of the round types for the round form's picker (shown ones unless `includeHidden`). */
+export async function GET_INTERVIEW_TYPES(query: ListStagesQuery = {}) {
+  const response = await apiFetch<ListItem[]>('/recruitment/interview-types', {
+    method: 'GET',
+    params: listParams(query),
+    next: { tags: [INTERVIEW_TYPES_TAG] },
+  });
+  return handleResponse({ response, showErrorToast: false });
 }
 
 /** `POST /recruitment/applications/:id/reject` — a reason (Other needs a note, G-7). */

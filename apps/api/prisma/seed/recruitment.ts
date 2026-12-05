@@ -3,6 +3,11 @@ import {
   applicationMoveSchema,
   applicationRejectSchema,
   ApplicationStage,
+  InterviewRoundResult,
+  interviewRoundCreateSchema,
+  SCHOOL_TIME_ZONE,
+  schoolDayOf,
+  SEEDED_INTERVIEW_TYPES,
   jobInputSchema,
   JobStatus,
   normalizeApplicantEmail,
@@ -14,6 +19,7 @@ import { SettingsService } from '../../src/core/settings';
 import { DatabaseService } from '../../src/database/database.service';
 import { ApplicationIntakeService } from '../../src/modules/recruitment/applications/services/application-intake.service';
 import { PipelineService } from '../../src/modules/recruitment/applications/services/pipeline.service';
+import { RoundsService } from '../../src/modules/recruitment/interviews/services/rounds.service';
 import { JobsService } from '../../src/modules/recruitment/jobs/services/jobs.service';
 import {
   DEMO_APPLICANTS,
@@ -21,6 +27,7 @@ import {
   demoCvPdf,
   FORWARD,
   type SeedApplicant,
+  type SeedRound,
 } from './data/recruitment';
 
 const log = (msg: string) => console.log(`seed: ${msg}`);
@@ -162,7 +169,7 @@ async function seedJobAndApplicants(
         where: { id: person.submissionId },
         select: { applicationId: true },
       });
-      await asAdmin(() => walk(get(PipelineService), applicationId, person));
+      await asAdmin(() => walk(get(PipelineService), get(RoundsService), jobs.now(), applicationId, person));
       created += 1;
     } catch (error) {
       log(`recruitment: demo applicant ${person.cvName} skipped — ${message(error)}`);
@@ -195,8 +202,17 @@ async function usable(db: DatabaseService, kind: ListKind, id: string | undefine
   return other?.id ?? null;
 }
 
-/** Moves a new application to the applicant's seed stage, then adds the admin's stars and note. */
-async function walk(pipeline: PipelineService, id: string, person: SeedApplicant): Promise<void> {
+/**
+ * Moves a new application to the applicant's seed stage — adding its interview rounds while it is at
+ * Interview — then adds the admin's stars and note.
+ */
+async function walk(
+  pipeline: PipelineService,
+  rounds: RoundsService,
+  now: Date,
+  id: string,
+  person: SeedApplicant,
+): Promise<void> {
   if (person.stage === ApplicationStage.REJECTED) {
     await pipeline.reject(
       id,
@@ -208,18 +224,65 @@ async function walk(pipeline: PipelineService, id: string, person: SeedApplicant
       const toStage = FORWARD[i];
       await pipeline.move(
         id,
-        applicationMoveSchema.parse({
-          fromStage: FORWARD[i - 1],
-          toStage,
-          ...(toStage === ApplicationStage.INTERVIEW && person.interviewPlace
-            ? { interviewPlace: person.interviewPlace }
-            : {}),
-        }),
+        applicationMoveSchema.parse({ fromStage: FORWARD[i - 1], toStage }),
       );
+      if (toStage === ApplicationStage.INTERVIEW) {
+        for (const round of person.rounds ?? []) await addRound(rounds, now, id, round);
+      }
     }
   }
   if (person.stars) await pipeline.rate(id, person.stars);
   if (person.note) await pipeline.addNote(id, person.note);
+}
+
+/**
+ * One seeded round through the rounds service (the entries name the admin). A round type the school
+ * hid or removed since is logged and left out: the rest of the walk goes on.
+ */
+async function addRound(rounds: RoundsService, now: Date, id: string, round: SeedRound): Promise<void> {
+  const type = SEEDED_INTERVIEW_TYPES.find((t) => t.code === round.type)!;
+  const scheduledAt = schoolInstant(addDays(schoolDayOf(now), round.dayOffset), round.time);
+  try {
+    const app = await rounds.add(
+      id,
+      interviewRoundCreateSchema.parse({ typeId: type.id, scheduledAt, place: round.place }),
+    );
+    if (round.result === InterviewRoundResult.SCHEDULED) return;
+    const added = app.rounds.find(
+      (r) => r.type?.id === type.id && r.scheduledAt === new Date(scheduledAt).toISOString(),
+    )!;
+    await rounds.setResult(id, added.id, round.result, added.version);
+  } catch (error) {
+    log(`recruitment: a demo ${type.nameEn} round left out — ${message(error)}`);
+  }
+}
+
+/** `YYYY-MM-DD` plus some days. */
+function addDays(day: string, days: number): string {
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/** The instant of a school day's `HH:mm` on the school's clock (its offset that day, summer time included). */
+function schoolInstant(day: string, time: string): string {
+  const target = Date.parse(`${day}T${time}:00Z`);
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: SCHOOL_TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  });
+  const wall = (at: number) => {
+    const p = Object.fromEntries(parts.formatToParts(new Date(at)).map((x) => [x.type, x.value]));
+    return Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour), Number(p.minute));
+  };
+  let at = target - (wall(target) - target);
+  at = target - (wall(at) - at);
+  return new Date(at).toISOString();
 }
 
 function cvLines(person: SeedApplicant): string[] {

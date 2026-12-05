@@ -88,19 +88,9 @@ function decide(row: PipelineRow, fromStage: ApplicationStage, target: Applicati
 
 /**
  * A move to one of the pipeline's own stages (`MOVES`). Hired → Offer is refused once an employee
- * exists. At Interview, "move to Interview" with a changed date / time or place
- * (`interviewChanged`) is an edit of the interview — applied from a screen that showed Interview,
- * stale from one that didn't; with the same values it stays a no-op.
+ * exists. A move to Interview is a plain move: its rounds are their own writes (owner, 2026-12-05).
  */
-export function moveOutcome(
-  row: PipelineRow,
-  fromStage: ApplicationStage,
-  to: MoveTargetStage,
-  interviewChanged = false,
-): PipelineOutcome {
-  if (row.stage === to && to === ApplicationStage.INTERVIEW && interviewChanged) {
-    return row.stage === fromStage ? APPLY : STALE;
-  }
+export function moveOutcome(row: PipelineRow, fromStage: ApplicationStage, to: MoveTargetStage): PipelineOutcome {
   const outcome = decide(row, fromStage, to, MOVES[row.stage].includes(to));
   if (outcome.kind === 'apply' && row.stage === ApplicationStage.HIRED && row.hasEmployee) {
     return { kind: 'refuse', code: ErrorCode.APPLICATION_HAS_EMPLOYEE };
@@ -158,7 +148,7 @@ export function decidedAtAfter(from: ApplicationStage, to: ApplicationStage, now
  */
 export function availableActions(row: PipelineRow & { deleted: boolean; jobArchived: boolean }): ApplicationActions {
   const decided = isDecisionLeft(row.stage);
-  const none = { moves: [], reject: false, withdraw: false, reopen: false, createEmployee: false };
+  const none = { moves: [], reject: false, withdraw: false, reopen: false, createEmployee: false, rounds: false };
   if (row.deleted) return { ...none, deleteNow: false };
   if (row.jobArchived) return { ...none, deleteNow: decided };
   return {
@@ -168,6 +158,8 @@ export function availableActions(row: PipelineRow & { deleted: boolean; jobArchi
     reopen: decided,
     deleteNow: decided,
     createEmployee: createEmployeeOutcome(row).kind === 'apply',
+    // Rounds change only at Interview (owner, 2026-12-05).
+    rounds: row.stage === ApplicationStage.INTERVIEW,
   };
 }
 

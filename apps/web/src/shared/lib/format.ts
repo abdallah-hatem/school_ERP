@@ -110,7 +110,7 @@ export function formatTime(value: IsoDateTime, locale: Locale): string {
  * `2026-11-17T09:05:00Z` → `17 Nov 2026, 11:05 AM` / `17 نوفمبر 2026، 11:05 ص` at the school.
  * `{ year: false }` → `17 Nov, 11:05 AM` (this year's dates).
  */
-export function formatDateTime(value: IsoDateTime, locale: Locale, options: { year?: boolean } = {}): string {
+export function formatDateTime(value: IsoDateTime, locale: Locale, options: { year?: boolean; weekday?: boolean } = {}): string {
   return formatClockDateTime(value, locale, options);
 }
 

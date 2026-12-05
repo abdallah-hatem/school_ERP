@@ -29,6 +29,7 @@ import { useTranslation } from '@/shared/providers/i18n-provider';
 import { GET_SELECTABLE_APPLICATIONS } from '../apis';
 import { applicationsQueryString, type ApplicationsQuery } from '../lib/applications-query';
 import { BULK_REJECT_MAX, isRejectable } from '../lib/application-text';
+import { roundLine } from '../lib/round-text';
 import { CvLink, dayOf, RatingText, StagePill, TwoLineSkeleton } from './application-bits';
 import { BulkRejectDialog } from './bulk-reject-dialog';
 import { StaleNotice } from './job-bits';
@@ -246,10 +247,20 @@ export function ApplicationsTab({ jobHref, applicationsHref, jobId, query, rows,
     {
       id: 'stage',
       header: t('recruitment.applications.columns.stage'),
-      card: 'status',
-      className: 'w-36',
+      // Under the title on a card: the round line beside the pill would squeeze the name.
+      card: 'badges',
+      className: 'w-44 whitespace-normal',
       skeleton: <SkeletonPill />,
-      cell: (app) => <StagePill stage={app.stage} />,
+      // At Interview, the round to deal with under the pill (owner, 2026-12-05).
+      cell: (app) => {
+        const line = roundLine(app.round, t, locale);
+        return (
+          <span className="flex flex-col items-start gap-1">
+            <StagePill stage={app.stage} />
+            {line ? <span data-testid="round-line" className="text-xs text-muted-foreground">{line}</span> : null}
+          </span>
+        );
+      },
     },
     {
       id: 'applied',

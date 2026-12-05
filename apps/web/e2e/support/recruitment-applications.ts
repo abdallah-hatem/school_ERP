@@ -5,7 +5,9 @@ import {
   ApplicationStage,
   JobQuestionType,
   JobStatus,
+  InterviewRoundResult,
   RejectionReason,
+  SEEDED_INTERVIEW_TYPES,
   WEBSITE_API_BASE,
   type Application,
   type ApplicationsPage,
@@ -109,10 +111,24 @@ export async function skeletonApplication(api: Api): Promise<{ job: Pick<Job, 'i
   return application ? { job, application: { id: application.id } } : null;
 }
 
+const named = (label: string) => new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+
+/** A date picked in a form's date field: its year, then month, then day. */
+async function pickDate(page: Page, locale: Language, field: string, date: { year: number; monthIndex: number; day: number }) {
+  await page.getByRole('button', { name: named(t(locale, field)) }).click();
+  const picker = page.getByRole('dialog').last();
+  await picker.getByRole('combobox', { name: t(locale, 'ui.form.year') }).click();
+  await page.getByRole('option', { name: String(date.year), exact: true }).click();
+  await picker.getByRole('combobox', { name: t(locale, 'ui.form.month') }).click();
+  await page.getByRole('option').nth(date.monthIndex).click();
+  await picker.getByRole('grid').getByText(String(date.day), { exact: true }).click();
+}
+
 /**
  * The flow (scenarios 17–21 through the screens): a job with four applications — its Applications
  * tab with the stage tabs and counts; one application opened and moved New → Shortlisted →
- * Interview (the interview dialog); another rejected with a reason; the last two ticked on the list
+ * Interview, then a round added (HR, next January) and its result recorded (owner, 2026-12-05) —
+ * the list's line saying so; another rejected with a reason; the last two ticked on the list
  * and bulk rejected. Each step is checked against the API.
  */
 export async function checkApplications(page: Page, info: TestInfo, locale: Language, tag: string): Promise<void> {
@@ -154,19 +170,53 @@ export async function checkApplications(page: Page, info: TestInfo, locale: Lang
     await expect.poll(async () => (await byName(first.fullName)).stage).toBe(ApplicationStage.SHORTLISTED);
     await expect(actions.getByRole('button', { name: t(locale, 'recruitment.application.actions.forward.INTERVIEW'), exact: true })).toBeEnabled();
     await actions.getByRole('button', { name: t(locale, 'recruitment.application.actions.forward.INTERVIEW'), exact: true }).click();
-    const reference = (await byName(first.fullName)).reference;
-    const interview = page.getByRole('dialog', { name: t(locale, 'recruitment.application.interview.titleMove', { reference }) });
-    await expect(interview).toBeVisible();
-    await interview.getByRole('textbox', { name: t(locale, 'recruitment.application.interview.place') }).fill('Room 12');
-    await settle(page);
-    await shoot(page, info, `application-interview-dialog-${tag}`);
-    await interview.getByRole('button', { name: t(locale, 'recruitment.application.interview.move'), exact: true }).click();
-    await expect(interview).toBeHidden();
+    // A plain move: no dialog.
     await expect.poll(async () => (await byName(first.fullName)).stage).toBe(ApplicationStage.INTERVIEW);
-    await expect(page.getByTestId('interview')).toContainText('Room 12');
-    const moved = await api.get<Application>(`/recruitment/applications/${(await byName(first.fullName)).id}`);
-    expect(moved.interviewPlace).toBe('Room 12');
-    await shoot(page, info, `application-interview-${tag}`);
+    const reference = (await byName(first.fullName)).reference;
+    const firstId = (await byName(first.fullName)).id;
+    const roundsCard = page.getByTestId('rounds');
+    await expect(roundsCard).toBeVisible();
+
+    // ── Add a round: HR, 15 January next year, 10:00 AM, Room 12 ────────────
+    const hr = SEEDED_INTERVIEW_TYPES[0];
+    await roundsCard.getByRole('button', { name: t(locale, 'recruitment.application.rounds.add'), exact: true }).click();
+    const add = page.getByRole('dialog', { name: t(locale, 'recruitment.application.rounds.dialog.titleAdd', { reference }) });
+    await expect(add).toBeVisible();
+    await add.getByRole('combobox', { name: named(t(locale, 'recruitment.application.rounds.dialog.type')) }).click();
+    await page.getByRole('option', { name: locale === 'ar' ? hr.nameAr : hr.nameEn, exact: true }).click();
+    await pickDate(page, locale, 'recruitment.application.rounds.dialog.date', { year: new Date().getFullYear() + 1, monthIndex: 0, day: 15 });
+    await add.getByRole('combobox', { name: named(t(locale, 'recruitment.application.rounds.dialog.time')) }).click();
+    await page.getByRole('option', { name: /^10:00/ }).click();
+    await add.getByRole('textbox', { name: named(t(locale, 'recruitment.application.rounds.dialog.place')) }).fill('Room 12');
+    await settle(page);
+    await shoot(page, info, `application-round-dialog-${tag}`);
+    await add.getByRole('button', { name: t(locale, 'recruitment.application.rounds.dialog.add'), exact: true }).click();
+    await expect(add).toBeHidden();
+    await expect.poll(async () => (await api.get<Application>(`/recruitment/applications/${firstId}`)).rounds.length).toBe(1);
+    const added = (await api.get<Application>(`/recruitment/applications/${firstId}`)).rounds[0]!;
+    expect(added).toMatchObject({ number: 1, place: 'Room 12', result: InterviewRoundResult.SCHEDULED, type: { id: hr.id } });
+    await expect(roundsCard).toContainText('Room 12');
+
+    // ── Record its result: Passed ───────────────────────────────────────────
+    await roundsCard.getByRole('button', { name: t(locale, 'recruitment.application.rounds.actions.label', { number: 1 }) }).click();
+    await page.getByRole('menuitem', { name: t(locale, 'recruitment.application.rounds.actions.result') }).click();
+    const result = page.getByRole('dialog');
+    await expect(result).toBeVisible();
+    await result.getByRole('combobox').click();
+    await page.getByRole('option', { name: t(locale, 'recruitment.application.rounds.result.PASSED'), exact: true }).click();
+    await result.getByRole('button', { name: t(locale, 'recruitment.application.rounds.resultDialog.save'), exact: true }).click();
+    await expect(result).toBeHidden();
+    await expect
+      .poll(async () => (await api.get<Application>(`/recruitment/applications/${firstId}`)).rounds[0]?.result)
+      .toBe(InterviewRoundResult.PASSED);
+    await expect(roundsCard).toContainText(t(locale, 'recruitment.application.rounds.result.PASSED'));
+    await settle(page);
+    await expectNoHorizontalScroll(page);
+    await shoot(page, info, `application-rounds-${tag}`);
+
+    // The job's list says where the interview is.
+    const listed = await byName(first.fullName);
+    expect(listed.round).toMatchObject({ number: 1, of: 1, result: InterviewRoundResult.PASSED });
 
     // ── Reject another from its page, with a reason ─────────────────────────
     const second = await byName(people[1]!.fullName);

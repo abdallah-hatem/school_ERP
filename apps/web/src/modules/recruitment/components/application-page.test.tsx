@@ -14,6 +14,11 @@ vi.mock('next/link', async () => ({ default: (await import('../test/fixtures')).
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('../apis', () => ({
   ADD_APPLICATION_NOTE: vi.fn(),
+  ADD_ROUND: vi.fn(),
+  UPDATE_ROUND: vi.fn(),
+  SET_ROUND_RESULT: vi.fn(),
+  CANCEL_ROUND: vi.fn(),
+  GET_INTERVIEW_TYPES: vi.fn(),
   DELETE_APPLICATION_NOW: vi.fn(),
   MOVE_APPLICATION: vi.fn(),
   RATE_APPLICATION: vi.fn(),
@@ -27,7 +32,7 @@ vi.mock('../apis', () => ({
 // The page's Hired part links to HR's form (its own tests, and hire.test.tsx): not drawn here.
 vi.mock('@/modules/hr', () => ({ EmployeeForm: () => null, EmployeesI18n: () => null, EmployeePageSkeleton: () => null, GET_EMPLOYEES: vi.fn() }));
 
-import { ApplicationStage, JobStatus, type Application, type SessionUser } from '@school-erp/shared';
+import { ApplicationStage, InterviewRoundResult, JobStatus, type Application, type InterviewRound, type SessionUser } from '@school-erp/shared';
 import { sessionWithout } from '@/test/render';
 import { ADD_APPLICATION_NOTE, MOVE_APPLICATION, RATE_APPLICATION, REJECT_APPLICATION } from '../apis';
 import { application, ok, renderRecruitment } from '../test/fixtures';
@@ -37,6 +42,24 @@ const move = vi.mocked(MOVE_APPLICATION);
 const reject = vi.mocked(REJECT_APPLICATION);
 const addNote = vi.mocked(ADD_APPLICATION_NOTE);
 const rate = vi.mocked(RATE_APPLICATION);
+
+/** A round as the page gets it: HR, scheduled, on 10 Feb 2027 at 10:00 AM (Cairo). */
+function round(overrides: Partial<InterviewRound> = {}): InterviewRound {
+  return {
+    id: 'r0',
+    number: 1,
+    type: { id: 't1', nameEn: 'HR', nameAr: 'الموارد البشرية', isActive: true },
+    scheduledAt: '2027-02-10T08:00:00.000Z',
+    place: null,
+    interviewers: [],
+    result: InterviewRoundResult.SCHEDULED,
+    note: null,
+    cancelled: null,
+    updated: { by: 'Hana', at: '2027-02-04T08:00:00.000Z' },
+    version: 1,
+    ...overrides,
+  };
+}
 
 function renderPage(app: Application, session?: SessionUser | null) {
   return renderRecruitment(<ApplicationView app={app} recruitmentHref="/en/recruitment" />, { session });
@@ -66,17 +89,57 @@ describe('Application page — the actions each stage offers', () => {
     expect(screen.getByText('Only a rejected or withdrawn application can be deleted now.')).toBeTruthy();
   });
 
-  it('Interview: Make offer, then Back to shortlisted; the interview’s place shows with Edit interview', () => {
+  it('Interview: Make offer, then Back to shortlisted; the rounds in order with Add round (owner, 2026-12-05)', () => {
     renderPage(
       application({
         stage: ApplicationStage.INTERVIEW,
-        interviewPlace: 'Room 12',
-        actions: { moves: [ApplicationStage.SHORTLISTED, ApplicationStage.OFFER], reject: true, withdraw: true, reopen: false, deleteNow: false, createEmployee: false },
+        rounds: [
+          round({ id: 'r1', number: 1, result: InterviewRoundResult.PASSED, place: 'Room 12' }),
+          round({ id: 'r2', number: null, cancelled: { by: 'Mona', at: '2027-02-05T08:00:00.000Z' } }),
+          round({ id: 'r3', number: 2, type: { id: 't2', nameEn: 'Technical', nameAr: 'فنية', isActive: true }, interviewers: [{ id: 'e1', code: 'EMP-0007', nameEn: 'Hana Ali', nameAr: 'هناء علي' }] }),
+        ],
+        actions: { moves: [ApplicationStage.SHORTLISTED, ApplicationStage.OFFER], reject: true, withdraw: true, reopen: false, deleteNow: false, createEmployee: false, rounds: true },
       }),
     );
     expect(actions().map((a) => a.name).slice(0, 2)).toEqual(['Make offer', 'Back to shortlisted']);
-    expect(within(screen.getByTestId('interview')).getByText('Room 12')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Edit interview' })).toBeTruthy();
+    const rounds = within(screen.getByTestId('rounds-list')).getAllByTestId('round');
+    expect(rounds.map((r) => within(r).getByRole('heading').textContent)).toEqual(['Round 1 · HR', 'HR', 'Round 2 · Technical']);
+    expect(within(rounds[0]!).getByText('Passed')).toBeTruthy();
+    expect(within(rounds[0]!).getByText('Room 12')).toBeTruthy();
+    expect(within(rounds[1]!).getByText('Cancelled')).toBeTruthy();
+    expect(within(rounds[1]!).getByText(/^Cancelled by Mona/)).toBeTruthy();
+    expect(within(rounds[2]!).getByText('Hana Ali')).toBeTruthy();
+    // A cancelled round has no actions; the others do.
+    expect(within(rounds[1]!).queryByRole('button')).toBeNull();
+    expect(within(rounds[0]!).getByRole('button', { name: 'Actions for round 1' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Add round' })).toBeTruthy();
+  });
+
+  it('rounds after Interview are read only: no Add round, no actions, the reason said', () => {
+    renderPage(
+      application({
+        stage: ApplicationStage.OFFER,
+        rounds: [round({ id: 'r1', number: 1, result: InterviewRoundResult.PASSED })],
+        actions: { moves: [ApplicationStage.INTERVIEW, ApplicationStage.HIRED], reject: true, withdraw: true, reopen: false, deleteNow: false, createEmployee: false, rounds: false },
+      }),
+    );
+    expect(screen.queryByRole('button', { name: 'Add round' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Actions for round 1' })).toBeNull();
+    expect(screen.getByText('Rounds can be changed only while the application is at Interview.')).toBeTruthy();
+  });
+
+  it('Move to interview is a plain move — no dialog (rounds are added afterwards)', async () => {
+    const user = userEvent.setup();
+    move.mockResolvedValue(ok(application({ stage: ApplicationStage.INTERVIEW })) as Awaited<ReturnType<typeof MOVE_APPLICATION>>);
+    renderPage(
+      application({
+        stage: ApplicationStage.SHORTLISTED,
+        actions: { moves: [ApplicationStage.NEW, ApplicationStage.INTERVIEW], reject: true, withdraw: true, reopen: false, deleteNow: false, createEmployee: false, rounds: false },
+      }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Move to interview' }));
+    expect(move).toHaveBeenCalledWith(application().id, { fromStage: 'SHORTLISTED', toStage: 'INTERVIEW' });
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('Rejected: Reject greyed ("Already rejected."), Reopen and Delete now offered', () => {
@@ -86,7 +149,7 @@ describe('Application page — the actions each stage offers', () => {
         decidedFromStage: ApplicationStage.INTERVIEW,
         decidedAt: '2027-02-10T08:00:00.000Z',
         rejectionReason: 'NOT_A_FIT',
-        actions: { moves: [], reject: false, withdraw: false, reopen: true, deleteNow: true, createEmployee: false },
+        actions: { moves: [], reject: false, withdraw: false, reopen: true, deleteNow: true, createEmployee: false, rounds: false },
       }),
     );
     expect(actions()).toEqual([
@@ -104,7 +167,7 @@ describe('Application page — the actions each stage offers', () => {
       application({
         stage: ApplicationStage.HIRED,
         employeeId: '00000000-0000-4000-8000-000000000900',
-        actions: { moves: [], reject: false, withdraw: false, reopen: false, deleteNow: false, createEmployee: false },
+        actions: { moves: [], reject: false, withdraw: false, reopen: false, deleteNow: false, createEmployee: false, rounds: false },
       }),
     );
     expect(actions()[0]).toEqual({ name: 'Back to offer', disabled: true });
@@ -116,7 +179,7 @@ describe('Application page — the actions each stage offers', () => {
       application({
         job: { ...application().job, status: JobStatus.ARCHIVED },
         stage: ApplicationStage.REJECTED,
-        actions: { moves: [], reject: false, withdraw: false, reopen: false, deleteNow: true, createEmployee: false },
+        actions: { moves: [], reject: false, withdraw: false, reopen: false, deleteNow: true, createEmployee: false, rounds: false },
       }),
     );
     expect(screen.getAllByText('The job is archived — its applications are read-only.').length).toBeGreaterThanOrEqual(3);
@@ -139,7 +202,7 @@ describe('Application page — the actions each stage offers', () => {
     renderPage(
       application({
         stage: ApplicationStage.SHORTLISTED,
-        actions: { moves: [ApplicationStage.NEW, ApplicationStage.INTERVIEW], reject: true, withdraw: true, reopen: false, deleteNow: false, createEmployee: false },
+        actions: { moves: [ApplicationStage.NEW, ApplicationStage.INTERVIEW], reject: true, withdraw: true, reopen: false, deleteNow: false, createEmployee: false, rounds: false },
       }),
     );
     expect(actions()).toEqual([
@@ -156,7 +219,7 @@ describe('Application page — the actions each stage offers', () => {
     renderPage(
       application({
         stage: ApplicationStage.OFFER,
-        actions: { moves: [ApplicationStage.INTERVIEW, ApplicationStage.HIRED], reject: true, withdraw: true, reopen: false, deleteNow: false, createEmployee: false },
+        actions: { moves: [ApplicationStage.INTERVIEW, ApplicationStage.HIRED], reject: true, withdraw: true, reopen: false, deleteNow: false, createEmployee: false, rounds: false },
       }),
     );
     expect(actions()).toEqual([

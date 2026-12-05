@@ -43,7 +43,8 @@
     "school_calendar": "تقويم المدرسة",
     "recruitment_job": "وظيفة معلنة",
     "recruitment_application": "طلب توظيف",
-    "recruitment_settings": "إعدادات التوظيف"
+    "recruitment_settings": "إعدادات التوظيف",
+    "recruitment_interview_type": "نوع جولة المقابلة"
   },
   "actions": {
     "core": {
@@ -194,10 +195,18 @@
         "rate": "تقييم الطلب {entity}",
         "employee_link": "إنشاء ملف الموظف من الطلب {entity}",
         "cv_open": "فتح السيرة الذاتية في الطلب {entity}",
-        "purge": "حذف الطلب {entity}"
+        "purge": "حذف الطلب {entity}",
+        "round_add": "إضافة جولة مقابلة إلى الطلب {entity}",
+        "round_update": "تعديل جولة مقابلة في الطلب {entity}",
+        "round_result": "تسجيل نتيجة جولة مقابلة في الطلب {entity}",
+        "round_cancel": "إلغاء جولة مقابلة في الطلب {entity}"
       },
       "settings": {
         "update": "تعديل إعدادات التوظيف"
+      },
+      "interview_type": {
+        "create": "إضافة نوع جولة المقابلة {entity}",
+        "update": "تعديل نوع جولة المقابلة {entity}"
       }
     },
     "accounting": {
@@ -429,7 +438,14 @@
     "stars": "التقييم",
     "deleted": "محذوف",
     "deletionReason": "سبب الحذف",
-    "deletionNote": "ملاحظة الحذف"
+    "deletionNote": "ملاحظة الحذف",
+    "roundType": "نوع الجولة",
+    "roundAt": "الموعد",
+    "roundPlace": "المكان",
+    "interviewers": "المقابِلون",
+    "roundNote": "الملاحظة",
+    "roundResult": "النتيجة",
+    "roundCancelled": "ملغاة"
   },
   "totals": {
     "net": "الصافي",

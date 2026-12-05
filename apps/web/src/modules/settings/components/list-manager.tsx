@@ -9,12 +9,12 @@ import { DataTable, type DataTableColumn } from '@/shared/components/data-table/
 import { RowActions, rowActionsColumn } from '@/shared/components/data-table/row-actions';
 import { EmptyState } from '@/shared/components/layout/empty-state';
 import { Button } from '@/shared/components/ui/button';
-import { AddIcon, EditIcon, HideIcon, ManagesPeopleIcon, ShowIcon } from '@/shared/components/ui/icons';
+import { AddIcon, EditIcon, HideIcon, ManagesPeopleIcon, MoveDownIcon, MoveUpIcon, ShowIcon } from '@/shared/components/ui/icons';
 import { SkeletonPill, SkeletonText } from '@/shared/components/ui/skeleton';
 import { StatusPill } from '@/shared/components/ui/status-pill';
 import { localName, otherName } from '@/shared/lib/i18n';
 import { useTranslation } from '@/shared/providers/i18n-provider';
-import { CREATE_LIST_ITEM, GET_LIST_ITEMS, UPDATE_LIST_ITEM, type ListKind, type ManagedListItem } from '../apis';
+import { CREATE_LIST_ITEM, GET_LIST_ITEMS, MOVE_LIST_ITEM, UPDATE_LIST_ITEM, type ListKind, type ManagedListItem } from '../apis';
 import { useResource } from '../hooks/use-resource';
 import { NamesDialog } from './names-dialog';
 import { SectionPanel } from './section-panel';
@@ -25,13 +25,18 @@ const MANAGE_PERMISSION: Record<ListKind, PermissionKey> = {
   departments: 'hr.lists.manage',
   jobTitles: 'hr.lists.manage',
   employeeGrades: 'hr.lists.manage',
+  interviewTypes: 'recruitment.settings.edit',
 };
+
+/** The lists whose order is set here with Move up / Move down (the others keep the order they're added in). */
+const MOVABLE: readonly ListKind[] = ['interviewTypes'];
 
 /**
  * One managed list — stages, departments, job titles or grades (§3, §7): add, rename, hide / show. No
  * delete: an item in use is hidden from new choices. The API pages the list (`?<kind>Page=` in the
  * URL, beside `?section=`); the browser only shows that page. Job titles also have the "Manages
- * people" switch (in the add / edit dialog) and a badge on the titles that have it.
+ * people" switch (in the add / edit dialog) and a badge on the titles that have it. Interview round
+ * types (Settings → Recruitment) also move up and down: the API renumbers the list.
  */
 export function ListManager({ kind }: { kind: ListKind }) {
   const { t, locale } = useTranslation();
@@ -55,6 +60,7 @@ export function ListManager({ kind }: { kind: ListKind }) {
   }
   const [editing, setEditing] = useState<ManagedListItem | 'new' | null>(null);
   const withManaging = kind === 'jobTitles';
+  const movable = MOVABLE.includes(kind);
   const [toggling, setToggling] = useState<string | null>(null);
 
   // The page the API sent, in its order.
@@ -76,6 +82,21 @@ export function ListManager({ kind }: { kind: ListKind }) {
       setToggling(null);
     }
   }
+
+  /** One place up or down; the page is read again (its neighbour on the next page may come up). */
+  async function move(item: ManagedListItem, direction: 'up' | 'down') {
+    if (toggling || kind !== 'interviewTypes') return;
+    setToggling(item.id);
+    try {
+      const res = await callApi(MOVE_LIST_ITEM(kind, item.id, direction));
+      if (res.success) setVersion((v) => v + 1);
+    } finally {
+      setToggling(null);
+    }
+  }
+
+  // Each row's place in the whole list, so the first can't go up and the last can't go down.
+  const firstIndex = ((list.meta?.page ?? page) - 1) * limit;
 
   async function save(form: { nameEn: string; nameAr: string; managesPeople?: boolean }): Promise<boolean> {
     // Only job titles have the switch; the other lists refuse the field.
@@ -137,19 +158,24 @@ export function ListManager({ kind }: { kind: ListKind }) {
         ),
     },
     // View only (no manage key): no actions column at all, rather than an empty one.
-    ...(canManage ? [rowActionsColumn(t('settings.lists.actions'), (item: ManagedListItem) => (
+    ...(canManage ? [rowActionsColumn(t('settings.lists.actions'), (item: ManagedListItem) => {
+      const at = firstIndex + (rows?.findIndex((r) => r.id === item.id) ?? 0);
+      return (
       <RowActions
         label={t('ui.table.actionsFor', { name: localName(item, locale) })}
         busy={toggling === item.id}
         disabled={toggling !== null && toggling !== item.id}
         actions={[
           { id: 'rename', label: withManaging ? copy('edit') : t('settings.lists.rename'), icon: EditIcon, hidden: !canManage, onSelect: () => setEditing(item) },
+          { id: 'up', label: t('settings.lists.moveUp'), icon: MoveUpIcon, hidden: !movable || at <= 0, onSelect: () => void move(item, 'up') },
+          { id: 'down', label: t('settings.lists.moveDown'), icon: MoveDownIcon, hidden: !movable || at >= total - 1, onSelect: () => void move(item, 'down') },
           item.isActive
             ? { id: 'hide', label: t('settings.lists.hide'), icon: HideIcon, destructive: true, hidden: !canManage, onSelect: () => void toggle(item) }
             : { id: 'show', label: t('settings.lists.show'), icon: ShowIcon, hidden: !canManage, onSelect: () => void toggle(item) },
         ]}
       />
-    ))] : []),
+      );
+    })] : []),
   ];
 
   const addButton = canManage ? (

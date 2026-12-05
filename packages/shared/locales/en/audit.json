@@ -43,7 +43,8 @@
     "school_calendar": "School calendar",
     "recruitment_job": "Job post",
     "recruitment_application": "Application",
-    "recruitment_settings": "Recruitment settings"
+    "recruitment_settings": "Recruitment settings",
+    "recruitment_interview_type": "Interview round type"
   },
   "actions": {
     "core": {
@@ -194,10 +195,18 @@
         "rate": "Rated the application {entity}",
         "employee_link": "Created the employee record from the application {entity}",
         "cv_open": "Opened the CV of the application {entity}",
-        "purge": "Deleted the application {entity}"
+        "purge": "Deleted the application {entity}",
+        "round_add": "Added an interview round to the application {entity}",
+        "round_update": "Edited an interview round of the application {entity}",
+        "round_result": "Recorded an interview round’s result on the application {entity}",
+        "round_cancel": "Cancelled an interview round of the application {entity}"
       },
       "settings": {
         "update": "Changed the recruitment settings"
+      },
+      "interview_type": {
+        "create": "Added the interview round type {entity}",
+        "update": "Edited the interview round type {entity}"
       }
     },
     "accounting": {
@@ -429,7 +438,14 @@
     "stars": "Rating",
     "deleted": "Deleted",
     "deletionReason": "Deletion reason",
-    "deletionNote": "Deletion note"
+    "deletionNote": "Deletion note",
+    "roundType": "Round type",
+    "roundAt": "Date and time",
+    "roundPlace": "Place",
+    "interviewers": "Interviewers",
+    "roundNote": "Note",
+    "roundResult": "Result",
+    "roundCancelled": "Cancelled"
   },
   "totals": {
     "net": "Net",
