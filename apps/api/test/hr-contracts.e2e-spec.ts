@@ -707,7 +707,7 @@ describe('Contracts (e2e)', () => {
           await http(app).post(`/hr/contracts/${cB.id}/not-renewed/undo`).send({ reason: 'x' }).expect(404);
           await http(app).post(`/hr/contracts/${cB.id}/cancel`).send({ reason: 'x' }).expect(404);
           await http(app).post(`/hr/contracts/${cB.id}/notice/withdraw`).send({ reason: 'x' }).expect(404);
-          await http(app).post(`/hr/contracts/${cB.id}/early-termination`).send({ requestedOn: `${YEAR}-06-01` }).expect(404);
+          await http(app).post(`/hr/contracts/${cB.id}/early-termination`).send({ requestedOn: todayIsoDate() }).expect(404);
           await http(app).post(`/hr/contracts/${cB.id}/early-termination/approve`).expect(404);
           await http(app).post(`/hr/contracts/${cB.id}/early-termination/reject`).send({ reason: 'x' }).expect(404);
           await http(app).post(`/hr/contracts/${cB.id}/end`).send({ reason: 'OTHER', endsOn: `${YEAR}-12-31`, note: 'x' }).expect(404);
