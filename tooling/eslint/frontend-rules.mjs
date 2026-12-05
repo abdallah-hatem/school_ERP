@@ -415,6 +415,11 @@ const NOW_CALLS = new Set(["currentMonth", "todayIso", "monthOf", "schoolDay"]);
 
 /** Where the API's record types are declared (`packages/shared/src/types`, or its build). */
 const RECORD_FILE = /packages\/shared\/(?:src|dist)\/types\//;
+/** The log's records, declared beside the audit actions (`packages/shared/src/audit.ts`). */
+const AUDIT_FILE = /packages\/shared\/(?:src|dist)\/audit\.(?:d\.)?ts$/;
+const AUDIT_RECORDS = new Set(["AuditEntry", "AuditActor"]);
+/** Utility types that keep a record's fields (`Pick<Stage, 'id'>` is still a stage). */
+const RECORD_WRAPPERS = new Set(["Pick", "Omit", "Partial", "Readonly", "Required"]);
 /** Collections besides arrays whose last type argument is the element (`Map<K, V>` → V). */
 const COLLECTIONS = new Set(["Map", "ReadonlyMap", "Set", "ReadonlySet", "Iterable", "IterableIterator", "Iterator", "MapIterator", "SetIterator", "ArrayIterator"]);
 
@@ -437,9 +442,14 @@ function apiRecordTypes(context) {
       }
       return null;
     }
+    // `Pick<Stage, 'id'>`, `Readonly<Employee>`…: the record inside.
+    if (t.aliasSymbol && RECORD_WRAPPERS.has(t.aliasSymbol.getName()) && t.aliasTypeArguments?.[0]) {
+      return recordName(t.aliasTypeArguments[0], { intersections });
+    }
     const sym = t.aliasSymbol ?? t.getSymbol();
-    const file = sym?.declarations?.[0]?.getSourceFile().fileName ?? "";
-    if (!RECORD_FILE.test(file.split("\\").join("/"))) return null;
+    const file = (sym?.declarations?.[0]?.getSourceFile().fileName ?? "").split("\\").join("/");
+    if (AUDIT_FILE.test(file) && AUDIT_RECORDS.has(sym.getName())) return sym.getName();
+    if (!RECORD_FILE.test(file)) return null;
     return sym.getName() === "__type" ? "an API record's part" : sym.getName();
   };
   const typeOf = (node) => {
@@ -470,7 +480,19 @@ function apiRecordTypes(context) {
     }
     return null;
   };
-  return { recordName, recordArray, recordCollection };
+  /** The name when `node` is a dictionary of records (`Record<string, Employee>`, an index signature). */
+  const recordDictionary = (node) => {
+    const type = typeOf(node);
+    if (!type) return null;
+    for (const p of type.isUnion() ? type.types : [type]) {
+      for (const info of checker.getIndexInfosOfType(p)) {
+        const name = recordName(info.type, { intersections: true });
+        if (name) return name;
+      }
+    }
+    return null;
+  };
+  return { recordName, recordArray, recordCollection, recordDictionary };
 }
 
 // ---------------------------------------------------------------------------
@@ -1101,9 +1123,12 @@ const rules = {
     },
   },
   // D38: a picker over records searches on the server (CONVENTIONS → Lists). Type-aware: a fixed
-  // `options` / `groups` list built from the API's record types — directly, through `const`s,
-  // `.map` / `.flatMap`, spreads, `[...map.values()]`, `useMemo` or a helper's arguments — fails,
-  // and so does a hand-made `server={{ options: records… }}`. Static and config arrays pass.
+  // `options` / `groups` list built from the API's record types — directly, through `const`s and
+  // `let`s never reassigned, `.map` / `.flatMap`, spreads, `[...map.values()]`, `Object.entries` /
+  // `Object.values` of a dictionary, `useMemo` (any function form), a local no-argument helper's
+  // return or a helper's arguments — fails, and so does a hand-made `server={{ options: records… }}`.
+  // Static and config arrays pass. Not seen (review checks them): options kept in `useState`, built
+  // in a custom hook, or mapped elsewhere and passed down already typed as options.
   "server-pickers": {
     meta: {
       type: "problem",
@@ -1121,6 +1146,42 @@ const rules = {
       const LIST_PROPS = new Set(["options", "groups"]);
       /** Methods whose result is still the list (one option per record). */
       const LIST_METHODS = new Set(["map", "flatMap", "filter", "slice", "concat", "toSorted", "sort", "toReversed", "reverse", "flat", "values", "entries"]);
+      /** A variable's initial value: a `const`, or a `let` never assigned again. */
+      const initOf = (id) => {
+        const v = findVariable(context, id, id.name);
+        const def = v?.defs[0];
+        if (def?.type !== "Variable" || def.node.id.type !== "Identifier" || !def.node.init) return null;
+        if (def.parent?.kind === "let" && v.references.some((r) => r.isWrite() && !r.init)) return null;
+        if (def.parent?.kind !== "const" && def.parent?.kind !== "let") return null;
+        return unwrap(def.node.init);
+      };
+      /** The function a local name stands for (`function build() {}` or `const build = () => …`). */
+      const localFunction = (id) => {
+        const def = findVariable(context, id, id.name)?.defs[0];
+        if (def?.type === "FunctionName") return def.node;
+        const init = def?.type === "Variable" ? initOf(id) : null;
+        return init?.type === "ArrowFunctionExpression" || init?.type === "FunctionExpression" ? init : null;
+      };
+      /** What a function returns: its expression body, or each `return`'s value (not nested functions'). */
+      const returnsOf = (fn) => {
+        if (!fn || !/Function/.test(fn.type)) return [];
+        if (fn.body.type !== "BlockStatement") return [fn.body];
+        const out = [];
+        const walk = (s) => {
+          if (!s || typeof s.type !== "string" || /Function/.test(s.type)) return;
+          if (s.type === "ReturnStatement") {
+            if (s.argument) out.push(s.argument);
+            return;
+          }
+          for (const [k, v] of Object.entries(s)) {
+            if (k === "parent") continue;
+            if (Array.isArray(v)) v.forEach(walk);
+            else if (v && typeof v === "object") walk(v);
+          }
+        };
+        fn.body.body.forEach(walk);
+        return out;
+      };
       /** The first collection of records `node` is built from (following consts), else null. */
       const source = (node, seen = new Set()) => {
         const n = unwrap(node);
@@ -1137,15 +1198,25 @@ const rules = {
         };
         switch (n.type) {
           case "Identifier": {
-            const init = constInit(context, n);
+            const init = initOf(n);
             return init ? source(init, seen) : null;
           }
           case "CallExpression": {
-            // `useMemo(() => records.map(…), deps)`: what the callback returns.
-            if (n.callee.type === "Identifier" && n.callee.name === "useMemo") {
-              const fn = n.arguments[0];
-              if (fn?.type === "ArrowFunctionExpression" && fn.body.type !== "BlockStatement") return source(fn.body, seen);
-              return null;
+            const c0 = n.callee;
+            // `useMemo(() => records.map(…), deps)` (any function form): what the callback returns.
+            if (c0.type === "Identifier" && c0.name === "useMemo") return first(returnsOf(n.arguments[0]));
+            // `build()`: a local helper with no arguments — what it returns.
+            if (c0.type === "Identifier" && n.arguments.length === 0) {
+              const fn = localFunction(c0);
+              if (fn) return first(returnsOf(fn));
+            }
+            // `Object.entries(byId)` / `Object.values(byId)`: a dictionary of records.
+            if (
+              c0.type === "MemberExpression" && !c0.computed && c0.object.type === "Identifier" && c0.object.name === "Object" &&
+              (c0.property.name === "entries" || c0.property.name === "values") && n.arguments[0]
+            ) {
+              const dict = records.recordDictionary(n.arguments[0]);
+              if (dict) return dict;
             }
             // A callback's body is about one element; the collection is the receiver of a method that
             // keeps the list (`records.map(…)`, not `records.find(…)`) or an argument.
@@ -1175,7 +1246,7 @@ const rules = {
         seen.add(n);
         if (n.type === "ObjectExpression") return [n];
         if (n.type === "Identifier") {
-          const init = constInit(context, n);
+          const init = initOf(n);
           return init ? serverObjects(init, seen) : [];
         }
         if (n.type === "ConditionalExpression") return [...serverObjects(n.consequent, seen), ...serverObjects(n.alternate, seen)];

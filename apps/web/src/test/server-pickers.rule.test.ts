@@ -37,7 +37,7 @@ const tester = new RuleTester({
 });
 
 const HEAD = `
-import type { EmployeeSummary, NamedRef, PenaltyActionItem } from '@school-erp/shared';
+import type { AuditActor, EmployeeSummary, NamedRef, PenaltyActionItem, Stage } from '@school-erp/shared';
 import { useMemo } from 'react';
 declare function SelectField(p: { options?: readonly { value: string; label: string }[]; groups?: unknown; server?: unknown }): null;
 declare function FilterSelect(p: { options?: readonly { value: string; label: string }[]; server?: unknown }): null;
@@ -46,6 +46,10 @@ declare function useServerOptions(o: unknown): { options: []; onQueryChange: () 
 declare const employees: EmployeeSummary[];
 declare const stages: readonly NamedRef[];
 declare const actions: Map<string, PenaltyActionItem & { isActive: boolean }>;
+declare const stageRefs: Pick<Stage, 'id' | 'nameEn'>[];
+declare const byId: Record<string, EmployeeSummary>;
+declare const people: AuditActor[];
+declare const counts: Record<string, number>;
 declare const t: (k: string) => string;
 const WORK_SYSTEMS = ['FULL_TIME', 'PART_TIME'] as const;
 const MONTHS = [1, 2, 3];
@@ -69,6 +73,11 @@ tester.run('server-pickers', localPlugin.rules['server-pickers']!, {
     // A figure or a single record taken from a list isn't the list.
     code(`export const a = <FilterSelect options={[{ value: 'n', label: String(employees.length) }]} />;`),
     code(`const e = employees.find((x) => x.code === 'A'); export const a = <SelectField options={e ? [{ value: e.id, label: e.nameEn }] : []} />;`),
+    // A `let` reassigned later isn't followed; a dictionary of numbers isn't records; a helper with arguments
+    // is judged by its arguments.
+    code(`let opts: { value: string; label: string }[] = employees.map((e) => ({ value: e.id, label: e.nameEn })); opts = []; export const a = <SelectField options={opts} />;`),
+    code(`export const a = <SelectField options={Object.entries(counts).map(([k, n]) => ({ value: k, label: String(n) }))} />;`),
+    code(`function build(n: number) { return MONTHS.slice(0, n).map((m) => ({ value: String(m), label: String(m) })); } export const a = <SelectField options={build(2)} />;`),
     // A DOM element's attribute is not a picker.
     code(`export const a = <div data-options={employees.length} />;`),
     // (A bounded list fully loaded by design — one record's own parts — passes with a reasoned
@@ -100,5 +109,18 @@ tester.run('server-pickers', localPlugin.rules['server-pickers']!, {
     ),
     // Any component passing a picker's options down (the list starts here, not in the picker).
     fails(`declare function ActionSelect(p: { options: unknown }): null; const o = employees.map((e) => ({ value: e.id, label: e.nameEn })); export const a = <ActionSelect options={o} />;`),
+    // useMemo with a block body, and with a `function` callback.
+    fails(`export function A() { const opts = useMemo(() => { const list = employees; return list.map((e) => ({ value: e.id, label: e.nameEn })); }, []); return <SelectField options={opts} />; }`),
+    fails(`export function A() { const opts = useMemo(function () { return employees.map((e) => ({ value: e.id, label: e.nameEn })); }, []); return <SelectField options={opts} />; }`),
+    // A Pick of a record is still the record.
+    fails(`export const a = <SelectField options={stageRefs.map((s) => ({ value: s.id, label: s.nameEn }))} />;`, 'options', 'Stage[]'),
+    // A `let` never reassigned, and a local no-argument helper's return.
+    fails(`let opts = employees.map((e) => ({ value: e.id, label: e.nameEn })); export const a = <FilterSelect options={opts} />;`),
+    fails(`function build() { return employees.map((e) => ({ value: e.id, label: e.nameEn })); } export const a = <SelectField options={build()} />;`),
+    // Object.entries / Object.values of a dictionary of records.
+    fails(`export const a = <SelectField options={Object.entries(byId).map(([id, e]) => ({ value: id, label: e.nameEn }))} />;`),
+    fails(`export const a = <SelectField options={Object.values(byId).map((e) => ({ value: e.id, label: e.nameEn }))} />;`),
+    // The audit log's records.
+    fails(`export const a = <FilterSelect options={people.map((p) => ({ value: p.id, label: p.name }))} />;`, 'options', 'AuditActor[]'),
   ],
 });

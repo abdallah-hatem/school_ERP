@@ -398,9 +398,12 @@ browser from a fully loaded list.
   built from the API's record types (directly, through `const`s, `.map` / `.flatMap`, spreads,
   `[...map.values()]`, `useMemo` or a helper's arguments). A list that is bounded and fully loaded
   by design takes a reasoned `eslint-disable-next-line local/server-pickers -- <why>` on the line:
-  today an employee's own stages in Record penalty (main plus at most 20) and the regulation's
-  penalty actions in the violation editor (sent whole: each level's number is checked against its
-  action's effect). A list of the school's records never qualifies.
+  today an employee's own stages in Record penalty (at most 21: the main stage plus up to 20) and
+  the penalty actions in the violation editor (a regulation's short, admin-managed list, sent whole
+  by the API: each level's number is checked against its action's effect). A list of the school's
+  records never qualifies. **Known limits:** the rule needs type information (it is off where a
+  file is linted without it), and it doesn't see options kept in `useState`, built in a custom hook,
+  or mapped on a server page and passed down already typed as options — review checks those.
 - **Search** (owner, 2026-11-22): every table a list searches gets the two generated columns
   `search_text` / `search_compact` (`search_fold` of its searched columns) with their trigram
   indexes, in its migration and as read-only fields in the Prisma schema (and `SEARCH_OMIT`), and its
