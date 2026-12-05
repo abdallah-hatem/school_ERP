@@ -6,8 +6,13 @@ the differences are listed in `CLAUDE.md`.
 
 ## Deployment model
 
-- **One codebase, one Docker image** (tagged by version, e.g. `v1.4.0`).
-- **One deployment and one database per school.** Each school runs the same image with its own
+- **One codebase, one Docker image per app** (owner, 2026-12-05): the API (`Dockerfile.api`), the
+  ERP (`Dockerfile.web`, T20) and the school website (`Dockerfile.website`). Each image has its own
+  version (e.g. `api-v1.4.0`, `web-v1.4.0`, `website-v1.2.1`) and is built and rolled out only when
+  its app (or something it uses, like `packages/shared`) changed: a small website fix rebuilds and
+  redeploys the website alone, and the ERP and API keep running untouched. The website and the API
+  never have to ship together: their contract is versioned (`/internal/website/v1`, below).
+- **One deployment and one database per school.** Each school runs the same images with its own
   database and its own config (`deploy/schools/<school-slug>.env`).
 - **Each school has its own VPS** (one Postgres server with that school's database, one app
   container set), paid for and owned by the school and run by us (Hosting model below).
@@ -22,7 +27,7 @@ the differences are listed in `CLAUDE.md`.
   **its own VPS, paid for and owned by the school**, not on its premises. **We set it up and
   maintain it** (updates, backups, monitoring) and are responsible for it. Every school so far
   follows this model. The server only ever receives the **built image, never the source**.
-- Track which version each school runs.
+- Track which version of each app each school runs.
 
 ## Hosting (VPS)
 
@@ -44,7 +49,7 @@ backups proven by a restore).
 |---|---|---|---|
 | **dev** | every merge to the `dev` branch, automatically | seeded fake data, reset freely | developers + operations testing each ticket |
 | **testing** | every merge to the `testing` branch (a PR from `dev`), automatically | realistic fake data at real volume (the first school's size: ~700 employees, ~5,000 students, a full year of payroll and payments) | operations QA, the school's review before a release, speed and load tests |
-| **prod** | the `production` branch (`vX.Y.Z` image), one deployment per school | real school data | the schools |
+| **prod** | the `production` branch (one versioned image per app), one deployment per school | real school data | the schools |
 
 - **The `demo` branch** (owner, 2026-11-18) holds what client demos run from: cut from a green `dev`
   after a demo dry run, so features still being built on `dev` never show in a demo. It is
