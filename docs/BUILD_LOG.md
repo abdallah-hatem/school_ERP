@@ -1089,6 +1089,9 @@ phase live in `docs/build-log/`.
 - 2026-12-05 — Docs: **one image per app, released per app** (owner: "ok update docs"):
   ARCHITECTURE → Deployment model and CONVENTIONS → release rule; Next up's T20 gets the per-app
   release workflow.
+- 2026-12-05 — **Business model decided** (owner: "ok i like this business model"): setup fee +
+  recurring fee, one product configured per school, each school on its own server; PROJECT.md →
+  What we are building.
 ## Next up
 - The dashboard opens on "12 months" on a phone, but the demo script says a phone opens on 6 (seen 2026-12-04, predates #410): fix the default or the script.
 - Later (dry run 2026-12-04): quick stage moves stack toasts over the heading (worst on phone); a hired application's stage card still lists five greyed buttons; the careers form shows "KB" in Latin on Arabic; an applicant's email breaks mid-word on the phone card; the seed's lists step re-adds a seeded item the school renamed.
