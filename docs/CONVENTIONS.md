@@ -3,6 +3,8 @@
 These build on the `build-software` skill's flow. The two places we differ from it are marked
 **(team rule)** and are also in `CLAUDE.md`.
 
+Every rule, and what enforces it (CI, a GitHub setting, review, or nothing yet): `docs/RULES.md`.
+
 ## Ownership
 
 | Area | Paths | Review by |
@@ -451,6 +453,10 @@ variable doesn't hide it.
   screenshots.
 - The body ends with a **Log entry**: two or three lines for the build log — what changed, decisions
   taken, anything left open.
+- **A rule or guard added or removed updates `docs/RULES.md` in the same PR** (owner, 2026-12-05):
+  its row, status and "Enforced by", and the summary counts. `scripts/tests/rules-doc.test.mjs` fails
+  when a `## ` section here is missing from its coverage table, a rule id repeats, or the summary
+  counts don't match the tables.
 - **`Changed tests (fast)` reports first** (owner, 2026-12-03): within a few minutes it says whether
   the PR's new or changed tests pass (Where tests run). Fix a failure there without waiting for the
   full run. It is an early signal only: merging still needs every full check green.
