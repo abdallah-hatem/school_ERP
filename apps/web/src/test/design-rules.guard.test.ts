@@ -9,7 +9,9 @@ import { describe, expect, it } from 'vitest';
  *
  * - U2 light theme only (CLAUDE.md → Design): no dark tokens, no `.dark` class, no dark variant,
  *   no `prefers-color-scheme: dark`, no theme library.
- * - I4 logical direction: no physical margin / padding / border / inset / text-align in CSS.
+ * - I4 logical direction: no physical margin / padding / border / inset / text-align in CSS, no
+ *   four-value `inset:` (its right and left differ) and no horizontal move (`translateX(…)`,
+ *   `translate(x, …)`, `translate: x …`) — a move doesn't mirror in RTL.
  *   PHYSICAL_OK lists each exception with why.
  */
 const APP = fileURLToPath(new URL('../..', import.meta.url));
@@ -42,7 +44,7 @@ const DARK: { re: RegExp; what: string }[] = [
 ];
 
 const PHYSICAL_RE =
-  /(?:^|[\s;{])(?:(?:margin|padding|scroll-margin|scroll-padding|border)-(?:left|right)(?:-(?:width|color|style))?|border-(?:top|bottom)-(?:left|right)-radius|left|right)\s*:|(?:text-align|float|clear)\s*:\s*(?:left|right)\b/;
+  /(?:^|[\s;{])(?:(?:margin|padding|scroll-margin|scroll-padding|border)-(?:left|right)(?:-(?:width|color|style))?|border-(?:top|bottom)-(?:left|right)-radius|left|right)\s*:|(?:text-align|float|clear)\s*:\s*(?:left|right)\b|(?:^|[\s;{])inset\s*:\s*[^\s;]+\s+[^\s;]+\s+[^\s;]+\s+[^\s;]+|\btranslate(?:X|3d)?\((?!\s*0(?:px)?\s*[,)])|(?:^|[\s;{])translate\s*:(?!\s*(?:0(?:px)?[\s;]|none\b))/;
 
 function cssFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -73,7 +75,12 @@ describe('design rules in CSS and dependencies', () => {
     expect(PHYSICAL_RE.test('  margin-left: 4px;')).toBe(true);
     expect(PHYSICAL_RE.test('{ left: 0 }')).toBe(true);
     expect(PHYSICAL_RE.test('text-align: right;')).toBe(true);
+    expect(PHYSICAL_RE.test('inset: 0 4px 0 0;')).toBe(true);
+    expect(PHYSICAL_RE.test('transform: translateX(-50%);')).toBe(true);
+    expect(PHYSICAL_RE.test('transform: translate(4px, 0);')).toBe(true);
+    expect(PHYSICAL_RE.test('translate: 4px 0;')).toBe(true);
     expect(PHYSICAL_RE.test('margin-inline-start: 4px; inset-inline-end: 0; text-align: start;')).toBe(false);
+    expect(PHYSICAL_RE.test('inset: 0; inset: 0 4px; transform: translateY(2px) translate(0, 4px); translate: 0 4px;')).toBe(false);
     expect(DARK.some((d) => d.re.test('.dark { --background: #000; }'))).toBe(true);
     expect(DARK.some((d) => d.re.test('@media (prefers-color-scheme: dark) {'))).toBe(true);
     expect(DARK.some((d) => d.re.test('color-scheme: light;'))).toBe(false);

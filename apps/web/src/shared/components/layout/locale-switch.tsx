@@ -54,6 +54,7 @@ export function LocaleSwitch({ className }: { className?: string }) {
               : 'text-muted-foreground hover:text-foreground',
           )}
         >
+          {/* eslint-disable-next-line local/ui-text -- each language's own short name for itself (EN, ع), never translated */}
           {SHORT_LABEL[option]}
         </button>
       ))}

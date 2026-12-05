@@ -115,6 +115,7 @@ for (const locale of ['ar', 'en'] as const) {
 
   test(`activity on a phone (${locale}): a day's header counts the whole day, not the page`, async ({ page }) => {
     await signIn(page, locale);
+    // eslint-disable-next-line local/e2e-explicit-month -- today's activity: the sign-in just above recorded today's entry
     const today = schoolDay(new Date());
     // Today only: the results count is the day's total, and so must the day's header be.
     await page.goto(`/${locale}/activity?from=${today}&to=${today}`);

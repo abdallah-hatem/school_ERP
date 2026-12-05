@@ -35,10 +35,13 @@ function missingKeys(file: string, code: string): string[] {
   const sf = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
   const out: string[] = [];
   const visit = (node: ts.Node) => {
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && TRANSLATORS.has(node.expression.text)) {
+    const callee = ts.isCallExpression(node) ? node.expression : undefined;
+    const name = callee && ts.isIdentifier(callee) ? callee.text : callee && ts.isPropertyAccessExpression(callee) && callee.name.text === 't' ? 't' : '';
+    if (ts.isCallExpression(node) && TRANSLATORS.has(name)) {
       const arg = node.arguments[0];
       const line = arg ? sf.getLineAndCharacterOfPosition(arg.getStart(sf)).line + 1 : 0;
-      if (arg && ts.isStringLiteralLike(arg) && /^[a-zA-Z]+\.[\w.-]+$/.test(arg.text)) {
+      // Any literal: `t('Plain English')` is not a key either.
+      if (arg && ts.isStringLiteralLike(arg)) {
         if (!isMessage(find(arg.text))) out.push(`${file}:${line} ${arg.text}`);
       } else if (arg && ts.isTemplateExpression(arg)) {
         const head = arg.head.text;
@@ -64,9 +67,10 @@ function sourceFiles(dir: string): string[] {
 
 describe('every translation key the website names exists (I3)', () => {
   it('catches a misspelt key and passes real ones', () => {
-    expect(missingKeys('x.ts', "t('site.nope'); t('site.careers'); careers(`careers.nope.${k}`);")).toEqual([
+    expect(missingKeys('x.ts', "t('site.nope'); t('site.careers'); careers(`careers.nope.${k}`); i18n.t('Plain English');")).toEqual([
       'x.ts:1 site.nope',
       'x.ts:1 careers.nope.${…}',
+      'x.ts:1 Plain English',
     ]);
   });
 

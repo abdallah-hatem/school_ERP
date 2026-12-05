@@ -120,8 +120,10 @@ up-to-date branch.
       `data-skeleton-block` on both sides; a new screen with a skeleton is added to the spec
       (`docs/ARCHITECTURE.md` → Skeletons match their screens). A spec opens a screen at a fixed
       month that has data (`?month=` from the API), never at "this month", which is empty on the
-      1st (CI 2026-12-01). Guard: lint `local/e2e-explicit-month` (a `goto` to `/penalties` or
-      `/lateness` names `?month=`, and no `goto` reads today straight into its URL).
+      1st (CI 2026-12-01). Guard: lint `local/e2e-explicit-month` (a URL to `/penalties` or
+      `/lateness` — in a `goto`, a `waitForURL` or any string — names a fixed `?month=`, followed
+      through consts and helpers to where it starts; "today" there needs a disable with the real
+      reason, e.g. the record must be dated today).
 - [ ] Every table column whose cell isn't one line of text (a pill, badge, avatar, button, identity,
       two-line or icon-and-text cell) declares `skeleton:` in its loaded shape — the
       `column-skeletons` guard test fails otherwise — and table rows and list cards match their
@@ -341,35 +343,44 @@ browser from a fully loaded list.
 - **Exports** (Excel, print / PDF, the bank sheet) cover the whole set, read from the API — never
   the page on screen.
 - **Guards:** `DataTable` throws outside production when handed more rows than its page size
-  (`assertServerPage`), and `apps/web/src/test/server-lists.guard.test.ts` fails on the client-side
-  idioms (the text matcher, case-folded `includes` or `includes(q)`, page slices — also from a
-  computed start —, page counts or totals from an array's length, `.reduce(` sums, a `.filter(` over
-  fetched rows or by the search, `.sort(` / `.toSorted(` / `localeCompare`) outside its allow-list — static config from code or one record's own
-  parts, each with its reason. A new exception needs that reason; a list of records never qualifies.
+  (`assertServerPage`); lint `local/no-client-list-work` (type-aware) fails on `.filter` / `.sort` /
+  `.toSorted` / `.reduce` / `.slice(…)` and loop totals over any array of the API's record types
+  (`packages/shared/src/types`), whatever the variable is called; and
+  `apps/web/src/test/server-lists.guard.test.ts` fails on the idioms types can't see (the text
+  matcher, case-folded `includes` or `includes(q)`, page slices — also from a computed start —, page
+  counts or totals from an array's length, `.sort(` / `.toSorted(` / `localeCompare` on any array).
+  An exception is one line: a `-- <why>` disable for the lint, or the line's exact text with its
+  reason in the guard's allow-list (never a whole file) — static config from code or one record's
+  own parts. A list of records never qualifies; a fetched record's parts are grouped by the API
+  (e.g. payroll adjustments arrive on their line).
 
 ## Frontend rules and their guards (2026-12-05)
 
-Each checkable frontend rule fails CI through the guard named here (rules audit, 2026-12-05). An
-exception is written where it happens: an `eslint-disable-next-line <rule> -- <why>` on the line, or
-an entry with its reason in the guard test's allow-list. "Lint" is a rule in `apps/web` and
-`apps/website`'s `eslint.config.mjs`; a "guard" is a test in `src/test/`.
+Each checkable frontend rule fails CI through the guard named here (rules audit, 2026-12-05;
+tightened after the review of #417). An exception is written where it happens: an
+`eslint-disable-next-line <rule> -- <why>` on the line, or an entry naming the exact line with its
+reason in the guard test's allow-list — never a whole file. "Lint" is a rule in
+`tooling/eslint/frontend-rules.mjs`, the one plugin both `apps/web` and `apps/website`'s
+`eslint.config.mjs` load; a "guard" is a test in `src/test/`. The lint rules follow a value through
+`const`s (and a `CONST.map` callback), so moving text, a class string or a style object into a
+variable doesn't hide it.
 
 | Rule | Guard |
 |---|---|
-| Every `t('…')` key exists (a missing one renders as the key) | guard `translation-keys.guard.test.ts` (literal keys, both apps); the smoke specs' `expectNoRawKeys` (`e2e/support/raw-keys.ts`, run by `settleStreams()` after every `goto`) for keys built at run time |
-| No hard-coded user-facing text: text between tags, strings inside JSX, `placeholder` / `aria-label` / `title` / `alt` / `label` and other read-aloud props | lint `i18next/no-literal-string` (`jsx-only` + `I18N_ATTRIBUTES`) |
+| Every `t('…')` key exists (a missing one renders as the key) | guard `translation-keys.guard.test.ts` (both apps: any literal passed to `t` / `x.t` — `t('Plain English')` fails —, a template key's fixed start, and the calls of a translator bound to a group in the file, `tb('bold')`); the smoke specs' `expectNoRawKeys` (`e2e/support/raw-keys.ts`) for keys built at run time — after every `goto`, in `shoot()` / `settle()` (dialogs, menus, tabs, client navigations) and on the screen each test ends on; it fails on a whole key of our namespaces and on an existing key inside a sentence |
+| No hard-coded user-facing text: text between tags, strings inside JSX, `placeholder` / `aria-label` / `title` / `alt` / `label` and other read-aloud props | lint `i18next/no-literal-string` (`jsx-only` + `I18N_ATTRIBUTES`, templates too; only code-shaped strings — `camelCase`, `kebab-case`, `CONSTANT`, `en` — pass) and lint `local/ui-text`: a string that reaches JSX through a `const`, a table column's `header:` and other UI-text option keys, `callApi`'s `successMessage` / `errorMessage`, and a translator called with anything but a dotted key |
 | Toasts come from `handleResponse` (pass `callApi`'s `successMessage` / `errorMessage`), never `toast.*` in a component | lint `no-restricted-imports` of `sonner`'s `toast` outside `lib/handleResponse.ts` and `ui/toaster.tsx` |
-| Tables through `DataTable` | lint `local/no-raw-table` (a chart's data table and the printed cash list and payslip carry their reason) |
-| Search boxes through `SearchInput` (a list) or `PickerSearch` (inside a picker) | lint `local/no-raw-search-input` |
+| Tables through `DataTable` | lint `local/no-raw-table` (also `role="table"` / `grid` / `treegrid`; a chart's data table, the printed cash list and payslip and the notification-type switch list carry their reason) |
+| Search boxes through `SearchInput` (a list) or `PickerSearch` (inside a picker) | lint `local/no-raw-search-input` (`type="search"` however written, `role="searchbox"`, `enterKeyHint="search"`, a `q` / `search` / `query` name or id, a search-ish placeholder, `aria-label` or label key) |
 | Money and figures through `MoneyField` / `MoneyInput` / `NumberField` / `GroupedNumberInput` | guard `number-inputs.guard.test.ts` (also `TextField inputMode="decimal"` and a `type` / `inputMode` it can't read) |
-| Light theme only: no `dark:` classes, dark tokens, `.dark`, `prefers-color-scheme: dark` or theme library | lint `local/no-dark-variant`; guard `design-rules.guard.test.ts` (CSS and `package.json`) |
-| Colours from tokens: no hex, `rgb()` / `hsl()` / `oklch()`, named colours or palette classes — the UI kit included | lint `local/no-raw-colors`, `local/no-raw-svg-colors` (illustration art listed in `ILLUSTRATIONS` with why) |
-| Logical direction: classes, inline styles (`marginLeft`, `left`, `textAlign: 'left'`) and CSS files | lint `local/no-physical-direction`; guard `design-rules.guard.test.ts` (`PHYSICAL_OK` for CSS) |
+| Light theme only: no `dark:` classes, dark tokens, `.dark`, `prefers-color-scheme: dark` or theme library | lint `local/no-dark-variant` (also `scheme-dark` and a `colorScheme` style); guard `design-rules.guard.test.ts` (CSS and `package.json`) |
+| Colours from tokens: no hex, `rgb()` / `hsl()` / `oklch()`, named colours, arbitrary `bg-[red]` or palette classes — the UI kit included | lint `local/no-raw-colors`, `local/no-raw-svg-colors` (an illustration's own palette: the element carries `data-illustration="<why>"`, which covers it and what's inside — per element, never per file) |
+| Logical direction: classes, inline styles (`marginLeft`, `left`, `textAlign: 'left'`) and CSS files | lint `local/no-physical-direction` (class strings in `const`s, `cva` and templates that reach `className`, style objects in `const`s); guard `design-rules.guard.test.ts` (CSS, also a four-value `inset:` and a horizontal `translate`; `PHYSICAL_OK` lines with why) |
 | Every scroll container has `scrollbar-clean` | lint `local/scrollbar-clean` (both apps have the utility) |
-| Times read 12-hour (AM/PM, ص/م) through `formatTime` / `formatTimeOfDay` | lint `local/no-24-hour-time` (`hour12: false`, `hourCycle: 'h23'`, `'HH:mm'`, `toLocaleTimeString`) outside `shared/lib/format.ts` |
-| No list paged, searched, filtered, sorted or totalled in the browser | guard `server-lists.guard.test.ts` (Lists above) |
-| Smoke specs open a fixed month with data | lint `local/e2e-explicit-month` |
-| Every `eslint-disable` says why (`-- <reason>`) | lint `local/require-disable-reason` (web, website, api, shared) |
+| Times read 12-hour (AM/PM, ص/م) through `formatTime` / `formatTimeOfDay` | lint `local/no-24-hour-time` (`hour12: false`, `hourCycle: 'h23'`, `HH` / `kk` anywhere in a pattern, `toLocaleTimeString`, `toTimeString`, `toISOString().slice(11…)`, an hour or `timeStyle` in a locale that isn't 12-hour) outside `shared/lib/format.ts` |
+| No list paged, searched, filtered, sorted or totalled in the browser | lint `local/no-client-list-work`; guard `server-lists.guard.test.ts` (Lists above) |
+| Smoke specs open a fixed month with data | lint `local/e2e-explicit-month` (above) |
+| Every `eslint-disable`, `/* eslint rule: off */`, `@ts-ignore` / `@ts-expect-error` says why | lint `local/require-disable-reason` (web, website, api, shared): a reason of at least three words after `--` (or after the `@ts-` directive) |
 
 ## Design changes: mockup first
 

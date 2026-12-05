@@ -3,6 +3,7 @@ import js from '@eslint/js';
 import prettier from 'eslint-config-prettier';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
+import { localPlugin } from '../../tooling/eslint/frontend-rules.mjs';
 
 /*
  * packages/shared is plain TypeScript used by both apps. It must import no framework:
@@ -13,33 +14,13 @@ const FRAMEWORK_BAN =
   'packages/shared imports no framework (NestJS, React, Next.js, Prisma). Keep it plain TypeScript.';
 
 /*
- * Every eslint-disable says why (rules audit P21, 2026-12-05):
- * `// eslint-disable-next-line <rule> -- <reason>`. The same rule as apps/web's `local/require-disable-reason`.
+ * Every eslint-disable, inline `eslint rule: off` override and `@ts-ignore` / `@ts-expect-error` says why
+ * (rules audit P21, 2026-12-05): `// eslint-disable-next-line <rule> -- <reason>`, a reason of at
+ * least three words. The one rule in tooling/eslint/frontend-rules.mjs, shared with both web apps.
  */
 const disableReasonPlugin = {
   meta: { name: 'local' },
-  rules: {
-    'require-disable-reason': {
-      meta: {
-        type: 'problem',
-        docs: { description: 'Every eslint-disable comment says why.' },
-        messages: { bare: "This eslint-disable has no reason. Add one after ' -- ' (e.g. `// eslint-disable-next-line rule -- why`)." },
-        schema: [],
-      },
-      create(context) {
-        return {
-          Program() {
-            for (const comment of context.sourceCode.getAllComments()) {
-              const text = comment.value.trim();
-              if (/^eslint-disable(?:-next-line|-line)?(?:\s|$)/.test(text) && !/\s--\s*\S/.test(text)) {
-                context.report({ loc: comment.loc, messageId: 'bare' });
-              }
-            }
-          },
-        };
-      },
-    },
-  },
+  rules: { 'require-disable-reason': localPlugin.rules['require-disable-reason'] },
 };
 
 export default tseslint.config(

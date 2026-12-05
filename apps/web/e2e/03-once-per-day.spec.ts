@@ -25,6 +25,7 @@ for (const locale of ['en', 'ar'] as const) {
 
 test('once per day: the same violation twice on one day for one employee → the preview and the save refuse it', async ({ page }, info) => {
   const api = await Api.asAdmin();
+  // eslint-disable-next-line local/e2e-explicit-month -- the dialog records today (its default date), so the list opens today's month
   const today = todayIso();
   const violation = (await usableCatalogue(api)).find(({ violation: v }) => v.oncePerDay)?.violation;
   const employees = await api.get<EmployeeSummary[]>('/hr/employees', { status: EmployeeStatus.ACTIVE, limit: PAGINATION.maxLimit });

@@ -154,6 +154,7 @@ export function CatalogueSection() {
       // After the last group of the whole catalogue (a search's answer holds only some).
       const all = searching ? await callApi(GET_PENALTY_GROUPS(), { showErrorToast: false }) : null;
       const every = all?.success ? (all.data ?? []) : (groups ?? []);
+      // eslint-disable-next-line local/no-client-list-work -- the place after the catalogue's last group (read whole when a search is on), so a new group lands last
       const nextOrder = every.reduce((max, g) => Math.max(max, g.sortOrder), 0) + 1;
       const res = await callApi(CREATE_PENALTY_GROUP({ ...values, sortOrder: nextOrder }));
       if (res.success && res.data) {
@@ -447,6 +448,7 @@ function ViolationRow({
   const { t, locale } = useTranslation();
   const canManage = useCan()('hr.penalty_catalogue.manage');
   const name = localName(violation, locale);
+  // eslint-disable-next-line local/no-client-list-work -- one violation's own levels in order (1, 2, 3), in its row
   const levels = [...violation.levels].sort((a, b) => a.level - b.level);
   return (
     <li className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">

@@ -28,6 +28,7 @@ export async function SetPasswordPage({ locale, next }: { locale: Locale; next?:
   if (!user.mustChangePassword) redirect(destination);
   const auth = getAuthMessages(locale);
   const firstName = user.name.trim().split(/\s+/)[0] ?? user.name;
+  const greeting = auth.setPassword.greeting.replace('{name}', firstName);
 
   return (
     <I18nProvider messages={{ auth, errors: ERRORS[locale] } as unknown as MessageTree}>
@@ -43,7 +44,7 @@ export async function SetPasswordPage({ locale, next }: { locale: Locale; next?:
               </span>
               <h1 className="font-display text-2xl font-extrabold">{auth.setPassword.title}</h1>
               <p className="mt-1 mb-6 text-sm text-muted-foreground">
-                {auth.setPassword.greeting.replace('{name}', firstName)}
+                {greeting}
               </p>
               <SetPasswordForm email={user.email} destination={destination} />
             </section>

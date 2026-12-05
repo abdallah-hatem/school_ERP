@@ -192,6 +192,7 @@ function useInbox() {
         const kept = at >= 0 ? old?.[at] : undefined;
         if (!kept) return fresh;
         const next = [...fresh];
+        // eslint-disable-next-line local/no-client-list-work -- puts back the one notification the user has open into the fresh page the API sent, where it was
         next.splice(Math.min(at, next.length), 0, kept);
         return next;
       });

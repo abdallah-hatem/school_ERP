@@ -46,6 +46,7 @@ const PLACEHOLDER: NotificationSettings = {
   },
 };
 
+// eslint-disable-next-line local/no-client-list-work -- the school's notification settings record: its in-app channel's defaults, for the form
 const inAppDefaults = (s: NotificationSettings) => s.defaults.filter((d) => d.channel === 'in_app');
 
 function toForm(s: NotificationSettings, hr: HrRules | null): NotificationSettingsFormValues {

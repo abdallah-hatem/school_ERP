@@ -50,7 +50,14 @@ export default function GlobalError({ error }: { error: Error & { digest?: strin
       </head>
       <body>
         <main className="ge">
-          <svg width="72" height="72" viewBox="0 0 72 72" aria-hidden="true" focusable="false">
+          <svg
+            width="72"
+            height="72"
+            viewBox="0 0 72 72"
+            aria-hidden="true"
+            focusable="false"
+            data-illustration="This page renders when the root layout failed: no app CSS, so no tokens exist."
+          >
             <circle cx="36" cy="36" r="34" fill="#fff1c9" />
             <circle cx="36" cy="36" r="24" fill="#ffc43d" />
             <rect x="33" y="22" width="6" height="18" rx="3" fill="#4a3400" />

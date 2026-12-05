@@ -84,6 +84,7 @@ export function EmployeePicker({
 
   const taken = (o: EmployeeOption) => Boolean(o.linkedUser && o.linkedUser.id !== userId);
   const choices: (EmployeeOption | null)[] = [null, ...state.rows];
+  // eslint-disable-next-line local/no-client-list-work -- the keyboard skips the options already linked to another user; every option the API sent is still shown
   const pickable = choices.filter((o) => o === null || !taken(o));
   const keyOf = (o: EmployeeOption | null) => (o ? o.id : 'none');
   // A key not in this answer highlights nothing, so Enter can't silently swap the linked employee.

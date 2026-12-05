@@ -173,8 +173,11 @@ export function ApplicationsTab({ jobHref, applicationsHref, jobId, query, rows,
     if (selectingAll) return;
     setSelectingAll(true);
     try {
+      // A failure or an empty answer says so; a lost session only redirects (no toast).
       const res = await callApi(GET_SELECTABLE_APPLICATIONS(jobId, { stage: query.stage, search: query.search }), {
         errorMessage: t('recruitment.applications.bulk.selectAllFailed'),
+        requireData: true,
+        unauthorizedToast: false,
       });
       if (res.unauthorized || !res.success || !res.data) return;
       const { total, items } = res.data;

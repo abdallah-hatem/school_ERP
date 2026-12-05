@@ -62,6 +62,7 @@ export function latenessLabel(
 export function PayslipView({ payslip, backHref }: { payslip: Payslip; backHref: string }) {
   const { t, locale } = useTranslation();
   const monthLabel = formatMonth(payslip.month, locale);
+  // eslint-disable-next-line local/no-client-list-work -- one payslip's own adjustments, split into additions for its own section
   const additions = payslip.adjustments.filter((a) => a.type === AdjustmentType.ADDITION);
 
   return (

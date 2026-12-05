@@ -359,11 +359,16 @@ function mergeVisitors(...visitors) {
  * Code, not words: a key or identifier (`en`, `hr.payroll.view`, `workSystem`, `ADDITION`, `data-x`),
  * a number or a symbol. Anything with a space, a capital first letter or Arabic is words.
  */
-const CODE_RE = /^(?:[a-z][a-z0-9]*(?:[A-Z][a-z0-9]*|[._:/#?=&-][a-zA-Z0-9]+)*|[A-Z0-9_]+|[a-z]{2}(?:-[A-Z]{2})?)$/;
+// A lone lowercase word ("loading") is words; one with a hump or a separator (`workSystem`, `hr.view`) is code.
+const CODE_RE = /^(?:[a-z][a-z0-9]*(?:[A-Z][a-z0-9]*|[._:/#?=&-][a-zA-Z0-9]+)+|[A-Z0-9_]+|[a-z]{2}(?:-[A-Z]{2})?)$/;
+/** A piece of an id or a path between `${…}`: `perm-module-`, `-panel`, `/en/`, `?status=`. */
+const CODE_PIECE_RE = /^[a-z0-9]*(?:[-_.:/#?=&][a-z0-9]*)+$/;
+/** Punctuation and symbols only: ` · `, `—`, `→`, `•`. */
+const SYMBOLS_RE = /^[\p{P}\p{S}\p{Z}\s]+$/u;
 function isWords(value) {
   const s = value.trim();
   if (!s || !/\p{L}/u.test(s)) return false;
-  return !CODE_RE.test(s);
+  return !CODE_RE.test(s) && !CODE_PIECE_RE.test(s);
 }
 
 /** The attributes people read or hear (rules audit I2). */
@@ -375,7 +380,7 @@ const I18N_ATTRIBUTES = [
 const UI_ATTR_RE = new RegExp(`^(?:${I18N_ATTRIBUTES.join("|")})$`);
 /** Object keys whose value reaches the screen: table headers, callApi's toasts, option labels… */
 const UI_KEYS_RE =
-  /^(?:header|label|title|placeholder|description|message|hint|emptyText|noMatchesText|tooltip|caption|subtitle|heading|text|successMessage|errorMessage|ariaLabel|aria-label|[a-z]+Label|[a-z]+Text|[a-z]+Message)$/;
+  /^(?:header|label|title|placeholder|description|message|hint|emptyText|noMatchesText|tooltip|caption|subtitle|heading|successMessage|errorMessage|ariaLabel|aria-label|[a-z]+Label|[a-z]+Text|[a-z]+Message)$/;
 /** A translation key: `ns.part…` (existence: the translation-keys guard test). */
 const KEY_RE = /^[a-zA-Z][\w-]*(?:\.[\w-]+)+$/;
 
@@ -399,10 +404,10 @@ function wordsIn(context, node) {
 // e2e
 // ---------------------------------------------------------------------------
 
-/** The screens that open on "this month" when the URL names none. */
-const MONTH_SCREENS_RE = /^(?:\$\{\})?(?:\/(?:en|ar|\$\{\}))?\/(?:lateness|penalties)(?:[?#]|$)/;
-/** Calls that read today. */
-const NOW_CALLS = new Set(["currentMonth", "todayIso", "monthOf", "schoolDay", "now"]);
+/** The screens that open on "this month" when the URL names none (`/penalties`, `/${locale}/lateness`). */
+const MONTH_SCREENS_RE = /^(?:\/(?:en|ar|\$\{\}))?\/(?:lateness|penalties)(?:[?#]|$)/;
+/** Calls that read today's date (`Date.now()` for a unique name is not a month). */
+const NOW_CALLS = new Set(["currentMonth", "todayIso", "monthOf", "schoolDay"]);
 
 // ---------------------------------------------------------------------------
 // Rules
@@ -755,7 +760,7 @@ const rules = {
             const name = calleeName(n.callee) ?? "";
             const arg = n.arguments[0];
             const fromNow = n.arguments.length === 0 || (arg?.type === "NewExpression" && arg.arguments.length === 0);
-            if (NOW_CALLS.has(name) && (fromNow || name === "now")) found.push(n);
+            if (NOW_CALLS.has(name) && fromNow) found.push(n);
           }
           if (n.type === "NewExpression" && n.callee.type === "Identifier" && n.callee.name === "Date" && n.arguments.length === 0) found.push(n);
           if (n.type === "Identifier") {
@@ -905,7 +910,11 @@ const rules = {
       schema: [
         {
           type: "object",
-          properties: { translators: { type: "array", items: { type: "string" } } },
+          properties: {
+            translators: { type: "array", items: { type: "string" } },
+            /** Translators bound to a namespace (`tb('bold')`): their argument is the rest of a key. */
+            scopedTranslators: { type: "array", items: { type: "string" } },
+          },
           additionalProperties: false,
         },
       ],
@@ -913,10 +922,20 @@ const rules = {
     create(context) {
       const report = reportOnce(context);
       const translators = new Set(context.options[0]?.translators ?? ["t"]);
+      const scoped = new Set(context.options[0]?.scopedTranslators ?? []);
       const isTranslatorCall = (call) => {
         const c = call.callee;
-        if (c.type === "Identifier") return translators.has(c.name);
+        if (c.type === "Identifier") return translators.has(c.name) || scoped.has(c.name);
         return c.type === "MemberExpression" && !c.computed && c.property.name === "t";
+      };
+      /** Skeleton sample text (`<SkeletonProse>` renders it transparent and aria-hidden) and <style>/<script> bodies are not read. */
+      const unread = (node) => {
+        for (let n = node.parent; n; n = n.parent) {
+          if (n.type !== "JSXElement") continue;
+          const name = n.openingElement.name.type === "JSXIdentifier" ? n.openingElement.name.name : "";
+          if (/^Skeleton/.test(name) || name === "style" || name === "script") return true;
+        }
+        return false;
       };
       const flows = (expr, via) => {
         if (!expr || expr.type === "JSXEmptyExpression") return;
@@ -931,6 +950,7 @@ const rules = {
       return {
         JSXExpressionContainer(node) {
           const parent = node.parent;
+          if (unread(node)) return;
           if (parent.type === "JSXElement" || parent.type === "JSXFragment") flows(node.expression, `{${context.sourceCode.getText(node.expression).slice(0, 30)}}`);
           else if (parent.type === "JSXAttribute" && parent.name.type === "JSXIdentifier" && UI_ATTR_RE.test(parent.name.name)) {
             flows(node.expression, `${parent.name.name}={…}`);
@@ -939,6 +959,9 @@ const rules = {
         Property(node) {
           const key = keyName(node);
           if (!key || !UI_KEYS_RE.test(key)) return;
+          // sonner's `classNames: { title: '…' }` holds classes
+          const holder = node.parent?.parent;
+          if (holder?.type === "Property" && /^class(?:Names?|es)$/.test(keyName(holder) ?? "")) return;
           const v = unwrap(node.value);
           const values = v.type === "Literal" || v.type === "TemplateLiteral" || v.type === "ConditionalExpression" || v.type === "LogicalExpression" ? wordsIn(context, v) : [];
           for (const w of values) report({ node: w.node, messageId: "option", data: { value: w.value.trim().slice(0, 40), key } });
@@ -947,7 +970,8 @@ const rules = {
           if (!isTranslatorCall(node)) return;
           const arg = unwrap(node.arguments[0]);
           const callee = context.sourceCode.getText(node.callee);
-          if (arg?.type === "Literal" && typeof arg.value === "string" && !KEY_RE.test(arg.value)) {
+          const shape = node.callee.type === "Identifier" && scoped.has(node.callee.name) ? /^[a-zA-Z][\w-]*(?:\.[\w-]+)*$/ : KEY_RE;
+          if (arg?.type === "Literal" && typeof arg.value === "string" && !shape.test(arg.value)) {
             report({ node: arg, messageId: "key", data: { callee, value: arg.value.slice(0, 40) } });
           }
           if (arg?.type === "TemplateLiteral" && !/^[a-zA-Z][\w-]*\./.test(arg.quasis[0].value.cooked ?? "") && arg.quasis[0].value.cooked !== "") {
@@ -1056,7 +1080,7 @@ export function i18nLiteralOptions({ extraCallees = [] } = {}) {
     "jsx-components": { exclude: ["Trans", "style"] },
     "should-validate-template": true,
     // Codes are not words: `['en', 'ar'] as const`, keys, enum values (the defaults stay).
-    words: { exclude: ["[0-9!-/:-@[-`{-~]+", "[A-Z_-]+", /^\p{Emoji}+$/u, CODE_RE] },
+    words: { exclude: ["[0-9!-/:-@[-`{-~]+", "[A-Z_-]+", /^\p{Emoji}+$/u, SYMBOLS_RE, CODE_RE, CODE_PIECE_RE] },
     callees: {
       exclude: [
         // the plugin's defaults, less the generic DOM ones it doesn't need here

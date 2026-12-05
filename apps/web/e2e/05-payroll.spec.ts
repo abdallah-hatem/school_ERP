@@ -49,6 +49,7 @@ async function recalculate(page: Page) {
 test('payroll: run → penalty deduction → grace change → recalculate → approve → payslip → bank sheet', async ({
   page,
 }, info) => {
+  // eslint-disable-next-line local/e2e-explicit-month -- the run covers this month: the penalties and lateness the earlier specs recorded today feed it
   const month = currentMonth();
   const api = await Api.asAdmin();
 

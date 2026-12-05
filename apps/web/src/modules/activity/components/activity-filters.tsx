@@ -137,6 +137,9 @@ function TypeChips({
   );
 }
 
+/** The React key of the picker's "Anyone" row (the people rows are keyed by their id). */
+const ANYONE_ROW = 'anyone';
+
 /**
  * The person picker, open inline (layout option B): "Anyone" then the people in the log, newest
  * activity first — one page from the API, which also searches them by name as the person types.
@@ -211,7 +214,7 @@ function PersonPicker({
         {search
           ? null
           : row(
-              'anyone',
+              ANYONE_ROW,
               value === undefined,
               () => onChange(undefined),
               <span className="grid size-7 shrink-0 place-items-center rounded-[0.6rem] bg-secondary text-muted-foreground">
