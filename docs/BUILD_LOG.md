@@ -1089,6 +1089,12 @@ phase live in `docs/build-log/`.
 - 2026-12-05 — Docs: **one image per app, released per app** (owner: "ok update docs"):
   ARCHITECTURE → Deployment model and CONVENTIONS → release rule; Next up's T20 gets the per-app
   release workflow.
+- 2026-12-05 — **#419 merged (stored files over real HTTP):** new e2e tests request CVs and every
+  registered file folder the way a browser does (signed out 401; no permission, another stage, own
+  application, deleted application, path tricks → 404, no bytes, no History entry). They found a
+  bug: a NUL byte (`%00`) in a file name gave a 500 before any check. Fixed: one shared safe-name
+  check (`file-names.ts`) runs first for every folder and the logo. Cold review: nothing blocking;
+  the "no History entry" check now counts every entry. CI green.
 ## Next up
 - The dashboard opens on "12 months" on a phone, but the demo script says a phone opens on 6 (seen 2026-12-04, predates #410): fix the default or the script.
 - Later (dry run 2026-12-04): quick stage moves stack toasts over the heading (worst on phone); a hired application's stage card still lists five greyed buttons; the careers form shows "KB" in Latin on Arabic; an applicant's email breaks mid-word on the phone card; the seed's lists step re-adds a seeded item the school renamed.
