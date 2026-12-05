@@ -1168,6 +1168,13 @@ phase live in `docs/build-log/`.
   folds its crash watch into the promise callers await (same result); the error report and an
   upload stream callback stay detached on purpose, with the reason written. D17 enforced; rules now
   102 of 204 enforced. Open: where the error report's detached send should eventually live.
+- 2026-12-06 — **#441 merged (record pickers search on the server):** every shared picker names
+  one source, a server search or a fixed list (both or neither is a type error), and a type-aware
+  lint rule fails a fixed list built from API records (it follows `.map`, `useMemo`, helpers,
+  `Pick`/`Omit`, `Object.values/entries`). No picker needed moving; two short lists keep a reasoned
+  opt-out. Known limits (options built in state, a hook or a server page) are in CONVENTIONS and
+  checked in review. D38 enforced; rules now **103 of 204 enforced**. All three guards started on
+  2026-12-05 are merged.
 ## Next up
 - **Price research (owner: later, 2026-12-05):** before setting the setup and recurring fees,
   check what school systems sold in Egypt charge and how (live listings and vendor pages, Arabic and
