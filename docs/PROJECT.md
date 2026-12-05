@@ -10,8 +10,18 @@ small per-school adjustments.
 
 - **Client job first, product later.** The first school pays for v1. Later schools get the same
   system, configured for them.
-- **Sold as a licence, not as code.** Each school pays once for the system and then a monthly fee
-  for servers, tools, support and maintenance.
+- **Sold as a licence, not as code — a subscription on the school's own server** (owner,
+  2026-12-05). Each school pays a **one-time setup fee** (server setup, its data, logo and rules,
+  training), then a **recurring fee** (monthly or yearly) for updates, new modules, backups,
+  monitoring and support. A school that stops paying keeps its data but gets no more updates or
+  support.
+- **One product for every school.** Differences come from settings and feature flags, never from a
+  per-school copy of the code. Something truly unique is a paid add-on that, where it fits, becomes
+  an option for every school.
+- **Not a shared sign-up SaaS** for now: one server and one database per school (ARCHITECTURE →
+  Deployment model) keeps each school's data on a server it owns. Later: automate setting up a new
+  school's server, and offer small schools a server we run with several schools on it, each still
+  with its own database. Prices are set after checking what other school systems in Egypt charge.
 - **English and Arabic from day one.**
 
 ## Team
