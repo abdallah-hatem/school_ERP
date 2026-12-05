@@ -259,6 +259,16 @@ describe('formatAuditValue: recruitment entries read in words, never codes (T22 
     expect(value('requirementsAr', '#0123456789ab', 'ar', 'recruitment_job')).toBe('نص (لا يُحفظ في السجل)');
   });
 
+  it("an interview round's result, type, place and note in words (owner, 2026-12-05)", () => {
+    expect(value('roundResult', 'PASSED', 'en', 'recruitment_application')).toBe('Passed');
+    expect(value('roundResult', 'NO_SHOW', 'en', 'recruitment_application')).toBe('Didn’t attend');
+    expect(value('roundResult', 'SCHEDULED', 'ar', 'recruitment_application')).not.toBe('SCHEDULED');
+    expect(value('roundType', { nameEn: 'Technical', nameAr: 'فنية' }, 'ar', 'recruitment_application')).toBe('فنية');
+    expect(value('roundPlace', 'set', 'en', 'recruitment_application')).toBe('Set');
+    expect(value('roundNote', 'changed', 'ar', 'recruitment_application')).toBe('تغيّر');
+    expect(value('roundCancelled', true, 'en', 'recruitment_application')).toBe('Yes');
+  });
+
   it("leaves another record's fields alone", () => {
     expect(value('titleEn', 'Set', 'en', 'recruitment_job')).toBe('Set');
     // Only the fields that hold a mark or a fingerprint read as one: a title "set" or "#…" stays as typed.

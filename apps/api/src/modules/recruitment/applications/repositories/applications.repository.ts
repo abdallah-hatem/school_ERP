@@ -65,8 +65,6 @@ export const APPLICATION_SELECT = {
   stageChangedAt: true,
   rejectionReason: true,
   rejectionNote: true,
-  interviewAt: true,
-  interviewPlace: true,
   deletionReason: true,
   deletionNote: true,
   stageChangedBy: { select: { name: true } },
@@ -109,8 +107,6 @@ export interface StageData {
   decidedAt?: Date | null;
   rejectionReason?: RejectionReason | null;
   rejectionNote?: string | null;
-  interviewAt?: Date | null;
-  interviewPlace?: string | null;
   stageChangedById?: string | null;
   stageChangedAt?: Date;
 }
@@ -462,6 +458,7 @@ export class ApplicationsRepository {
     data: { at: Date; reason: ApplicationDeletionReason; note: string | null; hasCv: boolean },
   ): Promise<void> {
     await this.db.recruitmentApplicationAnswer.deleteMany({ where: { applicationId: id } });
+    await this.db.recruitmentInterviewRound.deleteMany({ where: { applicationId: id } });
     await this.db.recruitmentApplicationNote.deleteMany({ where: { applicationId: id } });
     await this.db.recruitmentApplicationRating.deleteMany({ where: { applicationId: id } });
     await this.db.recruitmentApplication.update({

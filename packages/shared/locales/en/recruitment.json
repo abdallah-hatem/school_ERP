@@ -576,25 +576,90 @@
       "at": "Moved here on {when}",
       "received": "Received on {when}"
     },
-    "interview": {
-      "title": "Interview",
-      "none": "No date or place set",
+    "rounds": {
+      "title": "Interview rounds",
+      "empty": "No rounds yet.",
+      "emptyManage": "Add the first round: its type, date and time.",
+      "readOnly": {
+        "JOB_ARCHIVED": "The job is archived: its rounds can't be changed.",
+        "NOT_AT_INTERVIEW": "Rounds can be changed only while the application is at Interview."
+      },
+      "add": "Add round",
+      "number": "Round {number}",
+      "untyped": "Interview",
+      "noDate": "Date not set",
+      "interviewers": "Interviewers",
       "place": "Place",
-      "edit": "Edit interview",
-      "titleMove": "Move {reference} to interview",
-      "titleEdit": "Interview for {reference}",
-      "body": "Optional: the date, time and place, shown on the application. Nobody is sent an invitation.",
-      "date": "Date",
-      "datePlaceholder": "No date",
-      "time": "Time",
-      "timePlaceholder": "Choose a time",
-      "timeHint": "School time.",
-      "placePlaceholder": "e.g. Room 12",
-      "dateNeedsTime": "Pick a time for this date.",
-      "timeNeedsDate": "Pick a date for this time.",
-      "unchanged": "Nothing changed yet.",
-      "save": "Save interview",
-      "move": "Move to interview"
+      "note": "Note",
+      "cancelledBy": "Cancelled by {name} · {when}",
+      "cancelledAt": "Cancelled · {when}",
+      "noResult": "No result recorded",
+      "cancelled": "Cancelled",
+      "result": {
+        "SCHEDULED": "Scheduled",
+        "PASSED": "Passed",
+        "NOT_PASSED": "Didn’t pass",
+        "NO_SHOW": "Didn’t attend"
+      },
+      "actions": {
+        "label": "Actions for round {number}",
+        "edit": "Edit round",
+        "result": "Record result",
+        "cancel": "Cancel round"
+      },
+      "dialog": {
+        "titleAdd": "Add a round for {reference}",
+        "titleEdit": "Edit round {number} for {reference}",
+        "body": "Shown on the application. Nobody is sent an invitation.",
+        "type": "Type",
+        "typePlaceholder": "Choose a type",
+        "typeHidden": "This type is hidden in Settings; the round keeps it.",
+        "date": "Date",
+        "datePlaceholder": "Choose a date",
+        "time": "Time",
+        "timePlaceholder": "Choose a time",
+        "timeHint": "School time.",
+        "place": "Place (optional)",
+        "placePlaceholder": "e.g. Room 12",
+        "interviewers": "Interviewers (optional)",
+        "interviewersPlaceholder": "Search staff by name or code",
+        "interviewersHint": "Up to {max} staff members.",
+        "interviewersFull": "That’s the most a round can have.",
+        "removeInterviewer": "Remove {name}",
+        "note": "Note (optional)",
+        "notePlaceholder": "Anything the interviewers should know",
+        "typeRequired": "Choose a type.",
+        "dateRequired": "Pick a date.",
+        "timeRequired": "Pick a time.",
+        "unchanged": "Nothing changed yet.",
+        "save": "Save round",
+        "add": "Add round"
+      },
+      "resultDialog": {
+        "title": "Result of round {number} · {type}",
+        "body": "Choose what happened. Scheduled again clears a result recorded by mistake.",
+        "label": "Result",
+        "save": "Save result",
+        "unchanged": "This is the result already recorded."
+      },
+      "confirmCancel": {
+        "title": "Cancel round {number} · {type}?",
+        "body": "The round stays on the application, marked cancelled, and can’t be changed afterwards. Add a new round to set another time.",
+        "confirm": "Cancel round"
+      },
+      "done": {
+        "added": "Round added to {reference}.",
+        "saved": "Round saved.",
+        "result": "Result saved.",
+        "cancelled": "Round cancelled."
+      },
+      "line": {
+        "when": "Round {number} of {of} · {type}, {when}",
+        "result": "Round {number} of {of} · {type} · {result}",
+        "noDate": "Round {number} of {of} · {type}"
+      },
+      "someone": "Someone else",
+      "noTypes": "No round type is shown. Show or add one in Settings → Recruitment."
     },
     "decided": {
       "REJECTED": "Rejected on {date} · {reason}",
@@ -687,7 +752,6 @@
     "deletedBody": "The name, contact details, CV, answers, notes and ratings are gone. The History still lists what happened.",
     "done": {
       "move": "{reference} moved to {stage}.",
-      "interview": "The interview for {reference} was saved.",
       "withdraw": "{reference} was marked withdrawn.",
       "reopen": "{reference} was reopened.",
       "deleteNow": "{reference} was deleted.",

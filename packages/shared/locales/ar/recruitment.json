@@ -576,25 +576,90 @@
       "at": "نُقل إلى هنا في {when}",
       "received": "استُلم في {when}"
     },
-    "interview": {
-      "title": "المقابلة",
-      "none": "لم يُحدَّد موعد ولا مكان",
+    "rounds": {
+      "title": "جولات المقابلة",
+      "empty": "لا توجد جولات بعد.",
+      "emptyManage": "أضف أول جولة: نوعها وتاريخها ووقتها.",
+      "readOnly": {
+        "JOB_ARCHIVED": "الوظيفة مؤرشفة: لا تُعدَّل جولاتها.",
+        "NOT_AT_INTERVIEW": "لا تُعدَّل الجولات إلا والطلب في مرحلة المقابلة."
+      },
+      "add": "إضافة جولة",
+      "number": "الجولة {number}",
+      "untyped": "مقابلة",
+      "noDate": "لم يُحدَّد الموعد",
+      "interviewers": "المقابِلون",
       "place": "المكان",
-      "edit": "تعديل المقابلة",
-      "titleMove": "نقل {reference} إلى المقابلة",
-      "titleEdit": "مقابلة {reference}",
-      "body": "اختياري: التاريخ والوقت والمكان، تظهر على الطلب. لا تُرسل دعوة لأحد.",
-      "date": "التاريخ",
-      "datePlaceholder": "بلا تاريخ",
-      "time": "الوقت",
-      "timePlaceholder": "اختر وقتًا",
-      "timeHint": "بتوقيت المدرسة.",
-      "placePlaceholder": "مثال: القاعة 12",
-      "dateNeedsTime": "اختر وقتًا لهذا التاريخ.",
-      "timeNeedsDate": "اختر تاريخًا لهذا الوقت.",
-      "unchanged": "لم يتغير شيء بعد.",
-      "save": "حفظ المقابلة",
-      "move": "نقل إلى المقابلة"
+      "note": "ملاحظة",
+      "cancelledBy": "ألغاها {name} · {when}",
+      "cancelledAt": "أُلغيت · {when}",
+      "noResult": "لا نتيجة مسجّلة",
+      "cancelled": "ملغاة",
+      "result": {
+        "SCHEDULED": "مُجدولة",
+        "PASSED": "اجتاز",
+        "NOT_PASSED": "لم يجتز",
+        "NO_SHOW": "لم يحضر"
+      },
+      "actions": {
+        "label": "إجراءات الجولة {number}",
+        "edit": "تعديل الجولة",
+        "result": "تسجيل النتيجة",
+        "cancel": "إلغاء الجولة"
+      },
+      "dialog": {
+        "titleAdd": "إضافة جولة للطلب {reference}",
+        "titleEdit": "تعديل الجولة {number} للطلب {reference}",
+        "body": "تظهر على الطلب. لا تُرسل دعوة لأحد.",
+        "type": "النوع",
+        "typePlaceholder": "اختر نوعًا",
+        "typeHidden": "هذا النوع مخفي في الإعدادات؛ يبقى على هذه الجولة.",
+        "date": "التاريخ",
+        "datePlaceholder": "اختر تاريخًا",
+        "time": "الوقت",
+        "timePlaceholder": "اختر وقتًا",
+        "timeHint": "بتوقيت المدرسة.",
+        "place": "المكان (اختياري)",
+        "placePlaceholder": "مثال: القاعة 12",
+        "interviewers": "المقابِلون (اختياري)",
+        "interviewersPlaceholder": "ابحث في الموظفين بالاسم أو الكود",
+        "interviewersHint": "حتى {max} من الموظفين.",
+        "interviewersFull": "هذا أقصى عدد للجولة.",
+        "removeInterviewer": "إزالة {name}",
+        "note": "ملاحظة (اختياري)",
+        "notePlaceholder": "ما ينبغي أن يعرفه المقابِلون",
+        "typeRequired": "اختر نوعًا.",
+        "dateRequired": "اختر تاريخًا.",
+        "timeRequired": "اختر وقتًا.",
+        "unchanged": "لم يتغير شيء بعد.",
+        "save": "حفظ الجولة",
+        "add": "إضافة الجولة"
+      },
+      "resultDialog": {
+        "title": "نتيجة الجولة {number} · {type}",
+        "body": "اختر ما حدث. اختيار «مُجدولة» يمسح نتيجة سُجّلت خطأً.",
+        "label": "النتيجة",
+        "save": "حفظ النتيجة",
+        "unchanged": "هذه هي النتيجة المسجّلة بالفعل."
+      },
+      "confirmCancel": {
+        "title": "إلغاء الجولة {number} · {type}؟",
+        "body": "تبقى الجولة على الطلب مُعلَّمةً بالإلغاء، ولا يمكن تعديلها بعد ذلك. أضف جولة جديدة لتحديد موعد آخر.",
+        "confirm": "إلغاء الجولة"
+      },
+      "done": {
+        "added": "أُضيفت جولة إلى {reference}.",
+        "saved": "حُفظت الجولة.",
+        "result": "حُفظت النتيجة.",
+        "cancelled": "أُلغيت الجولة."
+      },
+      "line": {
+        "when": "الجولة {number} من {of} · {type}، {when}",
+        "result": "الجولة {number} من {of} · {type} · {result}",
+        "noDate": "الجولة {number} من {of} · {type}"
+      },
+      "someone": "شخص آخر",
+      "noTypes": "لا يوجد نوع جولة ظاهر. أظهر نوعًا أو أضفه في الإعدادات ← التوظيف."
     },
     "decided": {
       "REJECTED": "رُفض في {date} · {reason}",
@@ -687,7 +752,6 @@
     "deletedBody": "حُذف الاسم وبيانات التواصل والسيرة الذاتية والإجابات والملاحظات والتقييمات. ما زال السجل يذكر ما جرى.",
     "done": {
       "move": "نُقل {reference} إلى {stage}.",
-      "interview": "حُفظت مقابلة {reference}.",
       "withdraw": "سُجّل انسحاب {reference}.",
       "reopen": "أُعيد فتح {reference}.",
       "deleteNow": "حُذف {reference}.",

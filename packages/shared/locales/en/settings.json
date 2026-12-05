@@ -185,6 +185,17 @@
       "emptyBody": "Add the first grade, such as Pay grade 1.",
       "placeholderEn": "Pay grade 1",
       "placeholderAr": "الدرجة الأولى"
+    },
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "interviewTypes": {
+      "title": "Interview round types",
+      "description": "The types a round can have. Hide one to stop new rounds using it; rounds that have it keep it. Types are never deleted.",
+      "add": "Add type",
+      "emptyTitle": "No round types yet",
+      "emptyBody": "Add the first type, such as Technical.",
+      "placeholderEn": "Technical",
+      "placeholderAr": "فنية"
     }
   },
   "hrRules": {

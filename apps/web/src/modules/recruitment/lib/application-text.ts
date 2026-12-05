@@ -148,6 +148,10 @@ const STALE_CODES: readonly unknown[] = [
   ErrorCode.APPLICATION_NOT_HIRED,
   ErrorCode.APPLICATIONS_NOT_REJECTABLE,
   ErrorCode.JOB_ARCHIVED,
+  // Interview rounds (owner, 2026-12-05): moved off Interview, a colleague changed or cancelled the round.
+  ErrorCode.APPLICATION_NOT_AT_INTERVIEW,
+  ErrorCode.INTERVIEW_ROUND_CHANGED,
+  ErrorCode.INTERVIEW_ROUND_CANCELLED,
 ];
 
 export function isApplicationStale(res: { error?: unknown }): boolean {
@@ -174,6 +178,14 @@ export function applicationErrorText(res: { error?: unknown; message?: unknown; 
     return i18n.t('recruitment.application.stale.changed');
   }
   if (res.error === ErrorCode.OWN_APPLICATION) return i18n.t('recruitment.application.stale.own');
+  // A colleague changed the round meanwhile: who (a removed user or none: "Someone else").
+  if (res.error === ErrorCode.INTERVIEW_ROUND_CHANGED) {
+    const p = { ...((res.data ?? {}) as StaleParams), ...((res.params ?? {}) as StaleParams) };
+    return i18n.t('errors.INTERVIEW_ROUND_CHANGED', { by: p.by || i18n.t('recruitment.application.rounds.someone') });
+  }
+  if (res.error === ErrorCode.APPLICATION_NOT_AT_INTERVIEW || res.error === ErrorCode.INTERVIEW_ROUND_CANCELLED) {
+    return apiErrorText(res, i18n);
+  }
   // Someone created or linked its employee record meanwhile: who it is now (the 409's `data.employee`).
   const linked = res.error === ErrorCode.APPLICATION_ALREADY_LINKED ? employeeOf(res.data) : null;
   if (linked) return i18n.t('recruitment.application.stale.linked', { employee: employeeLabel(linked, i18n.locale) });

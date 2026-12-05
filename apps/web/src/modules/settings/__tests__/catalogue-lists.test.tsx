@@ -9,6 +9,7 @@ const api = vi.hoisted(() => ({
   GET_LIST_ITEMS: vi.fn(),
   CREATE_LIST_ITEM: vi.fn(),
   UPDATE_LIST_ITEM: vi.fn(),
+  MOVE_LIST_ITEM: vi.fn(),
   GET_PENALTY_GROUPS: vi.fn(),
   GET_PENALTY_ACTIONS: vi.fn(),
   GET_PENALTY_ACTION_CHOICES: vi.fn(),
@@ -416,5 +417,55 @@ describe('Managed lists (stages, departments, job titles)', () => {
     renderSettings(<ListManager kind="employeeGrades" />, 'ar');
     expect((await screen.findAllByText('الدرجة الأولى'))[0]).toBeTruthy();
     expect(screen.getAllByRole('button', { name: 'إضافة درجة' }).length).toBeGreaterThan(0);
+  });
+});
+
+describe('Interview round types: Move up / Move down (owner, 2026-12-05)', () => {
+  const types: ListItem[] = [
+    { id: 't1', nameEn: 'HR', nameAr: 'الموارد البشرية', sortOrder: 1, isActive: true },
+    { id: 't2', nameEn: 'Technical', nameAr: 'فنية', sortOrder: 2, isActive: true },
+    { id: 't3', nameEn: 'Principal', nameAr: 'مدير المدرسة', sortOrder: 3, isActive: true },
+  ];
+
+  it('the first has no Move up, the last no Move down; a move asks the API and reads the page again', async () => {
+    const user = userEvent.setup();
+    const items = serverList(types);
+    api.MOVE_LIST_ITEM.mockImplementation((_k: string, id: string, direction: 'up' | 'down') => {
+      const at = items.findIndex((i) => i.id === id);
+      const to = direction === 'up' ? at - 1 : at + 1;
+      const a = items[at]!;
+      const b = items[to]!;
+      [a.sortOrder, b.sortOrder] = [b.sortOrder, a.sortOrder];
+      return ok(a);
+    });
+    renderSettings(<ListManager kind="interviewTypes" />);
+    await screen.findAllByText('Technical');
+
+    expect(menuItemNames(await openRowActions(user, 'HR'))).toEqual(['Rename', 'Move down', 'Hide']);
+    await user.keyboard('{Escape}');
+    expect(menuItemNames(await openRowActions(user, 'Principal'))).toEqual(['Rename', 'Move up', 'Hide']);
+    await user.keyboard('{Escape}');
+    expect(menuItemNames(await openRowActions(user, 'Technical'))).toEqual(['Rename', 'Move up', 'Move down', 'Hide']);
+    await user.keyboard('{Escape}');
+
+    const reads = api.GET_LIST_ITEMS.mock.calls.length;
+    await chooseRowAction(user, 'Principal', 'Move up');
+    await waitFor(() => expect(api.MOVE_LIST_ITEM).toHaveBeenCalledWith('interviewTypes', 't3', 'up'));
+    await waitFor(() => expect(api.GET_LIST_ITEMS.mock.calls.length).toBeGreaterThan(reads));
+    // Read again in its new order: Principal before Technical, which is now last.
+    await waitFor(() => {
+      const order = screen.getAllByRole('button', { name: /^Actions for / }).map((b) => b.getAttribute('aria-label') ?? '');
+      expect(order.findIndex((n) => n.includes('Principal'))).toBeLessThan(order.findIndex((n) => n.includes('Technical')));
+    });
+    await waitFor(() => expect(rowActionsButton('Technical')).toHaveProperty('disabled', false));
+    expect(menuItemNames(await openRowActions(user, 'Technical'))).toEqual(['Rename', 'Move up', 'Hide']);
+  });
+
+  it('other lists have no Move items', async () => {
+    const user = userEvent.setup();
+    serverList([{ id: 'd1', nameEn: 'Mathematics', nameAr: 'الرياضيات', sortOrder: 1, isActive: true }, { id: 'd2', nameEn: 'Science', nameAr: 'العلوم', sortOrder: 2, isActive: true }]);
+    renderSettings(<ListManager kind="departments" />);
+    await screen.findAllByText('Science');
+    expect(menuItemNames(await openRowActions(user, 'Mathematics'))).toEqual(['Rename', 'Hide']);
   });
 });

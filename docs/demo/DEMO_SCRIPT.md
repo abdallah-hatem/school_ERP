@@ -19,8 +19,9 @@ dashboard opens on an empty current month ("No run yet"). Seed with `SEED_TODAY`
 later, or present after the 3rd. (On 1–3 June it is worse: May is last contract year, so a penalty
 recorded today starts again at level 1 — §4 counts repeats per contract year.)
 Recruitment (step 10): one open job, **Mathematics Teacher — Preparatory** (two questions), with six
-made-up applications — two New, one Shortlisted (4 stars and a note), one at Interview (Room 12),
-one at Offer and one Rejected. A seed run on an older demo database adds them once.
+made-up applications — two New, one Shortlisted (4 stars and a note), one at Interview (a passed
+HR round three days ago and a Technical round in two days, Room 12), one at Offer (passed HR and
+demo-lesson rounds) and one Rejected. A seed run on an older demo database adds them once.
 After `prisma migrate deploy` on an older demo database, **run the seed once more** (same
 `SEED_ADMIN_PASSWORD`): it switches off "once per day" for the violations that repeat in a day,
 marks the managing job titles and stores the principal's photo. It also adds the two same-day
@@ -280,7 +281,8 @@ HR works the application and hires. Two windows: the ERP (as the admin) and the 
 
 - **Post a job.** HR → Recruitment: ✔ the seeded *Mathematics Teacher — Preparatory* is listed Open
   with its 6 applications; open it → ✔ the stage tabs count New 2, Shortlisted 1, Interview 1,
-  Offer 1, Rejected 1. Back → **New job**: both titles, department *Science*, stage *Primary*, job
+  Offer 1, Rejected 1. The **Interview** tab: ✔ *عمر سعيد خليل* reads "Round 2 of 2 · Technical, <day>,
+  11:30 AM" under the stage. Back → **New job**: both titles, department *Science*, stage *Primary*, job
   title *Teacher*, *Full-time*, a short description with "- " lines, **Show preview** (✔ the lines are
   bullets), **Add question** "Can you start in January?" (answer type *Yes / no*, Required) →
   **Publish**. ✔ Listed *Open*.
@@ -294,9 +296,16 @@ HR works the application and hires. Two windows: the ERP (as the admin) and the 
   the applicant). Click it → ✔ the job's applications on the **New** tab, with the applicant.
 - **Work the application.** Open it: ✔ details, the answer, the CV (**Open CV** — each opening is
   recorded), the privacy-notice version agreed to. Give **4 stars**, **Add a note** → ✔ both show at
-  once, with your name. **Shortlist** → **Move to interview** (place "Room 12") → **Make offer** →
-  **Mark hired** → ✔ "Hired — employee record not created yet". Its **History** tab: ✔ every step in
-  words (New → Shortlisted …, "Interview place: Set" — never the applicant's name or the text).
+  once, with your name. **Shortlist** → **Move to interview** (no questions asked) → ✔ the
+  **Interview rounds** card. **Add round**: type *HR*, tomorrow, 10:00 AM, place "Room 12", yourself
+  as interviewer → ✔ "Round 1 · HR", Scheduled. Its ⋯ → **Record result** → *Passed*. **Add round**
+  *Technical* the day after → its ⋯ → **Cancel round** → ✔ kept, crossed out, "Cancelled by …".
+  **Make offer** → ✔ the rounds stay, read only → **Mark hired** → ✔ "Hired — employee record not
+  created yet". Its **History** tab: ✔ every step in words (New → Shortlisted …, "HR · Result:
+  Scheduled → Passed", "HR · Place: Set" — never the applicant's name, the place or the note).
+- **Round types.** Settings → Recruitment → **Interview round types**: ✔ HR, Technical, Demo lesson,
+  Principal. **Move up** *Principal* → ✔ it swaps with *Demo lesson*; **Hide** it → ✔ the round
+  form no longer offers it; **Show** it again.
 - **Create the employee.** **Create employee record** → ✔ the Add employee form opens filled in:
   the name (in its language's field), national ID, phone, email, stage *Primary*, department
   *Science*, job title *Teacher*, *Full-time*. Fill the rest (other-language name, gender, birth

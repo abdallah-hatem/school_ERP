@@ -106,6 +106,7 @@ export function applicationItem(overrides: Partial<ApplicationListItem> = {}): A
     decidedAt: null,
     deletedAt: null,
     rating: { average: null, count: 0 },
+    round: null,
     cv: { url: `/files/recruitment-cvs/${id(500)}`, mimeType: 'application/pdf', sizeBytes: 245_760 },
     ...overrides,
   };
@@ -122,8 +123,7 @@ export function application(overrides: Partial<Application> = {}): Application {
     privacyNoticeVersion: 1,
     rejectionReason: null,
     rejectionNote: null,
-    interviewAt: null,
-    interviewPlace: null,
+    rounds: [],
     employeeId: null,
     employee: null,
     stageChange: null,
@@ -133,7 +133,7 @@ export function application(overrides: Partial<Application> = {}): Application {
     notes: [],
     ratings: { average: null, count: 0, mine: null, items: [] },
     otherApplications: [],
-    actions: { moves: [ApplicationStage.SHORTLISTED], reject: true, withdraw: true, reopen: false, deleteNow: false, createEmployee: false },
+    actions: { moves: [ApplicationStage.SHORTLISTED], reject: true, withdraw: true, reopen: false, deleteNow: false, createEmployee: false, rounds: false, roundsBlocked: 'NOT_AT_INTERVIEW' },
     ...overrides,
   };
 }

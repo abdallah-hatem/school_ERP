@@ -185,6 +185,17 @@
       "emptyBody": "أضف أول درجة، مثل الدرجة الأولى.",
       "placeholderEn": "Pay grade 1",
       "placeholderAr": "الدرجة الأولى"
+    },
+    "moveUp": "نقل لأعلى",
+    "moveDown": "نقل لأسفل",
+    "interviewTypes": {
+      "title": "أنواع جولات المقابلة",
+      "description": "الأنواع التي يمكن أن تكون عليها الجولة. أخفِ النوع لمنع استخدامه في جولات جديدة؛ تحتفظ به الجولات التي تحمله. لا تُحذف الأنواع أبدًا.",
+      "add": "إضافة نوع",
+      "emptyTitle": "لا توجد أنواع جولات بعد",
+      "emptyBody": "أضف أول نوع، مثل فنية.",
+      "placeholderEn": "Technical",
+      "placeholderAr": "فنية"
     }
   },
   "hrRules": {

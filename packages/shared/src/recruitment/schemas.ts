@@ -3,7 +3,6 @@ import { WORK_SYSTEMS } from '../enums';
 import {
   APPLICATION_LANGUAGES,
   APPLICATION_STAGES,
-  ApplicationStage,
   DELETE_NOW_REASONS,
   MOVE_TARGET_STAGES,
   JOB_QUESTION_TYPES,
@@ -11,6 +10,7 @@ import {
   RECRUITMENT_LIMITS as L,
   REJECTION_REASONS,
   ApplicationDeletionReason,
+  INTERVIEW_ROUND_RESULTS,
   RejectionReason,
 } from './constants';
 import { normalizeApplicantPhone } from './contact';
@@ -199,22 +199,16 @@ export type AllApplicationsQueryParsed = z.output<typeof allApplicationsQuerySch
 /**
  * `POST /recruitment/applications/:id/move`: `fromStage` is the stage the screen showed (a second
  * click and a colleague's move are told apart by it). Only the pipeline's own stages are targets —
- * rejecting and withdrawing have their own endpoints, with the reason. A move to Interview may carry
- * a date and time and a place; no other move may.
+ * rejecting and withdrawing have their own endpoints, with the reason. A move to Interview is a plain
+ * move: its rounds are added afterwards (owner, 2026-12-05).
  */
 export const applicationMoveSchema = z
   .object({
     fromStage: z.enum(APPLICATION_STAGES),
     toStage: z.enum(MOVE_TARGET_STAGES),
-    interviewAt: z.iso.datetime({ offset: true }).nullable().optional(),
-    interviewPlace: optionalText(L.interviewPlaceMax),
   })
-  .superRefine((move, ctx) => {
-    if (move.toStage === ApplicationStage.INTERVIEW) return;
-    for (const field of ['interviewAt', 'interviewPlace'] as const) {
-      if (move[field] != null) ctx.addIssue({ code: 'custom', path: [field], message: 'Only for a move to Interview' });
-    }
-  });
+  // A screen from before rounds that still sends a date or place gets 400, not a silent drop.
+  .strict();
 export type ApplicationMoveInput = z.input<typeof applicationMoveSchema>;
 export type ApplicationMoveParsed = z.output<typeof applicationMoveSchema>;
 
@@ -395,3 +389,47 @@ export type ApplicationSubmitParsed = z.output<typeof applicationSubmitSchema>;
 export function failingFields(error: { issues: readonly { path: readonly PropertyKey[] }[] }): string[] {
   return [...new Set(error.issues.map((issue) => issue.path.map(String).join('.')))];
 }
+
+// ── Interview rounds (owner, 2026-12-05) ────────────────────────────────────
+
+/** Up to `roundInterviewersMax` staff members (employee ids); the same id twice counts once. */
+const interviewerIds = z
+  .array(uuid)
+  .max(L.roundInterviewersMax)
+  .default([])
+  .transform((ids) => [...new Set(ids)]);
+
+/** A round's fields: its type, when (an instant; the screen picks it on the school's clock), place, interviewers, note. */
+const roundFields = {
+  typeId: uuid,
+  scheduledAt: z.iso.datetime({ offset: true }),
+  place: optionalText(L.interviewPlaceMax),
+  interviewerIds,
+  note: optionalText(L.roundNoteMax),
+};
+
+/** `POST /recruitment/applications/:id/rounds` — a new round, Scheduled. */
+export const interviewRoundCreateSchema = z.object(roundFields);
+export type InterviewRoundCreateInput = z.input<typeof interviewRoundCreateSchema>;
+export type InterviewRoundCreateParsed = z.output<typeof interviewRoundCreateSchema>;
+
+/** The round's version the screen showed: a colleague's change since is 409 INTERVIEW_ROUND_CHANGED. */
+const version = z.number().int().min(1);
+
+/** `PATCH /recruitment/applications/:id/rounds/:roundId` — the whole round as the form holds it. */
+export const interviewRoundUpdateSchema = z.object({ ...roundFields, version });
+export type InterviewRoundUpdateInput = z.input<typeof interviewRoundUpdateSchema>;
+export type InterviewRoundUpdateParsed = z.output<typeof interviewRoundUpdateSchema>;
+
+/** `PUT /recruitment/applications/:id/rounds/:roundId/result` — Scheduled again undoes a result. */
+export const interviewRoundResultSchema = z.object({ result: z.enum(INTERVIEW_ROUND_RESULTS), version });
+export type InterviewRoundResultInput = z.input<typeof interviewRoundResultSchema>;
+export type InterviewRoundResultParsed = z.output<typeof interviewRoundResultSchema>;
+
+/** `POST /recruitment/applications/:id/rounds/:roundId/cancel` — kept, marked cancelled. */
+export const interviewRoundCancelSchema = z.object({ version });
+export type InterviewRoundCancelInput = z.input<typeof interviewRoundCancelSchema>;
+
+/** `POST /recruitment/interview-types/:id/move` — one place up or down in the list's order. */
+export const interviewTypeMoveSchema = z.object({ direction: z.enum(['up', 'down']) });
+export type InterviewTypeMoveInput = z.input<typeof interviewTypeMoveSchema>;

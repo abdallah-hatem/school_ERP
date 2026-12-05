@@ -47,6 +47,7 @@ async function wipeRecruitment(db: DatabaseService, files: FileStorageService): 
   await db.recruitmentApplicationAnswer.deleteMany({ where: { applicationId: { in: ids } } });
   await db.recruitmentApplicationNote.deleteMany({ where: { applicationId: { in: ids } } });
   await db.recruitmentApplicationRating.deleteMany({ where: { applicationId: { in: ids } } });
+  await db.recruitmentInterviewRound.deleteMany({ where: { applicationId: { in: ids } } });
   await db.recruitmentApplication.deleteMany({ where: { id: { in: ids } } });
   // Only the seed's own: the "new applications" notifications about its job.
   await db.notification.deleteMany({
@@ -104,12 +105,13 @@ async function snapshot(db: DatabaseService) {
     db.counter.findUnique({ where: { name: 'employee_code' } }),
   ]);
   // Recruitment (T22): the demo job, its applications by stage, and the admin's stars and notes.
-  const [recruitmentJobs, applications, notes, ratings, byStage] = await Promise.all([
+  const [recruitmentJobs, applications, notes, ratings, byStage, rounds] = await Promise.all([
     db.recruitmentJob.count(),
     db.recruitmentApplication.count(),
     db.recruitmentApplicationNote.count(),
     db.recruitmentApplicationRating.count(),
     db.recruitmentApplication.groupBy({ by: ['stage'], _count: true }),
+    db.recruitmentInterviewRound.groupBy({ by: ['result'], _count: true }),
   ]);
   return {
     counts: {
@@ -132,6 +134,7 @@ async function snapshot(db: DatabaseService) {
       ratings,
     },
     applicationStages: Object.fromEntries(byStage.map((s) => [s.stage, s._count])),
+    roundResults: Object.fromEntries(rounds.map((r) => [r.result, r._count])),
     codes: codes.map((c) => c.code),
     counter: counter?.value ?? 0,
   };
@@ -175,6 +178,9 @@ describe('Seed (e2e)', () => {
     // Recruitment: one job, six applications in the demo's spread, three stars and two notes — once.
     expect(second.counts).toMatchObject({ recruitmentJobs: 1, applications: 6, notes: 2, ratings: 3 });
     expect(second.applicationStages).toEqual({ NEW: 2, SHORTLISTED: 1, INTERVIEW: 1, OFFER: 1, REJECTED: 1 });
+    // Interview rounds (owner, 2026-12-05): at Interview a passed HR round and a scheduled Technical
+    // one; at Offer a passed HR round and a passed demo lesson — once.
+    expect(second.roundResults).toEqual({ PASSED: 3, SCHEDULED: 1 });
   }, 120_000);
 
   it('Recruitment (T22): a demo applicant HR deleted, and the job renamed, are not seeded again', async () => {

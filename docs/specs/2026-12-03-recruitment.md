@@ -206,13 +206,12 @@ application is deleted.
 - Every action needs `recruitment.applications.manage` covering the job. Notes and ratings
   (`…review`) are open in every stage until deletion — **except on an archived job**, which is
   read-only except Delete now for a privacy request (G-1).
-- **Changing the interview:** at Interview, "move to Interview" with a different date and time or
-  place updates them (an entry with the changed fields as "changed"); with the same values it is a
-  no-op (lead, 2026-12-03, T5 review).
+- **Changing the interview:** replaced by interview rounds (owner, 2026-12-05) — see
+  `docs/plans/2026-12-05-interview-rounds.md` and §12. A move to Interview is a plain move.
 - **Reopen** clears decided at and stops the retention clock; the next rejection or withdrawal
   starts a new one from its own date (G-8).
-- **Interview** may carry an optional date and time and a place (text up to 200), shown on the
-  application; no calendar, no invitation (GUESS — sending needs email, Planned).
+- **Interview** has its rounds (owner, 2026-12-05; `docs/plans/2026-12-05-interview-rounds.md`):
+  type, date and time, place, interviewers, result, note; no calendar, no invitation.
 - Moves are free in both directions only as listed; anything else is 409 `APPLICATION_MOVE_NOT_ALLOWED`.
 - The job's status doesn't limit the pipeline: Closed jobs keep moving (that is the point of
   closing). An **archived** job's applications are read-only (they are all decided, and every hire
@@ -689,7 +688,9 @@ night catches up (due = today **or earlier**).
 | `recruitment.job.publish` / `close` / `reopen` / `archive` | Status actions; `close` also by the deadline job (System) with `how: deadline` | job | Status before → after |
 | `recruitment.application.submit` | A new application | application (**reference only**) | Actor: website. Job and "consent version"; no personal field |
 | `recruitment.application.applied_again` | A duplicate | application | Actor: website. Count before → after |
-| `recruitment.application.move` | Any stage move (incl. back, shortlisting, interview, offer, hired) | application | Stage before → after; interview date/place as "set" |
+| `recruitment.application.move` | Any stage move (incl. back, shortlisting, interview, offer, hired) | application | Stage before → after (entries before 2026-12-05 may also hold the old interview date/place as "set") |
+| `recruitment.application.round_add` / `round_update` / `round_result` / `round_cancel` | An interview round added, edited, given a result, cancelled (owner, 2026-12-05) | application | Per round (its type as the line's subject): type, time, result as values; place and note as "set" / "changed"; interviewers as a count |
+| `recruitment.interview_type.create` / `update` | A round type added, renamed, hidden / shown, moved | interview type (both names) | Changed fields |
 | `recruitment.application.reject` / `withdraw` / `reopen` | Those actions (bulk: one entry each) | application | Reason category; the note as "added" |
 | `recruitment.application.note_add` / `rate` | A note; a rating set or cleared | application | Count / stars of that person, never the note's text |
 | `recruitment.application.employee_link` | Employee created from it, or an existing one linked (G-24) | application | The employee (code + names) |

@@ -22,6 +22,12 @@ import { ApplicationsService } from './applications/services/applications.servic
 import { HireService } from './applications/services/hire.service';
 import { PipelineService } from './applications/services/pipeline.service';
 import { ApplicationIntakeService } from './applications/services/application-intake.service';
+import { InterviewTypesController } from './interviews/controllers/interview-types.controller';
+import { RoundsController } from './interviews/controllers/rounds.controller';
+import { InterviewTypesRepository } from './interviews/repositories/interview-types.repository';
+import { RoundsRepository } from './interviews/repositories/rounds.repository';
+import { InterviewTypesService } from './interviews/services/interview-types.service';
+import { RoundsService } from './interviews/services/rounds.service';
 import { JobsController } from './jobs/controllers/jobs.controller';
 import { JobsCloseDueJob } from './jobs/jobs-close-due.job';
 import { JobsRepository } from './jobs/repositories/jobs.repository';
@@ -56,6 +62,9 @@ import { WebsiteLimitSettingsSource } from './website-api/website-limit-settings
     JobsController,
     // applications and their pipeline (T5)
     ApplicationsController,
+    // interview rounds and their types (owner, 2026-12-05)
+    RoundsController,
+    InterviewTypesController,
     // the careers website's internal API (T9)
     WebsiteApiController,
     // Settings → Recruitment (T7)
@@ -84,6 +93,11 @@ import { WebsiteLimitSettingsSource } from './website-api/website-limit-settings
     PipelineService,
     // hired → employee (T6): HR's exported EmployeesService, in the request's transaction
     HireService,
+    // interview rounds and the school's round types (owner, 2026-12-05)
+    InterviewTypesRepository,
+    InterviewTypesService,
+    RoundsRepository,
+    RoundsService,
     // deletes a deleted application's CV file, then its link (Delete now and the purge, T7)
     CvFileRemover,
     // the nightly deadline close, 00:05 (T3)

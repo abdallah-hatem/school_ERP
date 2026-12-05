@@ -38,35 +38,38 @@ model User {
   createdAt          DateTime  @default(now()) @map("created_at")
   updatedAt          DateTime  @updatedAt @map("updated_at")
 
-  linkedEmployee           Employee?                      @relation("UserLinkedEmployee", fields: [employeeId], references: [id], onDelete: SetNull)
-  roles                    UserRoleAssignment[]
-  refreshTokens            RefreshToken[]
-  settingsUpdated          SchoolSetting[]
-  penaltiesCreated         PenaltyRecord[]                @relation("PenaltyCreatedBy")
-  penaltiesApproved        PenaltyRecord[]                @relation("PenaltyApprovedBy")
-  penaltiesCancelled       PenaltyRecord[]                @relation("PenaltyCancelledBy")
-  penaltiesReviewed        PenaltyRecord[]                @relation("PenaltyReviewedBy")
-  penaltiesRejected        PenaltyRecord[]                @relation("PenaltyRejectedBy")
-  contractsDecided         EmployeeContract[]             @relation("ContractDecidedBy")
-  earlyTerminationsDecided EmployeeContract[]             @relation("ContractEarlyTerminationDecidedBy")
-  contractFilesUploaded    EmployeeContractFile[]         @relation("ContractFileUploadedBy")
-  contractFilesRemoved     EmployeeContractFile[]         @relation("ContractFileRemovedBy")
-  contractTemplatesCreated ContractTemplate[]             @relation("ContractTemplateCreatedBy")
-  contractTemplatesUpdated ContractTemplate[]             @relation("ContractTemplateUpdatedBy")
-  contractTemplateVersions ContractTemplateVersion[]      @relation("ContractTemplateVersionCreatedBy")
-  contractCopiesPrinted    ContractCopy[]                 @relation("ContractCopyPrintedBy")
-  latenessUpdated          LatenessEntry[]
-  payrollRunsCreated       PayrollRun[]                   @relation("PayrollRunCreatedBy")
-  payrollRunsApproved      PayrollRun[]                   @relation("PayrollRunApprovedBy")
-  adjustmentsCreated       PayrollAdjustment[]
-  notificationPrefs        NotificationPreference[]
-  pushSubscriptions        PushSubscription[]
-  recruitmentJobsCreated   RecruitmentJob[]               @relation("RecruitmentJobCreatedBy")
-  recruitmentJobsUpdated   RecruitmentJob[]               @relation("RecruitmentJobUpdatedBy")
-  recruitmentJobsStatus    RecruitmentJob[]               @relation("RecruitmentJobStatusChangedBy")
-  recruitmentStageMoves    RecruitmentApplication[]       @relation("RecruitmentApplicationStageChangedBy")
-  recruitmentNotes         RecruitmentApplicationNote[]
-  recruitmentRatings       RecruitmentApplicationRating[]
+  linkedEmployee             Employee?                      @relation("UserLinkedEmployee", fields: [employeeId], references: [id], onDelete: SetNull)
+  roles                      UserRoleAssignment[]
+  refreshTokens              RefreshToken[]
+  settingsUpdated            SchoolSetting[]
+  penaltiesCreated           PenaltyRecord[]                @relation("PenaltyCreatedBy")
+  penaltiesApproved          PenaltyRecord[]                @relation("PenaltyApprovedBy")
+  penaltiesCancelled         PenaltyRecord[]                @relation("PenaltyCancelledBy")
+  penaltiesReviewed          PenaltyRecord[]                @relation("PenaltyReviewedBy")
+  penaltiesRejected          PenaltyRecord[]                @relation("PenaltyRejectedBy")
+  contractsDecided           EmployeeContract[]             @relation("ContractDecidedBy")
+  earlyTerminationsDecided   EmployeeContract[]             @relation("ContractEarlyTerminationDecidedBy")
+  contractFilesUploaded      EmployeeContractFile[]         @relation("ContractFileUploadedBy")
+  contractFilesRemoved       EmployeeContractFile[]         @relation("ContractFileRemovedBy")
+  contractTemplatesCreated   ContractTemplate[]             @relation("ContractTemplateCreatedBy")
+  contractTemplatesUpdated   ContractTemplate[]             @relation("ContractTemplateUpdatedBy")
+  contractTemplateVersions   ContractTemplateVersion[]      @relation("ContractTemplateVersionCreatedBy")
+  contractCopiesPrinted      ContractCopy[]                 @relation("ContractCopyPrintedBy")
+  latenessUpdated            LatenessEntry[]
+  payrollRunsCreated         PayrollRun[]                   @relation("PayrollRunCreatedBy")
+  payrollRunsApproved        PayrollRun[]                   @relation("PayrollRunApprovedBy")
+  adjustmentsCreated         PayrollAdjustment[]
+  notificationPrefs          NotificationPreference[]
+  pushSubscriptions          PushSubscription[]
+  recruitmentJobsCreated     RecruitmentJob[]               @relation("RecruitmentJobCreatedBy")
+  recruitmentJobsUpdated     RecruitmentJob[]               @relation("RecruitmentJobUpdatedBy")
+  recruitmentJobsStatus      RecruitmentJob[]               @relation("RecruitmentJobStatusChangedBy")
+  recruitmentStageMoves      RecruitmentApplication[]       @relation("RecruitmentApplicationStageChangedBy")
+  recruitmentNotes           RecruitmentApplicationNote[]
+  recruitmentRatings         RecruitmentApplicationRating[]
+  recruitmentRoundsCreated   RecruitmentInterviewRound[]    @relation("RecruitmentRoundCreatedBy")
+  recruitmentRoundsUpdated   RecruitmentInterviewRound[]    @relation("RecruitmentRoundUpdatedBy")
+  recruitmentRoundsCancelled RecruitmentInterviewRound[]    @relation("RecruitmentRoundCancelledBy")
 
   /// Search text the database keeps up to date (search_fold of the searched columns):
   /// read-only, never written by the app (docs/ARCHITECTURE.md -> Search).
@@ -752,6 +755,8 @@ model Employee {
   adjustments            PayrollAdjustment[]
   /// The application it was created from (recruitment, hired → employee), if any.
   recruitmentApplication RecruitmentApplication?
+  /// Interview rounds they sit on as an interviewer (recruitment, owner 2026-12-05).
+  recruitmentInterviews  RecruitmentInterviewRoundInterviewer[]
 
   /// Search text the database keeps up to date (search_fold of the searched columns):
   /// read-only, never written by the app (docs/ARCHITECTURE.md -> Search).
@@ -1388,6 +1393,14 @@ enum RecruitmentRejectionReason {
   OTHER
 }
 
+/// An interview round's result (owner, 2026-12-05).
+enum RecruitmentInterviewResult {
+  SCHEDULED
+  PASSED
+  NOT_PASSED
+  NO_SHOW
+}
+
 /// Why an application was deleted: the nightly retention rule, or Delete now's reason (G-23).
 enum RecruitmentDeletionReason {
   RETENTION_RULE
@@ -1559,8 +1572,6 @@ model RecruitmentApplication {
   rejectionReason      RecruitmentRejectionReason?  @map("rejection_reason")
   /// (P) Up to 500; required with OTHER.
   rejectionNote        String?                      @map("rejection_note") @db.VarChar(500)
-  interviewAt          DateTime?                    @map("interview_at")
-  interviewPlace       String?                      @map("interview_place") @db.VarChar(200)
   /// Later submissions with the same email or phone to the same job (changes nothing else, G-8).
   appliedAgainCount    Int                          @default(0) @map("applied_again_count")
   appliedAgainAt       DateTime?                    @map("applied_again_at")
@@ -1582,6 +1593,7 @@ model RecruitmentApplication {
   notes          RecruitmentApplicationNote[]
   ratings        RecruitmentApplicationRating[]
   submissions    RecruitmentSubmission[]
+  rounds         RecruitmentInterviewRound[]
 
   /// Search text the database keeps up to date (search_fold of the reference, name, email, phone and
   /// the phone's matching form — only the reference once deleted): read-only, never written by the app (docs/ARCHITECTURE.md -> Search).
@@ -1666,6 +1678,88 @@ model RecruitmentApplicationRating {
   @@unique([applicationId, userId])
   @@index([userId])
   @@map("recruitment_application_ratings")
+}
+
+/// The school's interview round types (Settings → Recruitment, owner 2026-12-05): add, rename, hide,
+/// move up / down — never deleted. Four are seeded by the migration with fixed ids
+/// (`SEEDED_INTERVIEW_TYPES`); `code` names those only. A hidden type stays on its rounds (Restrict).
+model RecruitmentInterviewType {
+  id        String   @id @default(uuid()) @db.Uuid
+  code      String?  @unique
+  nameEn    String   @map("name_en") @db.VarChar(100)
+  nameAr    String   @map("name_ar") @db.VarChar(100)
+  sortOrder Int      @default(0) @map("sort_order")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  rounds RecruitmentInterviewRound[]
+
+  /// Search text the database keeps up to date (search_fold of both names):
+  /// read-only, never written by the app (docs/ARCHITECTURE.md -> Search).
+  searchText    String? @default(dbgenerated()) @map("search_text")
+  /// The same with every space removed (عبد الرحمن finds عبدالرحمن).
+  searchCompact String? @default(dbgenerated()) @map("search_compact")
+
+  @@index([isActive])
+  @@index([sortOrder])
+  @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin, map: "recruitment_interview_types_search_text_idx")
+  @@index([searchCompact(ops: raw("gin_trgm_ops"))], type: Gin, map: "recruitment_interview_types_search_compact_idx")
+  @@map("recruitment_interview_types")
+}
+
+/// (P) One interview round of an application (owner, 2026-12-05): changed only while the application
+/// is at Interview; cancelled rounds are kept (`cancelledAt`). `version` goes up with every change
+/// (two people editing: 409 INTERVIEW_ROUND_CHANGED). Deleted with the application's personal data
+/// (retention, Delete now). `typeId` / `scheduledAt` are null only on a round brought over from the
+/// old single interview (migration 20261205100000_interview_rounds).
+model RecruitmentInterviewRound {
+  id            String                     @id @default(uuid()) @db.Uuid
+  applicationId String                     @map("application_id") @db.Uuid
+  typeId        String?                    @map("type_id") @db.Uuid
+  scheduledAt   DateTime?                  @map("scheduled_at")
+  /// (P) Up to 200.
+  place         String?                    @db.VarChar(200)
+  result        RecruitmentInterviewResult @default(SCHEDULED)
+  /// (P) Up to 1,000.
+  note          String?                    @db.VarChar(1000)
+  cancelledAt   DateTime?                  @map("cancelled_at")
+  cancelledById String?                    @map("cancelled_by_id") @db.Uuid
+  version       Int                        @default(1)
+  createdById   String?                    @map("created_by_id") @db.Uuid
+  updatedById   String?                    @map("updated_by_id") @db.Uuid
+  createdAt     DateTime                   @default(now()) @map("created_at")
+  updatedAt     DateTime                   @updatedAt @map("updated_at")
+
+  application  RecruitmentApplication                 @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  type         RecruitmentInterviewType?              @relation(fields: [typeId], references: [id], onDelete: Restrict)
+  cancelledBy  User?                                  @relation("RecruitmentRoundCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
+  createdBy    User?                                  @relation("RecruitmentRoundCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy    User?                                  @relation("RecruitmentRoundUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  interviewers RecruitmentInterviewRoundInterviewer[]
+
+  /// An application's rounds in date order.
+  @@index([applicationId, scheduledAt])
+  @@index([typeId])
+  @@index([cancelledById])
+  @@index([createdById])
+  @@index([updatedById])
+  @@map("recruitment_interview_rounds")
+}
+
+/// A staff member on a round (HR's employee, read through HR's front door when picked).
+model RecruitmentInterviewRoundInterviewer {
+  roundId    String @map("round_id") @db.Uuid
+  employeeId String @map("employee_id") @db.Uuid
+  /// The order they were picked in.
+  sortOrder  Int    @default(0) @map("sort_order")
+
+  round    RecruitmentInterviewRound @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  employee Employee                  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@id([roundId, employeeId])
+  @@index([employeeId])
+  @@map("recruitment_interview_round_interviewers")
 }
 
 // ── accounting (§10) ───────────────────────────────────────────────────────

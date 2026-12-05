@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import {
+  ApplicationStage,
   JobStatus,
   RECRUITMENT_LIMITS,
   type AllApplicationsQueryParsed,
@@ -8,6 +9,7 @@ import {
   type ApplicationListItem,
   type ApplicationListQueryParsed,
   type ApplicationsPage,
+  type InterviewRoundSummary,
   type PermissionKey,
   type SelectableApplications,
   type SelectableApplicationsQueryParsed,
@@ -15,6 +17,8 @@ import {
 import { RecruitmentAccessService } from '../../access/recruitment-access.service';
 import { jobInScope } from '../../jobs/jobs.pure';
 import { JobsService } from '../../jobs/services/jobs.service';
+import { RoundsRepository, type RoundRow } from '../../interviews/repositories/rounds.repository';
+import { presentRounds, roundSummary } from '../../interviews/rounds.pure';
 import { availableActions, averageStars, isOwnApplication } from '../pipeline.pure';
 import {
   ApplicationsRepository,
@@ -31,7 +35,12 @@ function jobRef(job: ApplicationListRow['job']): ApplicationJobRef {
   return { id: job.id, publicId: job.publicId, titleEn: job.titleEn, titleAr: job.titleAr, status: job.status };
 }
 
-function listItem(row: ApplicationListRow, stars: readonly number[]): ApplicationListItem {
+/** The list's interview line: only while at Interview (rounds stay on the page after, read only). */
+function roundLine(row: Pick<ApplicationListRow, 'stage'>, rounds: readonly RoundRow[]): InterviewRoundSummary | null {
+  return row.stage === ApplicationStage.INTERVIEW ? roundSummary(rounds) : null;
+}
+
+function listItem(row: ApplicationListRow, stars: readonly number[], rounds: readonly RoundRow[]): ApplicationListItem {
   return {
     id: row.id,
     reference: row.reference,
@@ -47,6 +56,7 @@ function listItem(row: ApplicationListRow, stars: readonly number[]): Applicatio
     decidedAt: iso(row.decidedAt),
     deletedAt: iso(row.deletedAt),
     rating: { average: averageStars(stars), count: stars.length },
+    round: roundLine(row, rounds),
     // A deleted application's CV opens for nobody, even while its file waits to be removed.
     cv: row.cvUrl && !row.deletedAt ? { url: row.cvUrl, mimeType: row.cvMimeType, sizeBytes: row.cvSizeBytes } : null,
   };
@@ -69,6 +79,7 @@ export class ApplicationsService {
     private readonly repository: ApplicationsRepository,
     private readonly jobs: JobsService,
     private readonly access: RecruitmentAccessService,
+    private readonly rounds: RoundsRepository,
   ) {}
 
   /** `GET /recruitment/jobs/:id/applications`: the job must be in reach (else 404 `JOB_NOT_FOUND`). */
@@ -108,7 +119,8 @@ export class ApplicationsService {
     const own = await this.access.ownContact();
     if (isOwnApplication(own, row)) throw new NotFoundException();
     const others = row.deletedAt ? [] : await this.repository.others(row, scope, own);
-    return this.present(row, others);
+    const seesEmployees = await this.access.holds('hr.employees.view');
+    return this.present(row, others, await this.rounds.ofApplication(row.id), seesEmployees);
   }
 
   private async page(query: AllApplicationsQueryParsed): Promise<ApplicationsPage> {
@@ -122,8 +134,15 @@ export class ApplicationsService {
       query.limit,
     );
     const stars = await this.repository.starsOf(rows.map((r) => r.id));
+    const interviewing = rows.filter((r) => r.stage === ApplicationStage.INTERVIEW).map((r) => r.id);
+    const rounds = new Map<string, RoundRow[]>();
+    for (const round of await this.rounds.ofApplications(interviewing)) {
+      const list = rounds.get(round.applicationId);
+      if (list) list.push(round);
+      else rounds.set(round.applicationId, [round]);
+    }
     return {
-      items: rows.map((r) => listItem(r, stars.get(r.id) ?? [])),
+      items: rows.map((r) => listItem(r, stars.get(r.id) ?? [], rounds.get(r.id) ?? [])),
       total,
       page: query.page,
       limit: query.limit,
@@ -131,7 +150,7 @@ export class ApplicationsService {
     };
   }
 
-  private present(row: ApplicationRow, others: readonly ApplicationListRow[]): Application {
+  private present(row: ApplicationRow, others: readonly ApplicationListRow[], rounds: readonly RoundRow[], seesEmployees: boolean): Application {
     const stars = row.ratings.map((r) => r.stars);
     const me = this.access.actorId();
     const answers = [...row.answers].sort(
@@ -139,7 +158,7 @@ export class ApplicationsService {
         a.question.sortOrder - b.question.sortOrder || a.question.createdAt.getTime() - b.question.createdAt.getTime(),
     );
     return {
-      ...listItem(row, stars),
+      ...listItem(row, stars, rounds),
       nationalId: row.nationalId,
       note: row.note,
       language: row.language,
@@ -147,8 +166,7 @@ export class ApplicationsService {
       privacyNoticeVersion: row.privacyNoticeVersion,
       rejectionReason: row.rejectionReason,
       rejectionNote: row.rejectionNote,
-      interviewAt: iso(row.interviewAt),
-      interviewPlace: row.interviewPlace,
+      rounds: presentRounds(rounds, seesEmployees),
       employeeId: row.employeeId,
       employee: row.employee
         ? {

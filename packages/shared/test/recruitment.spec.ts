@@ -294,16 +294,10 @@ describe('application schemas (T4–T7)', () => {
     }
   });
 
-  it('interview date and place only with a move to Interview', () => {
+  it('a move carries no interview fields: rounds replaced them (owner, 2026-12-05)', () => {
     const at = '2027-02-03T10:00:00+02:00';
-    expect(applicationMoveSchema.safeParse({ fromStage: 'SHORTLISTED', toStage: 'INTERVIEW', interviewAt: at, interviewPlace: 'Room 12' }).success).toBe(true);
     expect(applicationMoveSchema.safeParse({ fromStage: 'SHORTLISTED', toStage: 'INTERVIEW' }).success).toBe(true);
-    expect(fieldsOf(applicationMoveSchema.safeParse({ fromStage: 'INTERVIEW', toStage: 'OFFER', interviewAt: at, interviewPlace: 'Room 12' }))).toEqual([
-      'interviewAt',
-      'interviewPlace',
-    ]);
-    // Sent empty, it is nothing.
-    expect(applicationMoveSchema.safeParse({ fromStage: 'INTERVIEW', toStage: 'OFFER', interviewAt: null, interviewPlace: '' }).success).toBe(true);
+    expect(applicationMoveSchema.safeParse({ fromStage: 'SHORTLISTED', toStage: 'INTERVIEW', interviewAt: at, interviewPlace: 'Room 12' }).success).toBe(false);
   });
 
   it('E31 — a rating is 1–5 stars, or null to clear one’s own; a note is 1–2,000', () => {
@@ -317,7 +311,8 @@ describe('application schemas (T4–T7)', () => {
 describe('audit and notifications', () => {
   it('application entries are on the application record; the CV opening is an access entry', () => {
     const applicationActions = Object.entries(AUDIT_ACTIONS).filter(([key]) => key.startsWith('recruitment.application.'));
-    expect(applicationActions.length).toBe(11);
+    // 11, plus the four interview-round actions (owner, 2026-12-05).
+    expect(applicationActions.length).toBe(15);
     for (const [, def] of applicationActions) expect(def.entityType).toBe('recruitment_application');
     expect(AUDIT_ACTIONS['recruitment.application.cv_open'].kind).toBe('access');
     expect(AUDIT_ACTIONS['recruitment.settings.update'].entityType).toBe('recruitment_settings');

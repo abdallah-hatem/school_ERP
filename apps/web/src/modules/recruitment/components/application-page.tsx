@@ -11,6 +11,7 @@ import {
   type Application,
   type ApplicationDeleteNowInput,
   type ApplicationRejectInput,
+  type InterviewRound,
   type MoveTargetStage,
   type PermissionKey,
 } from '@school-erp/shared';
@@ -32,18 +33,22 @@ import { cn } from '@/shared/lib/utils';
 import { useTranslation } from '@/shared/providers/i18n-provider';
 import {
   ADD_APPLICATION_NOTE,
+  ADD_ROUND,
+  CANCEL_ROUND,
   DELETE_APPLICATION_NOW,
   MOVE_APPLICATION,
   RATE_APPLICATION,
   REJECT_APPLICATION,
   REOPEN_APPLICATION,
+  SET_ROUND_RESULT,
+  UPDATE_ROUND,
   WITHDRAW_APPLICATION,
 } from '../apis';
 import { abilityLabel, applicationAbilities, applicationErrorText, isApplicationStale, type ApplicationAbility } from '../lib/application-text';
 import { jobTitle } from '../lib/job-text';
 import { CvLink, dayOf, StagePill } from './application-bits';
 import { useRejectReasons } from './bulk-reject-dialog';
-import { InterviewDialog } from './interview-dialog';
+import { CancelRoundDialog, RoundDialog, RoundResultDialog, RoundsCard } from './interview-rounds';
 import { StaleNotice } from './job-bits';
 import { EmployeeFormClosedNotice, HiredEmployee, LinkEmployeeDialog } from './hire';
 import { Fact, Facts, FactsCard } from './job-details';
@@ -131,15 +136,17 @@ export function ApplicationShellSkeleton({ applicationHref, children }: { applic
 }
 
 type Dialog =
-  | { kind: 'interview'; mode: 'move' | 'edit' }
+  /** `opening`: a new one each time, so the form starts from the round as it is now. */
+  | { kind: 'round'; round: InterviewRound | null; opening: number }
+  | { kind: 'roundResult' | 'roundCancel'; round: InterviewRound }
   | { kind: 'hired' | 'withdraw' | 'reopen' | 'reject' | 'deleteNow' | 'linkEmployee' }
   | null;
 
 /**
  * The application tab (plan T11; spec → The pipeline, G-5 – G-8, G-23): the applicant and the CV,
  * the answers, the stage with only the moves its stage allows and Reject, Mark withdrawn, Reopen and
- * Delete now (each greyed with its reason when it doesn't apply), the interview's date and place,
- * append-only notes, one's own stars with the average, and other applications by the same applicant.
+ * Delete now (each greyed with its reason when it doesn't apply), the interview rounds (owner,
+ * 2026-12-05: added and changed only at Interview), append-only notes, one's own stars with the average, and other applications by the same applicant.
  * A refused write that means the page is out of date (someone moved it first) is the stale notice —
  * who moved it to which stage and when — with Reload; nothing is retried.
  */
@@ -199,7 +206,6 @@ export function ApplicationView({ app, recruitmentHref }: { app: Application; re
   async function run(ability: ApplicationAbility) {
     if (busy) return;
     if (ability.kind === 'move' && ability.to) {
-      if (ability.to === ApplicationStage.INTERVIEW && !ability.back) return setDialog({ kind: 'interview', mode: 'move' });
       if (ability.to === ApplicationStage.HIRED) return setDialog({ kind: 'hired' });
       return move(ability.to, ability.id);
     }
@@ -236,7 +242,6 @@ export function ApplicationView({ app, recruitmentHref }: { app: Application; re
             running={running}
             busy={busy}
             onRun={(a) => void run(a)}
-            onEditInterview={() => setDialog({ kind: 'interview', mode: 'edit' })}
             hired={
               <HiredEmployee
                 app={app}
@@ -247,6 +252,19 @@ export function ApplicationView({ app, recruitmentHref }: { app: Application; re
               />
             }
           />
+        }
+        rounds={
+          app.stage === ApplicationStage.INTERVIEW || app.rounds.length > 0 ? (
+            <RoundsCard
+              app={app}
+              manage={manage}
+              busy={busy}
+              onAdd={() => setDialog({ kind: 'round', round: null, opening: Date.now() })}
+              onEdit={(round) => setDialog({ kind: 'round', round, opening: Date.now() })}
+              onResult={(round) => setDialog({ kind: 'roundResult', round })}
+              onCancel={(round) => setDialog({ kind: 'roundCancel', round })}
+            />
+          ) : null
         }
         main={
           <>
@@ -263,20 +281,37 @@ export function ApplicationView({ app, recruitmentHref }: { app: Application; re
         }
       />
 
-      <InterviewDialog
-        open={dialog?.kind === 'interview'}
+      <RoundDialog
+        key={dialog?.kind === 'round' ? dialog.opening : 'round'}
+        open={dialog?.kind === 'round'}
         onOpenChange={(open) => !open && setDialog(null)}
-        mode={dialog?.kind === 'interview' ? dialog.mode : 'move'}
         reference={app.reference}
-        interviewAt={dialog?.kind === 'interview' && dialog.mode === 'edit' ? app.interviewAt : null}
-        interviewPlace={dialog?.kind === 'interview' && dialog.mode === 'edit' ? app.interviewPlace : null}
-        onSubmit={({ interviewAt, interviewPlace }) =>
-          write(
-            MOVE_APPLICATION(app.id, { fromStage: app.stage, toStage: ApplicationStage.INTERVIEW, interviewAt, interviewPlace }),
-            dialog?.kind === 'interview' && dialog.mode === 'edit'
-              ? t('recruitment.application.done.interview', { reference: app.reference })
-              : t('recruitment.application.done.move', { reference: app.reference, stage: t('recruitment.stage.INTERVIEW') }),
-          )
+        round={dialog?.kind === 'round' ? dialog.round : null}
+        onSubmit={(body) => {
+          const editing = dialog?.kind === 'round' ? dialog.round : null;
+          return editing
+            ? write(UPDATE_ROUND(app.id, editing.id, { ...body, version: editing.version }), t('recruitment.application.rounds.done.saved'))
+            : write(ADD_ROUND(app.id, body), t('recruitment.application.rounds.done.added', { reference: app.reference }));
+        }}
+      />
+      <RoundResultDialog
+        open={dialog?.kind === 'roundResult'}
+        onOpenChange={(open) => !open && setDialog(null)}
+        round={dialog?.kind === 'roundResult' ? dialog.round : null}
+        onSubmit={(result) =>
+          dialog?.kind === 'roundResult'
+            ? write(SET_ROUND_RESULT(app.id, dialog.round.id, result, dialog.round.version), t('recruitment.application.rounds.done.result'))
+            : Promise.resolve(false)
+        }
+      />
+      <CancelRoundDialog
+        open={dialog?.kind === 'roundCancel'}
+        onOpenChange={(open) => !open && setDialog(null)}
+        round={dialog?.kind === 'roundCancel' ? dialog.round : null}
+        onConfirm={() =>
+          dialog?.kind === 'roundCancel'
+            ? write(CANCEL_ROUND(app.id, dialog.round.id, dialog.round.version), t('recruitment.application.rounds.done.cancelled'))
+            : Promise.resolve(false)
         }
       />
 
@@ -330,10 +365,26 @@ export function ApplicationView({ app, recruitmentHref }: { app: Application; re
  * and notes, then the ratings and other applications; from `lg` the applicant's cards on the start
  * side and the stage over the ratings on the end side.
  */
-function ApplicationColumns({ stage, main, aside, busy }: { stage: ReactNode; main: ReactNode; aside: ReactNode; busy?: boolean }) {
+function ApplicationColumns({
+  stage,
+  rounds,
+  main,
+  aside,
+  busy,
+}: {
+  stage: ReactNode;
+  /** The interview rounds, under the stage (absent before Interview). */
+  rounds?: ReactNode;
+  main: ReactNode;
+  aside: ReactNode;
+  busy?: boolean;
+}) {
   return (
     <div aria-busy={busy || undefined} className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:grid-rows-[auto_1fr]">
-      <div className="flex min-w-0 flex-col gap-5 lg:col-start-2 lg:row-start-1">{stage}</div>
+      <div className="flex min-w-0 flex-col gap-5 lg:col-start-2 lg:row-start-1">
+        {stage}
+        {rounds}
+      </div>
       <div className="flex min-w-0 flex-col gap-5 lg:col-start-1 lg:row-span-2 lg:row-start-1">{main}</div>
       <div className="flex min-w-0 flex-col gap-5 lg:col-start-2 lg:row-start-2">{aside}</div>
     </div>
@@ -488,8 +539,7 @@ function AnswersCard({ app }: { app: Application }) {
 }
 
 /**
- * The stage: where it is, who moved it there and when, the interview's date and place, a decided
- * one's reason, Hired's employee record, and the actions — each greyed with its reason when it
+ * The stage: where it is, who moved it there and when, a decided one's reason, Hired's employee record, and the actions — each greyed with its reason when it
  * doesn't apply now (never a button that refuses on click).
  */
 function StageCard({
@@ -499,7 +549,6 @@ function StageCard({
   running,
   busy,
   onRun,
-  onEditInterview,
   hired,
 }: {
   app: Application;
@@ -509,13 +558,11 @@ function StageCard({
   /** A write or its refresh is under way: every action is greyed until the page shows the result. */
   busy: boolean;
   onRun: (ability: ApplicationAbility) => void;
-  onEditInterview: () => void;
   /** A Hired application's employee record, or the ways to make one (`HiredEmployee`). */
   hired?: ReactNode;
 }) {
   const { t, locale } = useTranslation();
   const reasonId = useId();
-  const archived = app.job.status === JobStatus.ARCHIVED;
   const stageLine = app.stageChange
     ? app.stageChange.by
       ? t('recruitment.application.stageLine.byPerson', { name: app.stageChange.by, when: formatDateTime(app.stageChange.at, locale) })
@@ -554,25 +601,6 @@ function StageCard({
           {decidedDate ? <p className="text-sm font-semibold">{t('recruitment.application.decided.HIRED', { date: decidedDate })}</p> : null}
           {hired}
         </>
-      ) : null}
-
-      {app.stage === ApplicationStage.INTERVIEW ? (
-        <div data-testid="interview" className="flex flex-col gap-2 rounded-xl bg-muted px-3.5 py-2.5">
-          <h3 className="text-xs text-muted-foreground">{t('recruitment.application.interview.title')}</h3>
-          {app.interviewAt || app.interviewPlace ? (
-            <ul className="flex flex-col gap-0.5 text-sm font-semibold">
-              {app.interviewAt ? <li>{formatDateTime(app.interviewAt, locale)}</li> : null}
-              {app.interviewPlace ? <li className="break-words">{app.interviewPlace}</li> : null}
-            </ul>
-          ) : (
-            <p className="text-sm text-muted-foreground">{t('recruitment.application.interview.none')}</p>
-          )}
-          {manage && !archived ? (
-            <Button variant="secondary" size="sm" className="cursor-pointer self-start" disabled={busy} onClick={onEditInterview}>
-              {t('recruitment.application.interview.edit')}
-            </Button>
-          ) : null}
-        </div>
       ) : null}
 
       {abilities.length ? (
@@ -822,7 +850,7 @@ function StageCardSkeleton() {
       stage: ApplicationStage.NEW,
       deletedAt: null,
       employeeId: null,
-      actions: { moves: [ApplicationStage.SHORTLISTED], reject: true, withdraw: true, reopen: false, deleteNow: false, createEmployee: false },
+      actions: { moves: [ApplicationStage.SHORTLISTED], reject: true, withdraw: true, reopen: false, deleteNow: false, createEmployee: false, rounds: false, roundsBlocked: 'NOT_AT_INTERVIEW' },
       job: { status: JobStatus.OPEN },
     },
     { manage, deleteNow },

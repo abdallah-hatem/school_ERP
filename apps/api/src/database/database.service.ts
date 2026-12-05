@@ -25,6 +25,7 @@ export const SEARCH_OMIT = {
   accountingPayrollLine: SEARCH_COLUMNS,
   recruitmentJob: SEARCH_COLUMNS,
   recruitmentApplication: SEARCH_COLUMNS,
+  recruitmentInterviewType: SEARCH_COLUMNS,
 } as const;
 
 /** The Prisma client. Injected only into repositories (house lint rule). */
