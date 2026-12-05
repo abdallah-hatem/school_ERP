@@ -1138,6 +1138,13 @@ phase live in `docs/build-log/`.
   append-only audit log allowed. First run caught 36 of 68 files leaking; all fixed (shared test
   user made once; `cleanUpSideEffects()` undoes outbox, notifications, job runs, sign-in attempts,
   settings and counters; specs delete what they made). Tests no longer pass or fail by file order.
+- 2026-12-05 — **#425 merged (interview rounds):** an application at Interview holds several rounds
+  (HR, technical, demo lesson…), each with a type from an admin list in Settings, date and time,
+  place, interviewers and a result; the list shows the next round. Old single interviews became
+  round 1. Review fixes: a round never given a result reads "No result recorded" once its date has
+  passed or the application has left Interview; the card says why rounds are read-only (not at
+  Interview, or job archived); viewers without HR access see interviewer names only; Delete now
+  and retention purge with rounds tested. Recruitment PRs of the day are all merged; no open PRs.
 ## Next up
 - **Price research (owner: later, 2026-12-05):** before setting the setup and recurring fees,
   check what school systems sold in Egypt charge and how (live listings and vendor pages, Arabic and
