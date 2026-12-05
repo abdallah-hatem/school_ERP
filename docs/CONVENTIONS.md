@@ -343,14 +343,22 @@ Every new feature and module follows these; the how is in `docs/ERROR_TRACKING.m
 - **Background work runs through the job runner (`core/jobs`) or the outbox**, never a bare
   `setInterval`, a timer or a fire-and-forget promise, so its failures are recorded and reported.
   **Guard (D17):** API lint (`apps/api/eslint-rules/`, tests in
-  `src/core/jobs/no-stray-background-work.rule.spec.ts`):
-  - `local/no-stray-timers` fails `setTimeout`, `setInterval`, `setImmediate` and `queueMicrotask`
-    (global or `globalThis.`) and any import of `timers` / `timers/promises` in `src/` outside
-    `core/jobs`. A timeout that only stops a wait and starts no work (a render or queue timeout) says
-    so: `// eslint-disable-next-line local/no-stray-timers -- <reason>`;
+  `src/core/jobs/no-stray-background-work.rule.spec.ts`). The first three run on `src/` only,
+  outside `core/jobs` and the specs; the last on every API `.ts` file:
+  - `local/no-stray-timers` fails `setTimeout`, `setInterval`, `setImmediate`, `queueMicrotask` and
+    `process.nextTick` — global, through `globalThis.` / `global.` (dotted or `['…']`), or
+    destructured — and any import, re-export or `require` of `timers` / `timers/promises`. A timeout
+    that only stops a wait and starts no work (a render or queue timeout) says so:
+    `// eslint-disable-next-line local/no-stray-timers -- <reason>`;
   - `local/no-stray-scheduling` fails `@nestjs/schedule` (`@Cron`, `@Interval`, `@Timeout`,
-    `SchedulerRegistry`) and the `cron` package outside `core/jobs`: register a job with `JobRunner`;
-  - `local/no-void-promise` (type-aware) fails `void <promise>`, which `no-floating-promises` lets
+    `SchedulerRegistry`), `cron`, `node-cron`, `node-schedule`, `bullmq` and `agenda`: register a job
+    with `JobRunner`;
+  - `local/no-detached-promise` (type-aware) fails a statement that discards a promise, even one
+    `no-floating-promises` counts as handled (`work().catch(log);`,
+    `Promise.resolve().then(work);`): await or return it. A chain a callback API can't return (a
+    stream's `on('close', …)` settling an outer promise) says so with a reasoned disable.
+  - `local/no-void-promise` (type-aware) runs on **every API `.ts` file** (`src`, `test`, `prisma`),
+    as `no-floating-promises` does, and fails `void <promise>`, which `no-floating-promises` lets
     through: await it, or send deferred work through the job runner or the outbox. `void 0` and `void`
     on a non-promise are fine. Only the entry point's `void bootstrap()` carries a reasoned disable.
 - **Error messages carry ids and codes, never names or values:** "employee <id>", not their name.

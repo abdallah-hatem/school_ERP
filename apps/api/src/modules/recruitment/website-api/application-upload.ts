@@ -235,6 +235,7 @@ export function readApplicationUpload(
 
     parser.on('close', () => {
       if (malformed) return; // answered by the error's drain above
+      // eslint-disable-next-line local/no-detached-promise -- a stream callback: this chain only settles the upload's own promise, which the guard awaits
       Promise.all(pending)
         .then(() => {
           const kept = cv ? cv.buffer() : null;

@@ -31,7 +31,7 @@ Where the checks run:
   `packages/shared/eslint.config.mjs`. The frontend rule plugin both frontends load is
   `tooling/eslint/frontend-rules.mjs` (`local/*` rules); the API's own rules are
   in `apps/api/eslint-rules/` (`no-swallowed-errors`, `no-stray-timers`, `no-stray-scheduling`,
-  `no-void-promise`).
+  `no-void-promise`, `no-detached-promise`).
 - **Guard tests:** `apps/web/src/test/*.guard.test.ts(x)`, `apps/website/src/test/*.guard.test.ts`, the
   API's scan specs (`apps/api/src/**/…-declarations.spec.ts`, `…-coverage.spec.ts`,
   `module-rules.spec.ts`, `id-isolation.spec.ts`), `packages/shared/test/*.spec.ts`,
@@ -163,7 +163,7 @@ P22 and the cold review now sit there), so it is longer.
 | D14 | Must-deliver events go through the outbox | AR | Enforced | typecheck (`DomainEventMap`, `MUST_DELIVER_EVENTS`) | — |
 | D15 | Event listeners are idempotent | AR, CV | Review only | semantic; outbox listeners are protected by the delivery mark, plain ones aren't | A harness running each listener twice. M |
 | D16 | No separate-connection write inside a request's transaction | AR | Enforced | `database/connections.spec.ts` | — |
-| D17 | Background work only through the job runner or the outbox: no bare timers or fire-and-forget | CV | Enforced | API lint: `local/no-stray-timers` (no `setTimeout` / `setInterval` / `setImmediate` / `queueMicrotask` or timer module in `src/` outside `core/jobs`; a timeout that only stops a wait carries a reasoned disable), `local/no-stray-scheduling` (no `@nestjs/schedule` or `cron` outside `core/jobs`), `local/no-void-promise` (type-aware: `void promise` can't dodge `no-floating-promises`) — `apps/api/eslint-rules/`, tests in `src/core/jobs/no-stray-background-work.rule.spec.ts` | — |
+| D17 | Background work only through the job runner or the outbox: no bare timers or fire-and-forget | CV | Enforced | API lint, in `src/` outside `core/jobs`: `local/no-stray-timers` (timers, `process.nextTick`, timer modules; a timeout that only stops a wait carries a reasoned disable), `local/no-stray-scheduling` (`@nestjs/schedule`, `cron`, `node-cron`, `node-schedule`, `bullmq`, `agenda`), `local/no-detached-promise` (type-aware: a discarded promise statement, `.catch` or not); on every API `.ts`: `local/no-void-promise` (type-aware: `void promise` can't dodge `no-floating-promises`) — `apps/api/eslint-rules/`, tests in `src/core/jobs/no-stray-background-work.rule.spec.ts` | — |
 | D18 | Every body, query and param is a DTO class with every field validated | BB | Partly | the global `ValidationPipe` (`forbidNonWhitelisted`) refuses undecorated fields at run time | A test that every DTO property has class-validator metadata. S |
 | D19 | Every list endpoint is paginated (limit ≤ 100, payroll ≤ 500) | BB, AR | Partly | the caps in `common/dto/pagination-query.dto.ts` | "Every list is paginated" isn't checked: scan list `@Get`s for a pagination DTO. M |
 | D27 | `process.env` only in `src/config` | BB, AR | Enforced | API lint | — |

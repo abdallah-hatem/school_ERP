@@ -8,6 +8,7 @@ import prettier from 'eslint-config-prettier';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 import { localPlugin as sharedRules } from '../../tooling/eslint/frontend-rules.mjs';
+import noDetachedPromise from './eslint-rules/no-detached-promise.js';
 import noStrayScheduling from './eslint-rules/no-stray-scheduling.js';
 import noStrayTimers from './eslint-rules/no-stray-timers.js';
 import noSwallowedErrors from './eslint-rules/no-swallowed-errors.js';
@@ -36,6 +37,7 @@ const localPlugin = {
     'no-stray-timers': noStrayTimers,
     'no-stray-scheduling': noStrayScheduling,
     'no-void-promise': noVoidPromise,
+    'no-detached-promise': noDetachedPromise,
     'require-disable-reason': sharedRules.rules['require-disable-reason'],
   },
 };
@@ -288,13 +290,18 @@ export default tseslint.config(
   },
 
   // ------------- 6c. Background work only through the job runner or the outbox (D17)
-  // No bare timers and no @nestjs/schedule / cron outside the jobs module (CONVENTIONS → Errors).
-  // A timeout that only stops a wait says so with a reasoned disable comment.
+  // No bare timers, no scheduler or queue package and no discarded promise chain (`p.catch(…);`)
+  // outside the jobs module (CONVENTIONS → Errors). A timeout that only stops a wait, or a chain a
+  // callback API can't return, says so with a reasoned disable comment.
   {
     files: ['src/**/*.ts'],
     ignores: ['src/**/*.spec.ts', 'src/common/testing/**', 'src/core/jobs/**'],
     plugins: { local: localPlugin },
-    rules: { 'local/no-stray-timers': 'error', 'local/no-stray-scheduling': 'error' },
+    rules: {
+      'local/no-stray-timers': 'error',
+      'local/no-stray-scheduling': 'error',
+      'local/no-detached-promise': 'error',
+    },
   },
   // `void promise` would dodge no-floating-promises: banned everywhere the floating rule runs.
   {

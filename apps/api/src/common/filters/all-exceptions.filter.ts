@@ -93,8 +93,10 @@ export function trackError(exception: unknown, status: number, error: string, re
     const payload = reportable(exception);
     // eslint-disable-next-line local/no-stray-timers -- the error report itself, after the answer: never the database (it may be down), never affects the request
     setImmediate(() => {
-      // not reported: this is the report; error tracking never affects the request.
-      reportRequestError(payload, tags, userId, lookUpRoles).catch(() => undefined);
+      // eslint-disable-next-line local/no-detached-promise -- the error report itself, deliberately detached from the answer
+      reportRequestError(payload, tags, userId, lookUpRoles)
+        // not reported: this is the report; error tracking never affects the request.
+        .catch(() => undefined);
     });
   } catch {
     // not reported: error tracking never affects the request.

@@ -116,22 +116,24 @@ export class PdfRenderer implements OnModuleDestroy {
   /** The warm browser, launched on first use and again after a crash. */
   private launch(): Promise<Browser> {
     if (!this.browser) {
-      const launching = chromium.launch({
-        headless: true,
-        ...(this.chromiumPath ? { executablePath: this.chromiumPath } : {}),
-      });
-      this.browser = launching;
-      launching
-        .then((b) =>
-          b.on('disconnected', () => {
+      // The disconnect watch and the reset on failure are part of the promise every caller awaits:
+      // a failed launch still reaches the caller (re-thrown), and the next render launches afresh.
+      const launching: Promise<Browser> = chromium
+        .launch({
+          headless: true,
+          ...(this.chromiumPath ? { executablePath: this.chromiumPath } : {}),
+        })
+        .then(
+          (b) =>
+            b.on('disconnected', () => {
+              if (this.browser === launching) this.browser = null;
+            }),
+          (error: unknown) => {
             if (this.browser === launching) this.browser = null;
-          }),
-        )
-        .catch(() => {
-          // not reported: the caller awaits `launching` itself and gets this error; here the next
-          // render only launches afresh.
-          if (this.browser === launching) this.browser = null;
-        });
+            throw error;
+          },
+        );
+      this.browser = launching;
     }
     return this.browser;
   }
