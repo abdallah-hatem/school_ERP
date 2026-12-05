@@ -79,7 +79,7 @@ describe('the website API contract (T9)', () => {
   });
 
   it('an answer from an ERP without other stages (before 2026-12-05) still parses, with none', () => {
-    const { otherStages: _drop, ...old } = summary;
+    const old = Object.fromEntries(Object.entries(summary).filter(([key]) => key !== 'otherStages'));
     expect(websiteJobSummarySchema.parse(old).otherStages).toEqual([]);
   });
 

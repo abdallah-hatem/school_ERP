@@ -10,12 +10,11 @@ import {
   WEBSITE_LOGO_VERSION_HEADER,
   websiteApiErrorSchema,
   websiteApiSuccessSchema,
-  websiteApplicationReceivedSchema,
-  websiteJobDetailSchema,
-  websiteJobsPageSchema,
-  websiteSchoolProfileSchema,
+  websiteReadSchemas,
   websiteSubmissionIdSchema,
   type WebsiteApiErrorCode,
+  type WebsiteReadAnswer,
+  type WebsiteReadRoute,
   type WebsiteJobDetail,
   type WebsiteJobsPage,
   type WebsiteSchoolProfile,
@@ -227,8 +226,18 @@ type Outcome<T> = ({ ok: true; data: T } | { ok: false; code: 'JOB_NOT_FOUND' | 
   fetchedAt: number;
 };
 
-interface Validator<T> {
-  safeParse(value: unknown): { success: true; data: T } | { success: false };
+/**
+ * Every ERP answer the website reads goes through here (owner, 2026-12-05): the envelope around
+ * `endpoint`'s contract shape, keys the contract doesn't name dropped — an API newer than this
+ * website may have added fields within v1 (docs/CONVENTIONS.md → Website contract). A guard test
+ * keeps the strict schemas, and any other parse of an answer, out of the website.
+ */
+export function readErpAnswer<E extends WebsiteReadRoute>(
+  endpoint: E,
+  body: unknown,
+): { success: true; data: WebsiteReadAnswer<E> } | { success: false } {
+  const parsed = websiteApiSuccessSchema(websiteReadSchemas[endpoint]).safeParse(body);
+  return parsed.success ? { success: true, data: parsed.data.data as WebsiteReadAnswer<E> } : { success: false };
 }
 
 export interface ApplicationUploadInput {
@@ -326,14 +335,14 @@ export function createErpClient(deps: ErpDeps): ErpClient {
     return error;
   }
 
-  /** A JSON GET validated against `schema`; a 404 with `notFound` comes back as that outcome. */
-  async function getJson<T>(
+  /** A JSON GET read as `endpoint`'s answer (`readErpAnswer`); a 404 with `notFound` comes back as that outcome. */
+  async function getJson<E extends WebsiteReadRoute>(
     route: string,
     path: string,
-    schema: Validator<T>,
+    endpoint: E,
     applicantIp: string | null,
     notFound?: 'JOB_NOT_FOUND' | 'NOT_FOUND',
-  ): Promise<Outcome<T>> {
+  ): Promise<Outcome<WebsiteReadAnswer<E>>> {
     const res = await send(route, path, { method: 'GET', applicantIp, timeoutMs: ERP_READ_TIMEOUT_MS, accept: 'application/json' });
     if (!res.ok) {
       const error = await failure(route, res);
@@ -341,12 +350,12 @@ export function createErpClient(deps: ErpDeps): ErpClient {
       throw error;
     }
     const body: unknown = await res.json().catch(() => undefined);
-    const parsed = websiteApiSuccessSchema(schema as never).safeParse(body);
+    const parsed = readErpAnswer(endpoint, body);
     if (!parsed.success) {
       deps.report({ reason: 'bad-answer', route, upstreamStatus: res.status });
       throw unavailable('bad-answer', res.status);
     }
-    return { ok: true, data: (parsed.data as unknown as { data: T }).data, fetchedAt: deps.now() };
+    return { ok: true, data: parsed.data, fetchedAt: deps.now() };
   }
 
   /** The outcome's data or its 404 — or `ERP_UNAVAILABLE` (`stale`) once it is older than `maxAgeMs`. */
@@ -367,7 +376,7 @@ export function createErpClient(deps: ErpDeps): ErpClient {
   const schoolWithTime: ErpClient['schoolWithTime'] = async (applicantIp) => {
     const route = 'GET /school';
     const outcome = await deps.cache(['erp', 'school'], [ERP_CACHE_TAGS.all, ERP_CACHE_TAGS.school], () =>
-      getJson(route, '/school', websiteSchoolProfileSchema, applicantIp),
+      getJson(route, '/school', 'GET /school', applicantIp),
     );
     return { profile: unwrap(route, outcome, ERP_MAX_AGE_MS.school), fetchedAt: outcome.fetchedAt };
   };
@@ -381,7 +390,7 @@ export function createErpClient(deps: ErpDeps): ErpClient {
 
     async schoolFresh(applicantIp) {
       const route = 'GET /school (fresh)';
-      return unwrap(route, await getJson(route, '/school', websiteSchoolProfileSchema, applicantIp), Number.POSITIVE_INFINITY);
+      return unwrap(route, await getJson(route, '/school', 'GET /school', applicantIp), Number.POSITIVE_INFINITY);
     },
 
     async jobs(query, applicantIp) {
@@ -389,7 +398,7 @@ export function createErpClient(deps: ErpDeps): ErpClient {
       const limit = clamp(query.limit, WEBSITE_JOBS_PAGE.defaultLimit, WEBSITE_JOBS_PAGE.maxLimit);
       const search = new URLSearchParams({ page: String(page), limit: String(limit) });
       const outcome = await deps.cache(['erp', 'jobs', String(page), String(limit)], [ERP_CACHE_TAGS.all, ERP_CACHE_TAGS.jobs], () =>
-        getJson('GET /jobs', `/jobs?${search.toString()}`, websiteJobsPageSchema, applicantIp),
+        getJson('GET /jobs', `/jobs?${search.toString()}`, 'GET /jobs', applicantIp),
       );
       return unwrap('GET /jobs', outcome, ERP_MAX_AGE_MS.jobs);
     },
@@ -400,7 +409,7 @@ export function createErpClient(deps: ErpDeps): ErpClient {
       const outcome = await deps.cache(
         ['erp', 'job', publicId],
         [ERP_CACHE_TAGS.all, ERP_CACHE_TAGS.jobs, ERP_CACHE_TAGS.job(publicId)],
-        () => getJson('GET /jobs/:publicId', `/jobs/${publicId}`, websiteJobDetailSchema, applicantIp, 'JOB_NOT_FOUND'),
+        () => getJson('GET /jobs/:publicId', `/jobs/${publicId}`, 'GET /jobs/:publicId', applicantIp, 'JOB_NOT_FOUND'),
       );
       return unwrap('GET /jobs/:publicId', outcome, ERP_MAX_AGE_MS.jobs);
     },
@@ -452,7 +461,7 @@ export function createErpClient(deps: ErpDeps): ErpClient {
         });
         if (res.status === 201) {
           const body: unknown = await res.json().catch(() => undefined);
-          const parsed = websiteApiSuccessSchema(websiteApplicationReceivedSchema).safeParse(body);
+          const parsed = readErpAnswer('POST /jobs/:publicId/applications', body);
           if (!parsed.success) {
             deps.report({ reason: 'bad-answer', route, upstreamStatus: res.status });
             throw unavailable('bad-answer', res.status);
@@ -471,7 +480,7 @@ export function createErpClient(deps: ErpDeps): ErpClient {
 
     async ping() {
       const route = 'GET /school (health)';
-      unwrap(route, await getJson(route, '/school', websiteSchoolProfileSchema, null), Number.POSITIVE_INFINITY);
+      unwrap(route, await getJson(route, '/school', 'GET /school', null), Number.POSITIVE_INFINITY);
     },
   };
 }

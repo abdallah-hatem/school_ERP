@@ -26,8 +26,8 @@ const PRIMARY = '22222222-2222-4222-8222-222222222222';
 const KG = '33333333-3333-4333-8333-333333333333';
 
 /** A stage as a job row holds it. */
-function stageRef(id: string, isActive = true) {
-  return { id, nameEn: `Stage ${id.slice(0, 4)}`, nameAr: `مرحلة ${id.slice(0, 4)}`, isActive, isNoStage: false };
+function stageRef(id: string, isActive = true, isNoStage = false) {
+  return { id, nameEn: `Stage ${id.slice(0, 4)}`, nameAr: `مرحلة ${id.slice(0, 4)}`, isActive, isNoStage };
 }
 
 function row(over: Partial<JobRow> = {}): JobRow {
@@ -113,9 +113,10 @@ function setup(
       return current;
     }),
     replaceQuestions: jest.fn(async () => undefined),
-    // Every stage is known and visible but `hidden-stage`.
+    // Every stage is known and visible but `hidden-stage`; `no-stage` is the "no stage" entry.
     stageStates: jest.fn(
-      async (ids: string[]) => new Map(ids.filter((id) => id !== 'missing-stage').map((id) => [id, { isActive: id !== 'hidden-stage' }])),
+      async (ids: string[]) =>
+        new Map(ids.filter((id) => id !== 'missing-stage').map((id) => [id, { isActive: id !== 'hidden-stage', isNoStage: id === 'no-stage' }])),
     ),
     replaceOtherStages: jest.fn(async (_id: string, ids: string[]) => {
       current = row({ ...current!, otherStages: ids.map((id) => ({ stage: stageRef(id) })) });
@@ -761,5 +762,18 @@ describe('JobsService — other stages ("Also teaches in", owner 2026-12-05)', (
       ErrorCode.JOB_NOT_FOUND,
     );
     expect(out.repository.replaceOtherStages).not.toHaveBeenCalled();
+  });
+
+  it('E9 — the "no stage" entry among a job’s stages gives a scoped manager no reach (as jobInScope)', async () => {
+    const { service, repository } = setup({ scope: { kind: 'stages', stageIds: ['no-stage'] } });
+    const input = jobInputSchema.parse({ stageId: PRIMARY, otherStageIds: ['no-stage'] });
+    expect((await refusal(service.create(input))).code).toBe(ErrorCode.JOB_NOT_FOUND);
+    expect(repository.create).not.toHaveBeenCalled();
+  });
+
+  it('E9 — the "no stage" entry isn’t listed among the job’s other stages', async () => {
+    const job = row({ otherStages: [{ stage: stageRef('no-stage', true, true) }, { stage: stageRef(KG) }] });
+    const got = await setup({ job }).service.get('job-1');
+    expect(got.otherStages.map((s) => s.id)).toEqual([KG]);
   });
 });

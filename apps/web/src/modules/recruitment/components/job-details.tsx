@@ -72,7 +72,13 @@ export function JobDetails({ job }: { job: Job }) {
             <bdi lang="ar">{job.titleAr || none}</bdi>
           </Fact>
           <Fact label={t('recruitment.jobs.form.fields.department')}>{job.department ? localName(job.department, locale) : none}</Fact>
-          <Fact label={t('recruitment.jobs.form.fields.stage')}>{job.stage ? localName(job.stage, locale) : t('recruitment.jobs.wholeSchool')}</Fact>
+          <Fact label={t('recruitment.jobs.form.fields.stage')}>
+            {job.stage
+              ? localName(job.stage, locale)
+              : job.otherStages.length > 0
+                ? t('recruitment.jobs.noMainStage')
+                : t('recruitment.jobs.wholeSchool')}
+          </Fact>
           <Fact label={t('recruitment.jobs.form.fields.otherStages')}>
             {job.otherStages.length > 0 ? job.otherStages.map((s) => localName(s, locale)).join(' · ') : none}
           </Fact>

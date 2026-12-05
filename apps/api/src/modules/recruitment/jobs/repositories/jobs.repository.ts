@@ -361,13 +361,13 @@ export class JobsRepository {
   }
 
   /** Whether each stage exists (absent = unknown) and is visible now: a job's other stages (owner, 2026-12-05). */
-  async stageStates(ids: readonly string[]): Promise<Map<string, { isActive: boolean }>> {
+  async stageStates(ids: readonly string[]): Promise<Map<string, { isActive: boolean; isNoStage: boolean }>> {
     if (ids.length === 0) return new Map();
     const rows = await this.db.stage.findMany({
       where: { id: { in: [...ids] } },
-      select: { id: true, isActive: true },
+      select: { id: true, isActive: true, isNoStage: true },
     });
-    return new Map(rows.map((r) => [r.id, { isActive: r.isActive }]));
+    return new Map(rows.map((r) => [r.id, { isActive: r.isActive, isNoStage: r.isNoStage }]));
   }
 
   /** Whether a public id is already taken (the service draws another; checked first, so the transaction never fails on it). */

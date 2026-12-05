@@ -112,8 +112,14 @@ export function JobForm({ basePath, job, today, header, skeleton, publishFailed 
   const department = useListItemOptions(GET_DEPARTMENTS, locale, { selected: job?.department });
   const stageSearch = useListItemOptions(GET_STAGES, locale, { selected: job?.stage });
   const jobTitleSearch = useListItemOptions(GET_JOB_TITLES, locale, { selected: job?.jobTitle });
-  const [stageId, jobTitleId, departmentId] = useWatch({ control, name: ['stageId', 'jobTitleId', 'departmentId'] });
-  const stage = withNone(stageSearch, { value: NONE, label: t('recruitment.jobs.form.noStage') }, stageId);
+  const [stageId, jobTitleId, departmentId, otherStages] = useWatch({ control, name: ['stageId', 'jobTitleId', 'departmentId', 'otherStages'] });
+  // No main stage is "whole school" only while no other stage is picked (owner, 2026-12-05, E10).
+  const hasOtherStages = otherStages.length > 0;
+  const stage = withNone(
+    stageSearch,
+    { value: NONE, label: t(hasOtherStages ? 'recruitment.jobs.form.noMainStage' : 'recruitment.jobs.form.noStage') },
+    stageId,
+  );
   const jobTitlePicker = withNone(jobTitleSearch, { value: NONE, label: t('recruitment.jobs.form.noJobTitle') }, jobTitleId);
   const hiddenHint = t('recruitment.jobs.form.hints.hiddenItem');
   const keptHidden = {
@@ -312,7 +318,7 @@ export function JobForm({ basePath, job, today, header, skeleton, publishFailed 
             name="stageId"
             label={t('recruitment.jobs.form.fields.stage')}
             placeholder={t('recruitment.jobs.form.placeholders.stage')}
-            hint={keptHidden.stage ? hiddenHint : t('recruitment.jobs.form.hints.stage')}
+            hint={keptHidden.stage ? hiddenHint : t(hasOtherStages ? 'recruitment.jobs.form.hints.stageWithOthers' : 'recruitment.jobs.form.hints.stage')}
             disabled={off}
           />
           <OtherStagesPicker

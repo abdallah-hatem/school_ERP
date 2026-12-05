@@ -55,8 +55,11 @@ describe('Recruitment — a job’s other stages (e2e)', () => {
   const roles: string[] = [];
   const employees: string[] = [];
   const jobIds: string[] = [];
-  const who = { kamal: '', sami: '', rana: '', nadia: '', omar: '' };
+  const who = { kamal: '', sami: '', rana: '', nadia: '', omar: '', nour: '' };
   let ranaEmployee = '';
+  /** The "no stage" entry (the seed's, or one made here when the database has none). */
+  let noStage = '';
+  let madeNoStage = false;
 
   async function as<T>(id: string, fn: () => Promise<T>): Promise<T> {
     const me = user.id;
@@ -209,6 +212,14 @@ describe('Recruitment — a job’s other stages (e2e)', () => {
     who.rana = await newUser('Rana', ['stage_head'], ranaEmployee);
     who.nadia = await newUser('Nadia', [manageStage], await employee(kg));
     who.omar = await newUser('Omar', [manageStage], await employee(secondary));
+    const seeded = await db.stage.findFirst({ where: { isNoStage: true }, select: { id: true } });
+    if (seeded) noStage = seeded.id;
+    else {
+      noStage = (await db.stage.create({ data: { nameEn: unique('No stage'), nameAr: unique('بلا مرحلة'), isNoStage: true } })).id;
+      madeNoStage = true;
+    }
+    // Nour heads "the stage" of the staff with no stage: the entry gives her no stage reach (E9).
+    who.nour = await newUser('Nour', ['stage_head'], await employee(noStage));
   });
 
   afterAll(async () => {
@@ -223,6 +234,7 @@ describe('Recruitment — a job’s other stages (e2e)', () => {
     await db.user.deleteMany({ where: { id: { in: users } } });
     await db.role.deleteMany({ where: { id: { in: roles } } });
     await deleteEmployees(db, { where: { id: { in: employees } } });
+    if (madeNoStage) await db.stage.delete({ where: { id: noStage } });
     await app.close();
   });
 
@@ -321,6 +333,51 @@ describe('Recruitment — a job’s other stages (e2e)', () => {
     // And back.
     await http(app).patch(`/hr/employees/${ranaEmployee}`).send({ otherStageIds: [kg] }).expect(200);
     await as(who.rana, () => http(app).get(`/recruitment/jobs/${job.id}`).expect(200));
+  });
+
+  it('time walk — an other stage removed from the job: its head loses the job, its applications, CVs and History', async () => {
+    const job = await postJob(primary, [kg]);
+    const application = await apply(job);
+    const reach = async () =>
+      as(who.kamal, async () => ({
+        job: (await http(app).get(`/recruitment/jobs/${job.id}`)).status,
+        list: await listIds({ search: job.titleEn }),
+        applications: (await http(app).get(`/recruitment/jobs/${job.id}/applications`).query({ limit: 50 })).status,
+        application: (await http(app).get(`/recruitment/applications/${application.id}`)).status,
+        jobHistory: (await http(app).get(`/audit/records/recruitment_job/${job.id}`)).status,
+        applicationHistory: (await http(app).get(`/audit/records/recruitment_application/${application.id}`)).status,
+        cv: await openCv(who.kamal, application.cvUrl),
+      }));
+    // Before: KG is one of the job's stages, so Kamal (KG's head) has all of it.
+    expect(await reach()).toEqual({ job: 200, list: [job.id], applications: 200, application: 200, jobHistory: 200, applicationHistory: 200, cv: true });
+    // The job's other stages emptied: his next requests find nothing.
+    const edited = (await http(app).patch(`/recruitment/jobs/${job.id}`).send({ otherStageIds: [] }).expect(200)).body.data as Job;
+    expect(edited.otherStages).toEqual([]);
+    expect(await reach()).toEqual({ job: 404, list: [], applications: 404, application: 404, jobHistory: 404, applicationHistory: 404, cv: false });
+  });
+
+  it('E15 — more than 20 other stages: 400 VALIDATION_FAILED, nothing saved', async () => {
+    const titleEn = unique('Too many');
+    const otherStageIds = Array.from({ length: 21 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`);
+    const res = await http(app).post('/recruitment/jobs').send({ titleEn, stageId: primary, otherStageIds }).expect(400);
+    expect(res.body.error).toBe(ErrorCode.VALIDATION_FAILED);
+    expect(await db.recruitmentJob.count({ where: { titleEn } })).toBe(0);
+  });
+
+  it('E9 — the "no stage" entry among a job’s other stages gives nobody reach, and isn’t listed', async () => {
+    const job = await postJob(null, [noStage]);
+    // Saved, but not a place the job is: not listed among its stages, on the ERP or the website.
+    expect(job.otherStages).toEqual([]);
+    expect(await db.recruitmentJobStage.count({ where: { jobId: job.id, stageId: noStage } })).toBe(1);
+    expect((await app.get(WebsiteApiService).job(job.publicId)).otherStages).toEqual([]);
+    for (const id of [who.nour, who.kamal, who.sami]) {
+      await as(id, async () => {
+        await http(app).get(`/recruitment/jobs/${job.id}`).expect(404);
+        expect(await listIds({ search: job.titleEn })).toEqual([]);
+      });
+    }
+    // Only staff who see every stage see it (the whole school).
+    await http(app).get(`/recruitment/jobs/${job.id}`).expect(200);
   });
 
   it('E3, E6 — a hidden other stage stays on its job and on an edit; can’t be newly picked; a copy leaves it out', async () => {

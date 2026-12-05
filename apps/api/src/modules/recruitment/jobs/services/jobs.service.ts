@@ -229,7 +229,7 @@ export class JobsService {
       const scope = await this.access.scopeOfAll(VIEW, MANAGE);
       await this.assertPickable({ departmentId: input.departmentId, stageId: input.stageId, jobTitleId: input.jobTitleId });
       const otherStageIds = await this.otherStages(input.stageId, input.otherStageIds, []);
-      this.assertReach(scope, input.stageId, otherStageIds);
+      await this.assertReach(scope, input.stageId, otherStageIds);
       const actorId = this.access.actorId();
       const row = await this.insert(
         {
@@ -303,7 +303,7 @@ export class JobsService {
       const currentOthers = row.otherStages.map((s) => s.stage.id);
       const otherStageIds = await this.otherStages(mainStageId ?? null, input.otherStageIds, currentOthers);
       const othersChanged = !sameIds(otherStageIds, currentOthers);
-      if (data.stageId !== undefined || othersChanged) this.assertReach(scope, mainStageId ?? null, otherStageIds);
+      if (data.stageId !== undefined || othersChanged) await this.assertReach(scope, mainStageId ?? null, otherStageIds);
 
       let questions: QuestionData[] | undefined;
       if (input.questions !== undefined) {
@@ -632,7 +632,7 @@ export class JobsService {
     requested: readonly string[] | undefined,
     current: readonly string[],
   ): Promise<string[]> {
-    const stages = requested?.length ? await this.repository.stageStates(requested) : new Map<string, { isActive: boolean }>();
+    const stages = requested?.length ? await this.repository.stageStates(requested) : new Map<string, { isActive: boolean; isNoStage: boolean }>();
     const outcome = resolveOtherStages({ mainStageId, requested, current, stages });
     if (!outcome.ok) throw refused(outcome.code);
     return outcome.ids;
@@ -642,10 +642,12 @@ export class JobsService {
    * A job's stages must stay within the caller's reach (a stage-scoped manager can't put a job where
    * they couldn't see it: 404): its main stage **or** one of its other stages is theirs.
    */
-  private assertReach(scope: JobScope, mainStageId: string | null, otherStageIds: readonly string[]): void {
+  private async assertReach(scope: JobScope, mainStageId: string | null, otherStageIds: readonly string[]): Promise<void> {
     if (scope.kind === 'all') return;
     const ids = [...(mainStageId ? [mainStageId] : []), ...otherStageIds];
-    const reachable = scope.kind === 'stages' && ids.some((id) => scope.stageIds.includes(id));
+    // The "no stage" entry gives nobody reach — as in `jobInScope` (E9).
+    const states = scope.kind === 'stages' ? await this.repository.stageStates(ids) : new Map<string, { isNoStage: boolean }>();
+    const reachable = scope.kind === 'stages' && ids.some((id) => scope.stageIds.includes(id) && states.get(id)?.isNoStage === false);
     if (!reachable) throw refused(ErrorCode.JOB_NOT_FOUND);
   }
 
@@ -717,8 +719,9 @@ export class JobsService {
       status: row.status,
       department: ref(row.department),
       stage: ref(row.stage),
+      // The "no stage" entry isn't a place the job is: not listed (as on the website).
       otherStages: row.otherStages.flatMap((s) => {
-        const r = ref(s.stage);
+        const r = s.stage.isNoStage ? null : ref(s.stage);
         return r ? [r] : [];
       }),
       employmentType: row.employmentType,
