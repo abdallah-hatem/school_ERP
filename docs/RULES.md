@@ -45,10 +45,9 @@ Where the checks run:
   | `dev` | all 7 | no (owner's choice) | 1 CODEOWNERS | **yes** |
   | `testing` | all 7 | yes | 1 CODEOWNERS | no |
   | `production` | all 7 | yes | 1 CODEOWNERS | no |
-  | `demo` | 4 (no GlitchTip-down legs) | yes | 1 CODEOWNERS | **yes** |
 
-  All four: no force pushes, no deletion. Repository: merge commits only (squash and rebase off);
-  "delete branch on merge" off. `.github/CODEOWNERS` gives every path to the owner.
+  All three: no force pushes, no deletion. Repository: merge commits only (squash and rebase off);
+  "delete branch on merge" on (2026-12-05). `.github/CODEOWNERS` gives every path to the owner.
 
 ## Summary
 
@@ -62,11 +61,11 @@ Where the checks run:
 | Audit log | 8 | 1 | 0 | 2 | 0 | 11 |
 | Database and migrations | 4 | 1 | 4 | 0 | 0 | 9 |
 | Tests | 4 | 1 | 1 | 7 | 0 | 13 |
-| PRs, branches and releases | 11 | 4 | 8 | 4 | 0 | 27 |
+| PRs, branches and releases | 13 | 2 | 7 | 4 | 0 | 26 |
 | Docs | 3 | 2 | 1 | 2 | 0 | 8 |
 | Deploy and hosting | 0 | 1 | 4 | 3 | 0 | 8 |
 | Agent and Claude process | 0 | 0 | 0 | 0 | 18 | 18 |
-| **All** | **99** | **30** | **25** | **33** | **18** | **205** |
+| **All** | **101** | **28** | **24** | **33** | **18** | **204** |
 
 Compared with the first audit this morning (156 rules on `dev` @ `00fd4697`: 63 enforced, 27 partly,
 42 none, 24 review only): #412, #414, #417, #421, #428 and the GitHub settings change moved 26 of those rules to Enforced.
@@ -206,7 +205,7 @@ P22 and the cold review now sit there), so it is longer.
 | S16 | No secrets in the code | BB, AR | Enforced | gitleaks in `.github/workflows/security.yml` | — |
 | S17 | Every endpoint taking an id of a row-scoped record has a cross-user test | CV, BB | Enforced | `core/permissions/id-isolation.spec.ts` (a `// isolation:` test per route) | — |
 | S18 | Ownership and scope never come from ids in the body or the path | BB | Review only | semantic; S17 covers it indirectly | — |
-| S19 | Tooling never changes the app (GlitchTip down gives the same results) | LE, CV | Enforced | the "(GlitchTip down)" legs of API e2e and smoke, required on `dev`, `testing` and `production` | `demo` doesn't require them (see R5). |
+| S19 | Tooling never changes the app (GlitchTip down gives the same results) | LE, CV | Enforced | the "(GlitchTip down)" legs of API e2e and smoke, required on `dev`, `testing` and `production` | — |
 | S20 | Error tracking starts only in `initErrorTracking`, with the scrubber | CV | Enforced | `common/error-tracking/error-tracking.spec.ts`; `apps/web/src/lib/error-tracking.test.ts` | — |
 | S21 | `TRUST_PROXY=true` is refused | AR | Enforced | the API's start-up env validation | — |
 
@@ -271,7 +270,7 @@ P22 and the cold review now sit there), so it is longer.
 | P7 | One task per PR, under ~400 changed lines | CV | Not enforced | — | An advisory CI note above 400 lines. S |
 | P11 | Promotion is one way: `testing` only from `dev`, `production` only from `testing` | CL, CV | Enforced | `pnpm pr:check` | — |
 | P12 | Merge commits only, never squash | CL, CV | Enforced | repository setting: squash and rebase merges off | — |
-| P13 | Only the owner merges into `testing`, `production` and `demo`; no admin bypass there | CL, LE | Partly | CODEOWNERS approval on all three; admins can't bypass on `testing` and `production` | `demo` still lets admins bypass. Turn it on there. S |
+| P13 | Only the owner merges into `testing` and `production`; no admin bypass there | CL, LE | Enforced | CODEOWNERS approval on both; admins can't bypass | — |
 | P14 | A release PR into `production` links a passed dry-run record | CL, CV | Not enforced | — | `pr:check` on PRs into `production`: the body links a recent `docs/demo/dry-runs/*.md` that exists. S |
 | P16 | A PR that changes a screen carries screenshots (EN desktop, AR phone, loading) | CV, LE | Not enforced | — | CI: when screen files change, the PR body must contain images. S |
 | P17 | The PR body ends with a "Log entry" | CV | Not enforced | — | `pr:check` on the PR body (skip `docs/log-*`). S |
@@ -281,10 +280,9 @@ P22 and the cold review now sit there), so it is longer.
 | P21 | Every `eslint-disable` and `@ts-` directive says why | BF, BB | Enforced | lint `local/require-disable-reason` (web, website, API, shared) | — |
 | P24 | Nothing written twice that exists in `common/`, `shared/` or another module | CV, BF, BB | Review only | duplication is a judgement | An advisory `jscpd` report. S |
 | R1 | Into `dev`: green CI and one CODEOWNERS approval | CL, CV | Enforced | branch protection on `dev` (the admin bypass is C3's gap) | — |
-| R2 | `testing`, `production` and `demo` take only up-to-date branches | CV | Enforced | "require branches to be up to date" on all three | — |
+| R2 | `testing` and `production` take only up-to-date branches | CV | Enforced | "require branches to be up to date" on all three | — |
 | R3 | A release needs the owner's approval and the operations QA sign-off | CV | Partly | the owner's approval (CODEOWNERS) | The QA sign-off isn't recorded anywhere a check can read. — |
-| R4 | The branch is deleted after a merge | CV, OW | Not enforced | — | Turn on "Automatically delete head branches". S |
-| R5 | `demo` is protected like `testing` and `production` | CL | Partly | PR, CODEOWNERS approval, up to date, no force push | Only 4 required checks and admins can bypass. Settings change. S |
+| R4 | The branch is deleted after a merge | CV, OW | Enforced | GitHub "Automatically delete head branches" (protected `dev`, `testing`, `production` are never deleted) | — |
 | R6 | When the post-merge run on `dev` fails, fixing `dev` comes before anything else | CV | Not enforced | — | A check that fails other PRs while `dev`'s latest run is red. S |
 | R7 | A release PR contains exactly what passed on `testing` | CV | Enforced | P11 (only from `testing`) plus up-to-date branches (R2) | — |
 | M8 | A dry run checks money by hand before a demo or release | CL, CV | Review only | a person walking the script | The record is checkable (P14). — |
@@ -327,7 +325,7 @@ what holds each one.
 | C1 | On the owner's machine, unit tests run on CI only too | LE, OW | Claude behaviour | the per-clone `git config ci.skipUnitTests true`, read by `ci-local.sh` | A direct `pnpm test` still runs; the jest / vitest setup could read the marker file too. S |
 | C2 | Agents wait for CI on their final commit (a foreground `until gh pr checks …` loop) and fix failures before handing back | LE | Claude behaviour | nothing — written in every agent brief | — |
 | C3 | Claude merges into `dev` for the owner: its own green, screen-checked PRs with `gh pr merge --admin`; others' after a clean review | CL, LE | Claude behaviour | nothing — and `--admin` on `dev` also skips the required checks, so a red PR could be merged | A ruleset that requires the checks with no bypass, leaving only the approval bypassable; or a merge script that refuses unless every check is green. S |
-| C4 | Never `--admin` into `testing`, `production` or `demo` | CL, LE | Claude behaviour | GitHub refuses on `testing` and `production` (admins can't bypass) | `demo` still allows it (R5). |
+| C4 | Never `--admin` into `testing` or `production` | CL, LE | Claude behaviour | GitHub refuses on both (admins can't bypass) | — |
 | C5 | A merge watcher takes the PR number from `gh pr create`'s output and checks the branch name before merging | OW | Claude behaviour | nothing — instructions | — |
 | C6 | Before merging a feature, a fresh agent that wrote none of it reviews it cold; real findings are fixed with tests | CV, OW | Claude behaviour | nothing — instructions | The reviewer could leave a marked PR review that a check requires. M |
 | C7 | Before merging a PR that changes a screen, Claude looks at its screenshots (EN desktop, AR phone, loading), taken on a throwaway stack | CV, LE | Claude behaviour | nothing — instructions (P16 is the checkable half) | — |
@@ -349,23 +347,21 @@ The not-enforced rules most worth a guard next, roughly in order of risk:
 1. **C3 — `--admin` on `dev` skips the required checks.** A red PR can be merged. Fix with a ruleset
    that requires the checks with no bypass (keeping only the approval bypassable), or a merge script
    that refuses on any red or pending check. S.
-2. **R5 / P13 / C4 — `demo` is weaker than `testing` and `production`.** Admins can bypass and only 4
-   checks are required. A settings change. S.
-3. **H3–H7 — the release pipeline isn't built.** No CI image build, no web image, no rollout or
+2. **H3–H7 — the release pipeline isn't built.** No CI image build, no web image, no rollout or
    per-school version record, no post-deploy smoke. Needed before the first school goes live. L.
-4. **P16 / P17 / P4 / P5 — the PR body and names.** Screenshots on screen changes, the Log entry,
+3. **P16 / P17 / P4 / P5 — the PR body and names.** Screenshots on screen changes, the Log entry,
    conventional titles and branch names: one extension of `pr:check` that reads the PR event. S.
-5. **P14 — a release PR without a dry-run record.** Same `pr:check` extension, on PRs into
+4. **P14 — a release PR without a dry-run record.** Same `pr:check` extension, on PRs into
    `production`. S.
-6. **D34 / DOC1 — a client's name in code or docs.** Keep the names in a CI secret and search each PR.
+5. **D34 / DOC1 — a client's name in code or docs.** Keep the names in a CI secret and search each PR.
    M.
-7. **D17 — background work outside the job runner.** A scan for timers and fire-and-forget calls. S.
-8. **D38 — pickers that load every record.** A scan for pickers over API data without `server`. M.
-9. **Small frontend bans (U12, U14, U26, U33, I5).** Page spinners, `vh` heights, other icon packages,
+6. **D17 — background work outside the job runner.** A scan for timers and fire-and-forget calls. S.
+7. **D38 — pickers that load every record.** A scan for pickers over API data without `server`. M.
+8. **Small frontend bans (U12, U14, U26, U33, I5).** Page spinners, `vh` heights, other icon packages,
    `transition-all`, unmirrored slides: a few `local/*` rules. S.
 
 Next after these: W2 (a v1 contract snapshot), M5 (scenario ids in test titles), D23 (foreign-key
-indexes), D20 and D33 and M2 (cheap schema and repository scans), R4 (auto-delete branches) and U16 /
+indexes), D20, D33 and M2 (cheap schema and repository scans), and U16 /
 U17 (tap targets and sideways scroll on every phone screen).
 
 ## CONVENTIONS sections covered here

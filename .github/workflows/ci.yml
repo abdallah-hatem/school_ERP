@@ -2,7 +2,7 @@ name: CI
 
 on:
   pull_request:
-    branches: [dev, testing, production, demo]
+    branches: [dev, testing, production]
   # dev doesn't require PR branches to be up to date (owner, 2026-11-18), so the full suite runs
   # once more on dev itself after every merge: two PRs that pass alone but break together show here.
   push:
