@@ -847,7 +847,7 @@ function StageCardSkeleton() {
       stage: ApplicationStage.NEW,
       deletedAt: null,
       employeeId: null,
-      actions: { moves: [ApplicationStage.SHORTLISTED], reject: true, withdraw: true, reopen: false, deleteNow: false, createEmployee: false, rounds: false },
+      actions: { moves: [ApplicationStage.SHORTLISTED], reject: true, withdraw: true, reopen: false, deleteNow: false, createEmployee: false, rounds: false, roundsBlocked: 'NOT_AT_INTERVIEW' },
       job: { status: JobStatus.OPEN },
     },
     { manage, deleteNow },

@@ -336,6 +336,11 @@ export const ErrorCode = {
   INTERVIEW_ROUND_CANCELLED: 'INTERVIEW_ROUND_CANCELLED',
   /** An application has at most 20 rounds (`RECRUITMENT_LIMITS.roundsMax`). `params.max`. */
   INTERVIEW_ROUNDS_FULL: 'INTERVIEW_ROUNDS_FULL',
+  /**
+   * An interviewer the caller can't pick: unknown, or outside their `hr.employees.view` scope (400 —
+   * the round's form is what's wrong, not the application; cold review, 2026-12-05).
+   */
+  INTERVIEWER_NOT_AVAILABLE: 'INTERVIEWER_NOT_AVAILABLE',
 
   // service keys (core/auth, ARCHITECTURE → Public website)
   /**

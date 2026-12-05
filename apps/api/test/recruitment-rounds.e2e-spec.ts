@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import {
   ErrorCode,
   JobQuestionType,
@@ -12,8 +13,10 @@ import {
   type Job,
   type ListItem,
 } from '@school-erp/shared';
+import { JobRunner } from '../src/core/jobs';
 import { FileStorageService, SettingsService } from '../src/core/settings';
 import { DatabaseService } from '../src/database/database.service';
+import { ApplicationsPurgeJob, RECRUITMENT_PURGE_JOB } from '../src/modules/recruitment/applications/applications-purge.job';
 import { ApplicationIntakeService } from '../src/modules/recruitment/applications/services/application-intake.service';
 import { JobsService } from '../src/modules/recruitment/jobs/services/jobs.service';
 import { http, unique } from './helpers';
@@ -29,7 +32,8 @@ import { deleteEmployees } from './helpers/employees';
  * step (`JobsService.now`) on Cairo dates in 2027 (winter, UTC+2).
  *
  * Cast: Hana (HR manager: Settings too), Mona (HR officer), Dr. Adel (principal: reads), a KG recruiter
- * (view + manage scoped to KG).
+ * (view + manage scoped to KG), a reader who can't see employees, a manager who sees only KG's staff,
+ * and Karim (HR officer whose linked employee's phone an applicant uses).
  */
 
 const PDF = readFileSync(join(__dirname, 'fixtures/cv/cv.pdf'));
@@ -57,7 +61,8 @@ describe('Recruitment — interview rounds (e2e)', () => {
   const employees: string[] = [];
   const jobIds: string[] = [];
   const typeIds: string[] = [];
-  const who = { hana: '', mona: '', adel: '', kgRecruiter: '' };
+  const who = { hana: '', mona: '', adel: '', kgRecruiter: '', reader: '', kgStaffManager: '', karim: '' };
+  let karimPhone = '';
 
   async function as<T>(id: string, fn: () => Promise<T>): Promise<T> {
     const me = user.id;
@@ -125,13 +130,13 @@ describe('Recruitment — interview rounds (e2e)', () => {
     return (await http(app).post(`/recruitment/jobs/${created.id}/publish`).expect(200)).body.data as Job;
   };
 
-  const apply = async (job: Job): Promise<string> => {
+  const apply = async (job: Job, phone: string = nextPhone()): Promise<string> => {
     const email = `${unique('applicant')}@mail.test`;
     await intake.submit({
       publicId: job.publicId,
       application: {
         fullName: 'Omar Said',
-        phone: nextPhone(),
+        phone,
         email,
         answers: [{ questionId: job.questions[0].id, value: true }],
         consent: true,
@@ -201,6 +206,38 @@ describe('Recruitment — interview rounds (e2e)', () => {
     });
     roles.push(scoped.id);
     who.kgRecruiter = await newUser('KG recruiter', [scoped.key], await employee(kg));
+
+    const role = async (name: string, grants: Prisma.RolePermissionCreateWithoutRoleInput[]) => {
+      const created = await db.role.create({
+        data: { key: unique(`custom_e2e_rounds_${name}`), nameEn: unique(name), nameAr: unique('دور'), permissions: { create: grants } },
+        select: { id: true, key: true },
+      });
+      roles.push(created.id);
+      return created.key;
+    };
+    // Reads applications, but not HR's employees.
+    who.reader = await newUser('Reader', [
+      await role('reader', [
+        { permissionKey: 'recruitment.jobs.view', scope: 'all' },
+        { permissionKey: 'recruitment.applications.view', scope: 'all' },
+      ]),
+    ]);
+    // Manages every application, but sees only their own stage's (KG) staff.
+    who.kgStaffManager = await newUser(
+      'KG staff manager',
+      [
+        await role('kg_staff', [
+          { permissionKey: 'recruitment.jobs.view', scope: 'all' },
+          { permissionKey: 'recruitment.applications.view', scope: 'all' },
+          { permissionKey: 'recruitment.applications.manage', scope: 'all' },
+          { permissionKey: 'hr.employees.view', scope: 'own_stage' },
+        ]),
+      ],
+      await employee(kg),
+    );
+    const karimEmployee = await employee(primary);
+    karimPhone = (await db.employee.findUniqueOrThrow({ where: { id: karimEmployee }, select: { phone: true } })).phone;
+    who.karim = await newUser('Karim', ['hr_officer'], karimEmployee);
   });
 
   afterAll(async () => {
@@ -434,6 +471,138 @@ describe('Recruitment — interview rounds (e2e)', () => {
       const round = (await addRound(a, { typeId: HR, scheduledAt: '2027-03-27T10:00:00+02:00' }).expect(201)).body.data.rounds[0];
       await setResult(b, round.id, 'PASSED', 1).expect(404);
       await cancelRound(b, round.id, 1).expect(404);
+    });
+  });
+
+  describe('refusals from the application (E2–E4, E9)', () => {
+    it('E2 — an archived job: every round write is 409 JOB_ARCHIVED, and the page says the archive is why', async () => {
+      const job = await openJob();
+      const id = await atInterview(job);
+      const round = (await addRound(id, { typeId: HR, scheduledAt: '2027-03-23T10:00:00+02:00' }).expect(201)).body.data.rounds[0];
+      await http(app).post(`/recruitment/jobs/${job.id}/close`).expect(200);
+      await http(app).post(`/recruitment/jobs/${job.id}/archive`).expect(200);
+      const before = await actions(id);
+      for (const res of [
+        await addRound(id, { typeId: HR, scheduledAt: '2027-03-24T10:00:00+02:00' }),
+        await editRound(id, round.id, { typeId: TECHNICAL, scheduledAt: '2027-03-24T10:00:00+02:00', interviewerIds: [], version: 1 }),
+        await setResult(id, round.id, 'PASSED', 1),
+        await cancelRound(id, round.id, 1),
+      ]) {
+        expect(res.status).toBe(409);
+        expect(res.body.error).toBe(ErrorCode.JOB_ARCHIVED);
+      }
+      expect(await actions(id)).toEqual(before);
+      const page = await detail(id);
+      expect(page.actions).toMatchObject({ rounds: false, roundsBlocked: 'JOB_ARCHIVED' });
+      expect(page.rounds[0]).toMatchObject({ result: 'SCHEDULED', version: 1 });
+    });
+
+    it('E3 / E20 — Delete now on an application with rounds removes the rounds and their interviewers; then 409 APPLICATION_DELETED', async () => {
+      clock = cairo('2027-03-05T09:00:00');
+      const id = await atInterview();
+      const interviewer = await employee(primary);
+      const round = (await addRound(id, { typeId: HR, scheduledAt: '2027-03-12T10:00:00+02:00', interviewerIds: [interviewer], note: 'Private' }).expect(201))
+        .body.data.rounds[0];
+      await http(app).post(`/recruitment/applications/${id}/reject`).send({ fromStage: 'INTERVIEW', reason: 'NOT_A_FIT' }).expect(200);
+      await http(app).post(`/recruitment/applications/${id}/delete-now`).send({ reason: 'APPLICANT_REQUEST' }).expect(200);
+      expect(await db.recruitmentInterviewRound.count({ where: { applicationId: id } })).toBe(0);
+      expect(await db.recruitmentInterviewRoundInterviewer.count({ where: { roundId: round.id } })).toBe(0);
+      // The bare line stays.
+      expect((await detail(id)).rounds).toEqual([]);
+      const added = await addRound(id, { typeId: HR, scheduledAt: '2027-03-13T10:00:00+02:00' }).expect(409);
+      expect(added.body.error).toBe(ErrorCode.APPLICATION_DELETED);
+      expect((await setResult(id, round.id, 'PASSED', 1).expect(409)).body.error).toBe(ErrorCode.APPLICATION_DELETED);
+    });
+
+    it('E20 — the retention purge on an application with rounds succeeds and removes them', async () => {
+      clock = cairo('2027-03-06T09:00:00');
+      const id = await atInterview();
+      await addRound(id, { typeId: HR, scheduledAt: '2027-03-12T10:00:00+02:00', interviewerIds: [await employee(primary)] }).expect(201);
+      await addRound(id, { typeId: TECHNICAL, scheduledAt: '2027-03-14T10:00:00+02:00' }).expect(201);
+      await http(app).post(`/recruitment/applications/${id}/reject`).send({ fromStage: 'INTERVIEW', reason: 'NOT_A_FIT' }).expect(200);
+      // Six months (the default) after the decision: 03:15 on 10 Jan 2028, Cairo (UTC+2).
+      const purgeJob = app.get(ApplicationsPurgeJob);
+      const spy = jest.spyOn(purgeJob, 'now').mockReturnValue(new Date('2028-01-10T01:15:00Z'));
+      try {
+        await app.get(JobRunner).run(RECRUITMENT_PURGE_JOB);
+      } finally {
+        spy.mockRestore();
+      }
+      const row = await db.recruitmentApplication.findUniqueOrThrow({ where: { id }, select: { deletedAt: true, fullName: true } });
+      expect(row.deletedAt).not.toBeNull();
+      expect(row.fullName).toBeNull();
+      expect(await db.recruitmentInterviewRound.count({ where: { applicationId: id } })).toBe(0);
+      expect(await actions(id)).toContain('recruitment.application.purge');
+    });
+
+    it("E4 — one's own application: 404 to read, 409 OWN_APPLICATION on a round write", async () => {
+      const id = await apply(await openJob(), karimPhone);
+      await move(id, 'NEW', 'SHORTLISTED').expect(200);
+      await move(id, 'SHORTLISTED', 'INTERVIEW').expect(200);
+      const round = (await addRound(id, { typeId: HR, scheduledAt: '2027-03-23T10:00:00+02:00' }).expect(201)).body.data.rounds[0];
+      await as(who.karim, async () => {
+        await http(app).get(`/recruitment/applications/${id}`).expect(404);
+        for (const res of [
+          await addRound(id, { typeId: HR, scheduledAt: '2027-03-24T10:00:00+02:00' }),
+          await setResult(id, round.id, 'PASSED', 1),
+          await cancelRound(id, round.id, 1),
+        ]) {
+          expect(res.status).toBe(409);
+          expect(res.body.error).toBe(ErrorCode.OWN_APPLICATION);
+        }
+      });
+      expect((await detail(id)).rounds).toHaveLength(1);
+    });
+
+    it("E9 — an interviewer outside the manager's HR scope, or unknown: 400 INTERVIEWER_NOT_AVAILABLE; one in scope is fine", async () => {
+      const id = await atInterview();
+      const primaryStaff = await employee(primary);
+      const kgStaff = await employee(kg);
+      await as(who.kgStaffManager, async () => {
+        const outside = await addRound(id, { typeId: HR, scheduledAt: '2027-03-23T10:00:00+02:00', interviewerIds: [primaryStaff] }).expect(400);
+        expect(outside.body.error).toBe(ErrorCode.INTERVIEWER_NOT_AVAILABLE);
+        const unknown = await addRound(id, {
+          typeId: HR,
+          scheduledAt: '2027-03-23T10:00:00+02:00',
+          interviewerIds: ['00000000-0000-4000-8000-00000000beef'],
+        }).expect(400);
+        expect(unknown.body.error).toBe(ErrorCode.INTERVIEWER_NOT_AVAILABLE);
+        expect((await detail(id)).rounds).toEqual([]);
+        const added = (await addRound(id, { typeId: HR, scheduledAt: '2027-03-23T10:00:00+02:00', interviewerIds: [kgStaff] }).expect(201)).body
+          .data as Application;
+        expect(added.rounds[0].interviewers.map((i) => i.id)).toEqual([kgStaff]);
+      });
+    });
+  });
+
+  describe('who sees what of a round', () => {
+    it("interviewers: name and employee code with hr.employees.view; the display name only without it", async () => {
+      const id = await atInterview();
+      const interviewer = await employee(primary, unique('Hana Interviewer'));
+      await addRound(id, { typeId: HR, scheduledAt: '2027-03-23T10:00:00+02:00', interviewerIds: [interviewer] }).expect(201);
+      const code = (await db.employee.findUniqueOrThrow({ where: { id: interviewer }, select: { code: true } })).code;
+
+      const full = await as(who.hana, () => detail(id));
+      expect(full.rounds[0].interviewers).toEqual([expect.objectContaining({ id: interviewer, code })]);
+
+      const bare = await as(who.reader, () => detail(id));
+      expect(bare.rounds[0].interviewers).toHaveLength(1);
+      expect(bare.rounds[0].interviewers[0]).toEqual({ id: interviewer, code: null, nameEn: full.rounds[0].interviewers[0].nameEn, nameAr: full.rounds[0].interviewers[0].nameAr });
+      expect(JSON.stringify(bare.rounds)).not.toContain(code);
+    });
+
+    // isolation: GET /recruitment/applications/:id
+    it("an application outside the reader's stages: 404, its rounds with it; one inside is read with its rounds", async () => {
+      const outside = await atInterview(await openJob(primary));
+      await addRound(outside, { typeId: HR, scheduledAt: '2027-03-23T10:00:00+02:00' }).expect(201);
+      const inside = await atInterview(await openJob(kg));
+      await addRound(inside, { typeId: HR, scheduledAt: '2027-03-23T10:00:00+02:00' }).expect(201);
+      await as(who.kgRecruiter, async () => {
+        const res = await http(app).get(`/recruitment/applications/${outside}`).expect(404);
+        expect(JSON.stringify(res.body)).not.toContain('rounds');
+        const page = await detail(inside);
+        expect(page.rounds).toHaveLength(1);
+      });
     });
   });
 

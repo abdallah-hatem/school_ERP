@@ -132,7 +132,7 @@ export function application(overrides: Partial<Application> = {}): Application {
     notes: [],
     ratings: { average: null, count: 0, mine: null, items: [] },
     otherApplications: [],
-    actions: { moves: [ApplicationStage.SHORTLISTED], reject: true, withdraw: true, reopen: false, deleteNow: false, createEmployee: false, rounds: false },
+    actions: { moves: [ApplicationStage.SHORTLISTED], reject: true, withdraw: true, reopen: false, deleteNow: false, createEmployee: false, rounds: false, roundsBlocked: 'NOT_AT_INTERVIEW' },
     ...overrides,
   };
 }

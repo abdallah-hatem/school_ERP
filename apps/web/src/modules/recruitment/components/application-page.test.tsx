@@ -98,7 +98,7 @@ describe('Application page — the actions each stage offers', () => {
           round({ id: 'r2', number: null, cancelled: { by: 'Mona', at: '2027-02-05T08:00:00.000Z' } }),
           round({ id: 'r3', number: 2, type: { id: 't2', nameEn: 'Technical', nameAr: 'فنية', isActive: true }, interviewers: [{ id: 'e1', code: 'EMP-0007', nameEn: 'Hana Ali', nameAr: 'هناء علي' }] }),
         ],
-        actions: { moves: [ApplicationStage.SHORTLISTED, ApplicationStage.OFFER], reject: true, withdraw: true, reopen: false, deleteNow: false, createEmployee: false, rounds: true },
+        actions: { moves: [ApplicationStage.SHORTLISTED, ApplicationStage.OFFER], reject: true, withdraw: true, reopen: false, deleteNow: false, createEmployee: false, rounds: true, roundsBlocked: null },
       }),
     );
     expect(actions().map((a) => a.name).slice(0, 2)).toEqual(['Make offer', 'Back to shortlisted']);
@@ -120,12 +120,37 @@ describe('Application page — the actions each stage offers', () => {
       application({
         stage: ApplicationStage.OFFER,
         rounds: [round({ id: 'r1', number: 1, result: InterviewRoundResult.PASSED })],
-        actions: { moves: [ApplicationStage.INTERVIEW, ApplicationStage.HIRED], reject: true, withdraw: true, reopen: false, deleteNow: false, createEmployee: false, rounds: false },
+        actions: { moves: [ApplicationStage.INTERVIEW, ApplicationStage.HIRED], reject: true, withdraw: true, reopen: false, deleteNow: false, createEmployee: false, rounds: false, roundsBlocked: 'NOT_AT_INTERVIEW' },
       }),
     );
     expect(screen.queryByRole('button', { name: 'Add round' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Actions for round 1' })).toBeNull();
     expect(screen.getByText('Rounds can be changed only while the application is at Interview.')).toBeTruthy();
+  });
+
+  it('a round left Scheduled after Interview reads "No result recorded", not Scheduled (cold review)', () => {
+    renderPage(
+      application({
+        stage: ApplicationStage.OFFER,
+        rounds: [round({ id: 'r1', number: 1, result: InterviewRoundResult.SCHEDULED, scheduledAt: '2099-02-03T08:00:00.000Z' })],
+        actions: { moves: [ApplicationStage.INTERVIEW, ApplicationStage.HIRED], reject: true, withdraw: true, reopen: false, deleteNow: false, createEmployee: false, rounds: false, roundsBlocked: 'NOT_AT_INTERVIEW' },
+      }),
+    );
+    const only = within(screen.getByTestId('rounds-list')).getByTestId('round');
+    expect(within(only).getByText('No result recorded')).toBeTruthy();
+    expect(within(only).queryByText('Scheduled')).toBeNull();
+  });
+
+  it('an archived job at Interview: rounds read only, and the reason is the archive (cold review)', () => {
+    renderPage(
+      application({
+        stage: ApplicationStage.INTERVIEW,
+        rounds: [round({ id: 'r1', number: 1 })],
+        actions: { moves: [], reject: false, withdraw: false, reopen: false, deleteNow: false, createEmployee: false, rounds: false, roundsBlocked: 'JOB_ARCHIVED' },
+      }),
+    );
+    expect(screen.queryByRole('button', { name: 'Add round' })).toBeNull();
+    expect(screen.getByTestId('rounds-read-only').textContent).toBe("The job is archived: its rounds can't be changed.");
   });
 
   it('Move to interview is a plain move — no dialog (rounds are added afterwards)', async () => {
@@ -134,7 +159,7 @@ describe('Application page — the actions each stage offers', () => {
     renderPage(
       application({
         stage: ApplicationStage.SHORTLISTED,
-        actions: { moves: [ApplicationStage.NEW, ApplicationStage.INTERVIEW], reject: true, withdraw: true, reopen: false, deleteNow: false, createEmployee: false, rounds: false },
+        actions: { moves: [ApplicationStage.NEW, ApplicationStage.INTERVIEW], reject: true, withdraw: true, reopen: false, deleteNow: false, createEmployee: false, rounds: false, roundsBlocked: 'NOT_AT_INTERVIEW' },
       }),
     );
     await user.click(screen.getByRole('button', { name: 'Move to interview' }));
@@ -149,7 +174,7 @@ describe('Application page — the actions each stage offers', () => {
         decidedFromStage: ApplicationStage.INTERVIEW,
         decidedAt: '2027-02-10T08:00:00.000Z',
         rejectionReason: 'NOT_A_FIT',
-        actions: { moves: [], reject: false, withdraw: false, reopen: true, deleteNow: true, createEmployee: false, rounds: false },
+        actions: { moves: [], reject: false, withdraw: false, reopen: true, deleteNow: true, createEmployee: false, rounds: false, roundsBlocked: 'NOT_AT_INTERVIEW' },
       }),
     );
     expect(actions()).toEqual([
@@ -167,7 +192,7 @@ describe('Application page — the actions each stage offers', () => {
       application({
         stage: ApplicationStage.HIRED,
         employeeId: '00000000-0000-4000-8000-000000000900',
-        actions: { moves: [], reject: false, withdraw: false, reopen: false, deleteNow: false, createEmployee: false, rounds: false },
+        actions: { moves: [], reject: false, withdraw: false, reopen: false, deleteNow: false, createEmployee: false, rounds: false, roundsBlocked: 'NOT_AT_INTERVIEW' },
       }),
     );
     expect(actions()[0]).toEqual({ name: 'Back to offer', disabled: true });
@@ -179,7 +204,7 @@ describe('Application page — the actions each stage offers', () => {
       application({
         job: { ...application().job, status: JobStatus.ARCHIVED },
         stage: ApplicationStage.REJECTED,
-        actions: { moves: [], reject: false, withdraw: false, reopen: false, deleteNow: true, createEmployee: false, rounds: false },
+        actions: { moves: [], reject: false, withdraw: false, reopen: false, deleteNow: true, createEmployee: false, rounds: false, roundsBlocked: 'NOT_AT_INTERVIEW' },
       }),
     );
     expect(screen.getAllByText('The job is archived — its applications are read-only.').length).toBeGreaterThanOrEqual(3);
@@ -202,7 +227,7 @@ describe('Application page — the actions each stage offers', () => {
     renderPage(
       application({
         stage: ApplicationStage.SHORTLISTED,
-        actions: { moves: [ApplicationStage.NEW, ApplicationStage.INTERVIEW], reject: true, withdraw: true, reopen: false, deleteNow: false, createEmployee: false, rounds: false },
+        actions: { moves: [ApplicationStage.NEW, ApplicationStage.INTERVIEW], reject: true, withdraw: true, reopen: false, deleteNow: false, createEmployee: false, rounds: false, roundsBlocked: 'NOT_AT_INTERVIEW' },
       }),
     );
     expect(actions()).toEqual([
@@ -219,7 +244,7 @@ describe('Application page — the actions each stage offers', () => {
     renderPage(
       application({
         stage: ApplicationStage.OFFER,
-        actions: { moves: [ApplicationStage.INTERVIEW, ApplicationStage.HIRED], reject: true, withdraw: true, reopen: false, deleteNow: false, createEmployee: false, rounds: false },
+        actions: { moves: [ApplicationStage.INTERVIEW, ApplicationStage.HIRED], reject: true, withdraw: true, reopen: false, deleteNow: false, createEmployee: false, rounds: false, roundsBlocked: 'NOT_AT_INTERVIEW' },
       }),
     );
     expect(actions()).toEqual([

@@ -1,4 +1,4 @@
-import { HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
 import {
   AuditEntityType,
   ErrorCode,
@@ -193,9 +193,21 @@ export class RoundsService {
     return { row, round };
   }
 
-  /** Each interviewer through HR's front door: 404 when unknown or outside the caller's view. */
+  /**
+   * Each interviewer through HR's front door. Unknown or outside the caller's `hr.employees.view`
+   * scope → 400 `INTERVIEWER_NOT_AVAILABLE` (HR's bare 404 would read as "application not found").
+   */
   private async checkInterviewers(ids: readonly string[]): Promise<void> {
-    for (const id of ids) await this.employees.get(id);
+    for (const id of ids) {
+      try {
+        await this.employees.get(id);
+      } catch (error) {
+        if (error instanceof NotFoundException || error instanceof ForbiddenException) {
+          throw CodedException.withData(HttpStatus.BAD_REQUEST, ErrorCode.INTERVIEWER_NOT_AVAILABLE, {}, { employeeId: id });
+        }
+        throw error;
+      }
+    }
   }
 
   /** Throws a refusal; nothing to do for `apply`. */

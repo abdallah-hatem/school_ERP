@@ -137,10 +137,16 @@ will be built unless the owner or the school's HR changes them.
     A cancelled round is kept, marked cancelled with who and when, and can't be changed.
   - The application shows its rounds in date order, numbered ("Round 2 · Technical"); a cancelled
     round has no number. The applications list shows, for one at Interview, the round to deal with:
-    "Round 2 of 3 · Technical, Tue 9 Dec, 10:00 AM" — the first still Scheduled, else the last with
-    its result.
-  - Whoever manages applications manages rounds; whoever sees applications sees them, interviewers'
-    names included.
+    "Round 2 of 3 · Technical, Tue 9 Dec, 10:00 AM" (with the year when it isn't this year) — the
+    first still Scheduled, else the last with its result.
+  - A round still Scheduled reads **"Scheduled"** only while the application is at Interview and its
+    time hasn't come; once its time has passed, or the application has left Interview (a round brought
+    over from the old interview, say), it reads **"No result recorded"** — history, not a promise
+    (lead, 2026-12-05, review).
+  - Whoever manages applications manages rounds; whoever sees applications sees them. Interviewers
+    show by name; their employee code only to those who may see employees (lead, 2026-12-05,
+    review). An interviewer the manager can't see among the staff is refused with its own message.
+  - On an archived job the rounds are read only, and the application says that is why.
   - Moving to Interview is a plain move; rejecting with "didn't attend the interview" is unchanged.
   - Two people changing the same round: the second is told who changed it and to reload; the same
     change twice does it once.

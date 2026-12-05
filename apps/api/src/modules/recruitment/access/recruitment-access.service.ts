@@ -50,6 +50,13 @@ export class RecruitmentAccessService {
     return toJobScope(await this.permissions.scopeFor(user, key));
   }
 
+  /** Whether the current user holds `key` at all (any scope); outside a request the system does. */
+  async holds(key: PermissionKey): Promise<boolean> {
+    const user = this.user();
+    if (!user) return true;
+    return (await this.permissions.scopeFor(user, key)) !== null;
+  }
+
   /** The signed-in user's id, or null outside a request (the system acts). */
   actorId(): string | null {
     return this.user()?.id ?? null;

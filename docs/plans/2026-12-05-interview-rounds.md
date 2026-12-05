@@ -101,7 +101,7 @@ rule 9).
 | E6 | Someone with view but not manage | 403 at the guard (no key); the screen shows the rounds without buttons | §2 |
 | E7 | Pick a hidden type for a new round, or change a round to a hidden type | 400 `LIST_ITEM_HIDDEN` (as every list, §3); an unknown type id → 400 `FOREIGN_KEY_VIOLATION` | rule 6 |
 | E8 | Edit a round whose type was hidden since, changing only the time | allowed: the round keeps its hidden type | rule 6, G-20 |
-| E9 | Interviewer outside the manager's `hr.employees.view` scope, or unknown | 404 (HR's front door); the same id twice counts once; more than 5 → 400 | rule 1 |
+| E9 | Interviewer outside the manager's `hr.employees.view` scope, or unknown | 400 `INTERVIEWER_NOT_AVAILABLE` (lead, review: HR's bare 404 read like "application not found"); the same id twice counts once; more than 5 → 400 | rule 1 |
 | E10 | 21st round | 409 `INTERVIEW_ROUNDS_FULL` | rule 1 |
 | E11 | Two people edit the same round: the second sends the old version | 409 `INTERVIEW_ROUND_CHANGED` with `by` and `at`; nothing written | rule 12 |
 | E12 | Same edit / result / cancel pressed twice | the second finds the values already there: 200, no entry | rule 12 |
@@ -146,7 +146,9 @@ covered one by one by the edge-case tests above (E1–E23).
 
 - Rounds: add / edit / result / cancel need `recruitment.applications.manage` and `…view` covering
   the job's stage (`PipelineService.lockForWrite`); seen with the application (`…view`). Interviewers
-  are read through HR's `EmployeesService.get` (the caller's `hr.employees.view` scope).
+  are read through HR's `EmployeesService.get` (the caller's `hr.employees.view` scope). A reader
+  without `hr.employees.view` gets each interviewer's display name only — no employee code (lead,
+  2026-12-05, review).
 - Round types: `GET` with `recruitment.jobs.view`; `POST` / `PATCH` / move with
   `recruitment.settings.edit`. Whole school.
 - No new key. Isolation tests: a stage head with manage on Primary can't add, edit, result or

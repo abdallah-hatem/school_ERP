@@ -2,6 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
+  ApplicationStage,
   INTERVIEW_ROUND_RESULTS,
   InterviewRoundResult,
   RECRUITMENT_LIMITS,
@@ -9,6 +10,7 @@ import {
   type EmployeeSummary,
   type InterviewRound,
   type InterviewRoundCreateInput,
+  type InterviewRoundInterviewer,
   type IsoDateTime,
   type ListItem,
 } from '@school-erp/shared';
@@ -25,24 +27,16 @@ import { Combobox } from '@/shared/components/ui/combobox';
 import { ConfirmDialog } from '@/shared/components/ui/confirm-dialog';
 import { Dialog, DialogClose, DialogContent } from '@/shared/components/ui/dialog';
 import { AddIcon, CancelledIcon, CloseIcon, EditIcon, ReadyIcon } from '@/shared/components/ui/icons';
-import { StatusPill, type StatusTone } from '@/shared/components/ui/status-pill';
+import { StatusPill } from '@/shared/components/ui/status-pill';
 import { PICKER_PAGE, useServerOptions } from '@/shared/hooks/use-server-options';
 import { formatDateTime, formatTimeOfDay } from '@/shared/lib/format';
 import { localName } from '@/shared/lib/i18n';
 import { useTranslation } from '@/shared/providers/i18n-provider';
 import { GET_INTERVIEW_TYPES } from '../apis';
 import { employeeLabel } from '../lib/application-text';
-import { roundTypeName } from '../lib/round-text';
+import { roundStatus, roundTypeName } from '../lib/round-text';
 import { INTERVIEW_TIMES, schoolDateTimeOf, schoolInstant } from '../lib/school-time';
 import { FactsCard } from './job-details';
-
-/** A result's pill: done well, not, missed, or still to come. */
-const RESULT_TONE: Record<InterviewRoundResult, StatusTone> = {
-  SCHEDULED: 'info',
-  PASSED: 'success',
-  NOT_PASSED: 'danger',
-  NO_SHOW: 'warning',
-};
 
 /** `Round 2 · Technical`, or only the type for a cancelled round (it has no number). */
 export function roundTitle(round: Pick<InterviewRound, 'number' | 'type'>, t: (key: string, values?: Record<string, string | number>) => string, locale: 'en' | 'ar'): string {
@@ -79,6 +73,7 @@ export function RoundsCard({
   const full = app.rounds.length >= RECRUITMENT_LIMITS.roundsMax;
   // When the page was drawn: a round whose time has passed without a result says so.
   const [now] = useState(() => Date.now());
+  const atInterview = app.stage === ApplicationStage.INTERVIEW;
   return (
     <FactsCard title={t('recruitment.application.rounds.title')} testId="rounds" measure="tight">
       {app.rounds.length === 0 ? (
@@ -88,18 +83,14 @@ export function RoundsCard({
           {app.rounds.map((round) => {
             const title = roundTitle(round, t, locale);
             const cancelled = round.cancelled !== null;
-            const past = round.scheduledAt !== null && new Date(round.scheduledAt).getTime() < now;
+            const status = roundStatus(round, atInterview, now);
             return (
               <li key={round.id} data-testid="round" className="flex flex-col gap-1.5 rounded-xl bg-muted px-3.5 py-2.5">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex min-w-0 flex-col gap-1">
                     <h3 className={cancelled ? 'text-sm font-semibold break-words text-muted-foreground line-through' : 'text-sm font-semibold break-words'}>{title}</h3>
                     <span className="self-start">
-                      {cancelled ? (
-                        <StatusPill tone="neutral">{t('recruitment.application.rounds.cancelled')}</StatusPill>
-                      ) : (
-                        <StatusPill tone={RESULT_TONE[round.result]}>{t(`recruitment.application.rounds.result.${round.result}`)}</StatusPill>
-                      )}
+                      <StatusPill tone={status.tone}>{t(status.key)}</StatusPill>
                     </span>
                   </div>
                   {canWrite && !cancelled ? (
@@ -116,9 +107,6 @@ export function RoundsCard({
                 </div>
                 <dl className="flex flex-col gap-1 text-sm">
                   <dd className="font-semibold">{round.scheduledAt ? formatDateTime(round.scheduledAt, locale) : t('recruitment.application.rounds.noDate')}</dd>
-                  {!cancelled && past && round.result === InterviewRoundResult.SCHEDULED ? (
-                    <dd className="text-xs text-muted-foreground">{t('recruitment.application.rounds.notRecorded')}</dd>
-                  ) : null}
                   {round.place ? (
                     <div className="flex flex-wrap gap-x-1.5">
                       <dt className="text-muted-foreground">{t('recruitment.application.rounds.place')}:</dt>
@@ -128,7 +116,7 @@ export function RoundsCard({
                   {round.interviewers.length ? (
                     <div className="flex flex-wrap gap-x-1.5">
                       <dt className="text-muted-foreground">{t('recruitment.application.rounds.interviewers')}:</dt>
-                      <dd className="break-words">{round.interviewers.map((i) => localName(i, locale) || i.nameEn).join(locale === 'ar' ? '، ' : ', ')}</dd>
+                      <dd className="break-words">{round.interviewers.map((i) => localName(i, locale) || i.nameEn || i.nameAr).join(locale === 'ar' ? '، ' : ', ')}</dd>
                     </div>
                   ) : null}
                   {round.note ? (
@@ -155,8 +143,10 @@ export function RoundsCard({
           <AddIcon />
           {t('recruitment.application.rounds.add')}
         </Button>
-      ) : manage && app.rounds.length > 0 ? (
-        <p className="text-xs text-muted-foreground">{t('recruitment.application.rounds.readOnly')}</p>
+      ) : manage && app.rounds.length > 0 && app.actions.roundsBlocked ? (
+        <p data-testid="rounds-read-only" className="text-xs text-muted-foreground">
+          {t(`recruitment.application.rounds.readOnly.${app.actions.roundsBlocked}`)}
+        </p>
       ) : null}
       {canWrite && full ? <p className="text-xs text-muted-foreground">{t('errors.INTERVIEW_ROUNDS_FULL', { max: RECRUITMENT_LIMITS.roundsMax })}</p> : null}
     </FactsCard>
@@ -193,7 +183,7 @@ export function RoundDialog({
   const pickPeople = can('hr.employees.view');
   const formId = useId();
   const initial = initialRound(round);
-  const initialPeople: Chosen[] = (round?.interviewers ?? []).map((i) => ({ id: i.id, label: employeeLabel(i, locale) }));
+  const initialPeople: Chosen[] = (round?.interviewers ?? []).map((i) => ({ id: i.id, label: interviewerLabel(i, locale) }));
   const schema = z.object({
     typeId: z.string().min(1, t('recruitment.application.rounds.dialog.typeRequired')),
     date: z.string({ error: t('recruitment.application.rounds.dialog.dateRequired') }).min(1, t('recruitment.application.rounds.dialog.dateRequired')),
@@ -502,4 +492,9 @@ function initialRound(round: InterviewRound | null): RoundValues {
   const at: IsoDateTime | null = round?.scheduledAt ?? null;
   const when = at ? schoolDateTimeOf(at) : { date: null, time: '' };
   return { typeId: round?.type?.id ?? '', date: when.date, time: when.time, place: round?.place ?? '', note: round?.note ?? '' };
+}
+
+/** An interviewer in the picker: "EMP-0001 · Hana", or the name alone when the code isn't sent (no `hr.employees.view`). */
+function interviewerLabel(i: InterviewRoundInterviewer, locale: 'en' | 'ar'): string {
+  return i.code ? employeeLabel({ ...i, code: i.code }, locale) : localName(i, locale) || i.nameEn || i.nameAr;
 }

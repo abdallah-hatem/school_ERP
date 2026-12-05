@@ -129,8 +129,12 @@ export interface RoundRowLike extends RoundForRules {
   interviewers: { employee: InterviewRoundInterviewer }[];
 }
 
-/** An application's rounds as its page shows them, numbered (`roundNumbers`), in the order read. */
-export function presentRounds(ordered: readonly RoundRowLike[]): InterviewRound[] {
+/**
+ * An application's rounds as its page shows them, numbered (`roundNumbers`), in the order read.
+ * `seesEmployees` (`hr.employees.view`): without it an interviewer is their display name only — no
+ * employee code (cold review, 2026-12-05).
+ */
+export function presentRounds(ordered: readonly RoundRowLike[], seesEmployees: boolean): InterviewRound[] {
   const numbers = roundNumbers(ordered);
   return ordered.map((r) => ({
     id: r.id,
@@ -138,7 +142,7 @@ export function presentRounds(ordered: readonly RoundRowLike[]): InterviewRound[
     type: r.type,
     scheduledAt: r.scheduledAt ? r.scheduledAt.toISOString() : null,
     place: r.place,
-    interviewers: r.interviewers.map((i) => i.employee),
+    interviewers: r.interviewers.map(({ employee: e }) => ({ id: e.id, code: seesEmployees ? e.code : null, nameEn: e.nameEn, nameAr: e.nameAr })),
     result: r.result,
     note: r.note,
     cancelled: r.cancelledAt ? { by: r.cancelledBy?.name ?? null, at: r.cancelledAt.toISOString() } : null,

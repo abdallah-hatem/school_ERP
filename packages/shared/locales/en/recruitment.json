@@ -568,7 +568,10 @@
       "title": "Interview rounds",
       "empty": "No rounds yet.",
       "emptyManage": "Add the first round: its type, date and time.",
-      "readOnly": "Rounds can be changed only while the application is at Interview.",
+      "readOnly": {
+        "JOB_ARCHIVED": "The job is archived: its rounds can't be changed.",
+        "NOT_AT_INTERVIEW": "Rounds can be changed only while the application is at Interview."
+      },
       "add": "Add round",
       "number": "Round {number}",
       "untyped": "Interview",
@@ -578,7 +581,7 @@
       "note": "Note",
       "cancelledBy": "Cancelled by {name} · {when}",
       "cancelledAt": "Cancelled · {when}",
-      "notRecorded": "Result not recorded",
+      "noResult": "No result recorded",
       "cancelled": "Cancelled",
       "result": {
         "SCHEDULED": "Scheduled",

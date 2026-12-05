@@ -115,11 +115,18 @@ describe('sameIds / movedOrder', () => {
 describe('presentRounds', () => {
   it('numbers them, and says who cancelled and who changed each', () => {
     const at = new Date('2027-03-05T10:00:00Z');
-    const out = presentRounds([
+    const rows = [
       round('a', { cancelledAt: at, cancelledBy: { name: 'Mona' } }),
       round('b', { interviewers: [{ employee: { id: 'e1', code: 'EMP-0001', nameEn: 'Hana', nameAr: 'هناء' } }], updatedBy: null }),
-    ]);
+    ];
+    const out = presentRounds(rows, true);
     expect(out[0]).toMatchObject({ id: 'a', number: null, cancelled: { by: 'Mona', at: at.toISOString() } });
-    expect(out[1]).toMatchObject({ id: 'b', number: 1, cancelled: null, updated: { by: null }, interviewers: [{ id: 'e1' }] });
+    expect(out[1]).toMatchObject({ id: 'b', number: 1, cancelled: null, updated: { by: null } });
+    expect(out[1].interviewers).toEqual([{ id: 'e1', code: 'EMP-0001', nameEn: 'Hana', nameAr: 'هناء' }]);
+  });
+
+  it('without hr.employees.view an interviewer is the display name only: no employee code (cold review)', () => {
+    const rows = [round('b', { interviewers: [{ employee: { id: 'e1', code: 'EMP-0001', nameEn: 'Hana', nameAr: 'هناء' } }] })];
+    expect(presentRounds(rows, false)[0].interviewers).toEqual([{ id: 'e1', code: null, nameEn: 'Hana', nameAr: 'هناء' }]);
   });
 });

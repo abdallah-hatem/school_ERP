@@ -70,7 +70,7 @@ function hired(overrides: Partial<Application> = {}): Application {
   return application({
     stage: ApplicationStage.HIRED,
     decidedAt: '2027-02-10T08:00:00.000Z',
-    actions: { moves: [ApplicationStage.OFFER], reject: false, withdraw: false, reopen: false, deleteNow: false, createEmployee: true, rounds: false },
+    actions: { moves: [ApplicationStage.OFFER], reject: false, withdraw: false, reopen: false, deleteNow: false, createEmployee: true, rounds: false, roundsBlocked: 'NOT_AT_INTERVIEW' },
     ...overrides,
   });
 }
@@ -80,7 +80,7 @@ function linked(employee = MONA, overrides: Partial<Application> = {}): Applicat
   return hired({
     employeeId: employee.id,
     employee,
-    actions: { moves: [], reject: false, withdraw: false, reopen: false, deleteNow: false, createEmployee: false, rounds: false },
+    actions: { moves: [], reject: false, withdraw: false, reopen: false, deleteNow: false, createEmployee: false, rounds: false, roundsBlocked: 'NOT_AT_INTERVIEW' },
     ...overrides,
   });
 }
@@ -154,7 +154,7 @@ describe('Hired → employee — Create employee record: who sees it', () => {
     renderPage(
       hired({
         job: { ...application().job, status: JobStatus.ARCHIVED },
-        actions: { moves: [], reject: false, withdraw: false, reopen: false, deleteNow: false, createEmployee: false, rounds: false },
+        actions: { moves: [], reject: false, withdraw: false, reopen: false, deleteNow: false, createEmployee: false, rounds: false, roundsBlocked: 'NOT_AT_INTERVIEW' },
       }),
     );
     expect(createLink()).toBeNull();

@@ -407,7 +407,7 @@ describe('Recruitment applications — the pipeline (e2e)', () => {
         expect(res.body.error).toBe(ErrorCode.JOB_ARCHIVED);
       }
       // Read-only except Delete now (a privacy request is honoured on any job).
-      expect((await detail(id)).actions).toEqual({ moves: [], reject: false, withdraw: false, reopen: false, deleteNow: true, createEmployee: false, rounds: false });
+      expect((await detail(id)).actions).toEqual({ moves: [], reject: false, withdraw: false, reopen: false, deleteNow: true, createEmployee: false, rounds: false, roundsBlocked: 'JOB_ARCHIVED' });
     });
 
     it('G-1 / E6 — Delete now on an archived job succeeds and is audited; every other write there stays 409 JOB_ARCHIVED', async () => {

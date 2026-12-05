@@ -119,7 +119,8 @@ export class ApplicationsService {
     const own = await this.access.ownContact();
     if (isOwnApplication(own, row)) throw new NotFoundException();
     const others = row.deletedAt ? [] : await this.repository.others(row, scope, own);
-    return this.present(row, others, await this.rounds.ofApplication(row.id));
+    const seesEmployees = await this.access.holds('hr.employees.view');
+    return this.present(row, others, await this.rounds.ofApplication(row.id), seesEmployees);
   }
 
   private async page(query: AllApplicationsQueryParsed): Promise<ApplicationsPage> {
@@ -136,7 +137,9 @@ export class ApplicationsService {
     const interviewing = rows.filter((r) => r.stage === ApplicationStage.INTERVIEW).map((r) => r.id);
     const rounds = new Map<string, RoundRow[]>();
     for (const round of await this.rounds.ofApplications(interviewing)) {
-      rounds.set(round.applicationId, [...(rounds.get(round.applicationId) ?? []), round]);
+      const list = rounds.get(round.applicationId);
+      if (list) list.push(round);
+      else rounds.set(round.applicationId, [round]);
     }
     return {
       items: rows.map((r) => listItem(r, stars.get(r.id) ?? [], rounds.get(r.id) ?? [])),
@@ -147,7 +150,7 @@ export class ApplicationsService {
     };
   }
 
-  private present(row: ApplicationRow, others: readonly ApplicationListRow[], rounds: readonly RoundRow[]): Application {
+  private present(row: ApplicationRow, others: readonly ApplicationListRow[], rounds: readonly RoundRow[], seesEmployees: boolean): Application {
     const stars = row.ratings.map((r) => r.stars);
     const me = this.access.actorId();
     const answers = [...row.answers].sort(
@@ -163,7 +166,7 @@ export class ApplicationsService {
       privacyNoticeVersion: row.privacyNoticeVersion,
       rejectionReason: row.rejectionReason,
       rejectionNote: row.rejectionNote,
-      rounds: presentRounds(rounds),
+      rounds: presentRounds(rounds, seesEmployees),
       employeeId: row.employeeId,
       employee: row.employee
         ? {

@@ -183,9 +183,13 @@ export interface InterviewRoundSummary {
 }
 
 /** A staff member on a round (HR's employee, read only). */
+/**
+ * An interviewer as the round shows them. Without `hr.employees.view` the caller gets the display
+ * name only: `code` is null (cold review, 2026-12-05). The id stays, so an edit keeps them.
+ */
 export interface InterviewRoundInterviewer {
   id: Uuid;
-  code: string;
+  code: string | null;
   nameEn: string;
   nameAr: string;
 }
@@ -278,7 +282,14 @@ export interface ApplicationActions {
    * an archived job (owner, 2026-12-05). The screen also needs `recruitment.applications.manage`.
    */
   rounds: boolean;
+  /**
+   * Why rounds can't be changed now (null when they can, and for a deleted application): the job is
+   * archived, or the application isn't at Interview. The screen says that reason.
+   */
+  roundsBlocked: RoundsBlockedReason | null;
 }
+
+export type RoundsBlockedReason = 'JOB_ARCHIVED' | 'NOT_AT_INTERVIEW';
 
 /** One application with everything its page shows (`GET /recruitment/applications/:id`). */
 export interface Application extends ApplicationListItem {

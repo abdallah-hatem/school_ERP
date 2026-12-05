@@ -128,6 +128,7 @@
   "INTERVIEW_ROUND_CHANGED": "{by} changed this round since you opened it. Reload to see it.",
   "INTERVIEW_ROUND_CANCELLED": "This round was cancelled, so it can’t be changed.",
   "INTERVIEW_ROUNDS_FULL": "An application can have at most {max} rounds.",
+  "INTERVIEWER_NOT_AVAILABLE": "That staff member can't be picked as an interviewer. Choose someone from your staff list.",
   "AUDIT_NOT_RECORDED": "The change could not be recorded in the activity log, so it was not saved. Please try again.",
   "LAST_SYSTEM_ADMIN": "This is the last active System admin. Give the role to another user first.",
   "EMAIL_TAKEN": "Another user already has this email.",

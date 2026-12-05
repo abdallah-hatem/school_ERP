@@ -149,8 +149,9 @@ export function decidedAtAfter(from: ApplicationStage, to: ApplicationStage, now
 export function availableActions(row: PipelineRow & { deleted: boolean; jobArchived: boolean }): ApplicationActions {
   const decided = isDecisionLeft(row.stage);
   const none = { moves: [], reject: false, withdraw: false, reopen: false, createEmployee: false, rounds: false };
-  if (row.deleted) return { ...none, deleteNow: false };
-  if (row.jobArchived) return { ...none, deleteNow: decided };
+  if (row.deleted) return { ...none, deleteNow: false, roundsBlocked: null };
+  if (row.jobArchived) return { ...none, deleteNow: decided, roundsBlocked: 'JOB_ARCHIVED' };
+  const atInterview = row.stage === ApplicationStage.INTERVIEW;
   return {
     moves: MOVES[row.stage].filter((to) => !(row.stage === ApplicationStage.HIRED && to === ApplicationStage.OFFER && row.hasEmployee)),
     reject: canDecideFrom(row.stage),
@@ -159,7 +160,8 @@ export function availableActions(row: PipelineRow & { deleted: boolean; jobArchi
     deleteNow: decided,
     createEmployee: createEmployeeOutcome(row).kind === 'apply',
     // Rounds change only at Interview (owner, 2026-12-05).
-    rounds: row.stage === ApplicationStage.INTERVIEW,
+    rounds: atInterview,
+    roundsBlocked: atInterview ? null : 'NOT_AT_INTERVIEW',
   };
 }
 

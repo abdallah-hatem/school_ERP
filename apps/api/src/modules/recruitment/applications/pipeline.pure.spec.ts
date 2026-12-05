@@ -153,6 +153,7 @@ describe('the actions an application page offers', () => {
       deleteNow: false,
       createEmployee: false,
       rounds: false,
+      roundsBlocked: 'NOT_AT_INTERVIEW',
     });
     expect(availableActions({ ...row(S.REJECTED, { decidedFromStage: S.NEW }), ...base })).toEqual({
       moves: [],
@@ -162,6 +163,7 @@ describe('the actions an application page offers', () => {
       deleteNow: true,
       createEmployee: false,
       rounds: false,
+      roundsBlocked: 'NOT_AT_INTERVIEW',
     });
   });
 
@@ -189,8 +191,16 @@ describe('the actions an application page offers', () => {
     expect(availableActions({ ...row(S.INTERVIEW), deleted: true, jobArchived: false }).rounds).toBe(false);
   });
 
+  it('the reason rounds can\'t change: the job archived first, else not at Interview; none when they can (cold review)', () => {
+    expect(availableActions({ ...row(S.INTERVIEW), ...base }).roundsBlocked).toBeNull();
+    expect(availableActions({ ...row(S.OFFER), ...base }).roundsBlocked).toBe('NOT_AT_INTERVIEW');
+    expect(availableActions({ ...row(S.INTERVIEW), deleted: false, jobArchived: true }).roundsBlocked).toBe('JOB_ARCHIVED');
+    expect(availableActions({ ...row(S.OFFER), deleted: false, jobArchived: true }).roundsBlocked).toBe('JOB_ARCHIVED');
+    expect(availableActions({ ...row(S.INTERVIEW), deleted: true, jobArchived: false }).roundsBlocked).toBeNull();
+  });
+
   it('E29 — a deleted application offers nothing', () => {
-    const none = { moves: [], reject: false, withdraw: false, reopen: false, deleteNow: false, createEmployee: false, rounds: false };
+    const none = { moves: [], reject: false, withdraw: false, reopen: false, deleteNow: false, createEmployee: false, rounds: false, roundsBlocked: null };
     expect(availableActions({ ...row(S.REJECTED), deleted: true, jobArchived: false })).toEqual(none);
   });
 
@@ -203,6 +213,7 @@ describe('the actions an application page offers', () => {
       deleteNow: true,
       createEmployee: false,
       rounds: false,
+      roundsBlocked: 'JOB_ARCHIVED',
     });
     expect(availableActions({ ...row(S.HIRED, { hasEmployee: true }), deleted: false, jobArchived: true }).deleteNow).toBe(false);
   });
