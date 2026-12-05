@@ -474,15 +474,6 @@ export class PayrollRunsRepository extends BaseRepository<
     });
   }
 
-  /** The employees that have a line in the run (all lines, whatever the screen's filters). */
-  async lineEmployeeIds(runId: string): Promise<Set<string>> {
-    const rows = await this.db.payrollLine.findMany({
-      where: { runId },
-      select: { employeeId: true },
-    });
-    return new Set(rows.map((r) => r.employeeId));
-  }
-
   /** One employee's lines across runs, newest month first (one query + one count). */
   async listEmployeeLines(
     employeeId: string,
@@ -520,6 +511,32 @@ export class PayrollRunsRepository extends BaseRepository<
   ): Promise<AdjustmentRow[]> {
     return this.db.payrollAdjustment.findMany({
       where: { runId, employee: scope, ...(employeeId ? { employeeId } : {}) },
+      select: ADJUSTMENT_SELECT,
+      orderBy: { createdAt: 'asc' },
+    });
+  }
+
+  /** The run's adjustments of `employeeIds` (a page of lines), of the employees in `scope`, oldest first. */
+  findAdjustmentsOf(
+    runId: string,
+    employeeIds: readonly string[],
+    scope: Prisma.EmployeeWhereInput = {},
+  ): Promise<AdjustmentRow[]> {
+    if (!employeeIds.length) return Promise.resolve([]);
+    return this.db.payrollAdjustment.findMany({
+      where: { runId, employeeId: { in: [...employeeIds] }, employee: scope },
+      select: ADJUSTMENT_SELECT,
+      orderBy: { createdAt: 'asc' },
+    });
+  }
+
+  /**
+   * The run's adjustments, of the employees in `scope`, whose employee has no line in the run
+   * (deactivated, removed on recalculation) — kept on record, not counted. Oldest first.
+   */
+  findNotAppliedAdjustments(runId: string, scope: Prisma.EmployeeWhereInput = {}): Promise<AdjustmentRow[]> {
+    return this.db.payrollAdjustment.findMany({
+      where: { runId, employee: { AND: [scope, { payrollLines: { none: { runId } } }] } },
       select: ADJUSTMENT_SELECT,
       orderBy: { createdAt: 'asc' },
     });

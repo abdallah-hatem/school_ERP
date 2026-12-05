@@ -176,7 +176,7 @@ export function DocumentEditor({
         <div
           data-skeleton-block="editor-canvas"
           data-skeleton-measure="width"
-          className={cn('min-w-0 flex-1', reflow ? 'p-3' : 'overflow-x-auto bg-muted px-2 py-3 sm:px-8 sm:py-6')}
+          className={cn('min-w-0 flex-1', reflow ? 'p-3' : 'scrollbar-clean overflow-x-auto bg-muted px-2 py-3 sm:px-8 sm:py-6')}
         >
           <div
             className={cn(

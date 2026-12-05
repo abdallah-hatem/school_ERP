@@ -240,7 +240,9 @@ describe('HR audit wiring — lateness and payroll (T29, e2e)', () => {
     expect(field(add, 'amount')?.after).toBe(25_000);
     expect(field(add, 'reason')?.after).toBe('Exam supervision');
 
-    const adjustment = added.adjustments.find((a) => a.employeeId === emp.id)!;
+    // The write answers page 1 of the lines; read the run back with every line to find emp's.
+    const full = (await http(app).get(`/hr/payroll-runs/${added.id}`).query({ limit: '500' }).expect(200)).body.data as PayrollRun;
+    const adjustment = full.lines.find((l) => l.employeeId === emp.id)!.adjustments[0];
     await http(app).delete(`/hr/payroll-runs/${run.id}/adjustments/${adjustment.id}`).expect(200);
     const [remove] = await entries('hr.payroll.adjustment_remove');
     expect(field(remove, 'amount')).toMatchObject({ before: 25_000, after: null });

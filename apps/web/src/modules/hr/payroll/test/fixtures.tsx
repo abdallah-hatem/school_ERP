@@ -3,8 +3,8 @@ import {
   SETTING_DEFAULTS,
   type PayrollRunRules,
   type PayrollAdjustment,
-  type PayrollLine,
   type PayrollRun,
+  type PayrollRunLine,
   type PayrollRunSummary,
   type Payslip,
 } from '@school-erp/shared';
@@ -19,9 +19,10 @@ import { ACTION } from '@/test/penalty-actions';
 
 export const RUN_ID = '11111111-1111-4111-8111-111111111111';
 
+/** A run's line; its adjustments (as the API groups them onto it) default to none. */
 export function line(
-  overrides: Partial<PayrollLine> & Pick<PayrollLine, 'id' | 'employeeId' | 'nameEn' | 'nameAr'>,
-): PayrollLine {
+  overrides: Partial<PayrollRunLine> & Pick<PayrollRunLine, 'id' | 'employeeId' | 'nameEn' | 'nameAr'>,
+): PayrollRunLine {
   return {
     employeeCode: 'EMP-0001',
     nationalId: '29001011234567',
@@ -43,6 +44,7 @@ export function line(
     net: 1_400_000,
     flags: [],
     salaryVisible: true,
+    adjustments: [],
     ...overrides,
   };
 }
@@ -80,6 +82,11 @@ export const ADJ_MONA: PayrollAdjustment = {
   salaryVisible: true,
 };
 
+/** `l` with these adjustments on it, as the API sends a line with adjustments. */
+export function withAdjustments(l: PayrollRunLine, adjustments: PayrollAdjustment[]): PayrollRunLine {
+  return { ...l, adjustments };
+}
+
 export function run(overrides: Partial<PayrollRun> = {}): PayrollRun {
   const lines = overrides.lines ?? [MONA, SALMA];
   return {
@@ -100,7 +107,7 @@ export function run(overrides: Partial<PayrollRun> = {}): PayrollRun {
       flagged: lines.filter((l) => l.flags.length > 0).length,
     },
     salaryVisible: true,
-    adjustments: [],
+    notAppliedAdjustments: [],
     pendingPenalties: lines.filter((l) => l.flags.includes('PENDING_PENALTIES')).length,
     calculatedAt: '2026-11-18T08:00:00.000Z',
     rulesChanged: false,

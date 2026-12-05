@@ -1,6 +1,7 @@
 import { test, type Page } from '@playwright/test';
 
 import { expectPointerCursors, takeCursorFindings, watchCursors } from './cursor';
+import { expectNoRawKeys } from './raw-keys';
 
 /*
  * A page streams in: the server sends the shell with a fallback, then each finished Suspense
@@ -52,10 +53,12 @@ type Goto = Page['goto'];
 
 /**
  * Every `page.goto` in this spec file (any page a test opens, in any of its contexts) waits for
- * `streamSettled` after the navigation, then checks that every clickable element shows the right
- * cursor (`./cursor.ts`). Each context also gets the in-page cursor watcher (client navigations,
- * dialogs and menus opening, rows arriving later), whose findings fail the test at its end. The
- * `goto` wrapper is installed for each test and removed after it. The file's longest stream wait is
+ * `streamSettled` after the navigation, then checks that no raw translation key shows
+ * (`./raw-keys.ts`) and that every clickable element shows the right cursor (`./cursor.ts`).
+ * Each context also gets the in-page cursor watcher (client navigations, dialogs and menus
+ * opening, rows arriving later), whose findings fail the test at its end, and the screen a test
+ * ends on is checked for raw keys again (after its clicks and client navigations). The `goto`
+ * wrapper is installed for each test and removed after it. The file's longest stream wait is
  * logged at the end (`[stream-settled]`).
  */
 export function settleStreams(): void {
@@ -69,6 +72,7 @@ export function settleStreams(): void {
       await watchCursors(this.context());
       const response = await original.apply(this, args);
       await streamSettled(this);
+      await expectNoRawKeys(this);
       await expectPointerCursors(this);
       return response;
     } as Goto;
@@ -76,9 +80,11 @@ export function settleStreams(): void {
       proto.goto = original;
     };
   });
-  test.afterEach(async ({ page }) => {
+  test.afterEach(async ({ page }, info) => {
     restore?.();
     restore = undefined;
+    // The screen the test ends on (after clicks, dialogs, client navigations) shows no raw key.
+    if (!page.isClosed() && info.status === info.expectedStatus) await expectNoRawKeys(page);
     // Let a pending in-page scan (debounced after the last change) report before judging.
     if (!page.isClosed()) await page.waitForTimeout(600).catch(() => undefined);
     const found = [...new Set(takeCursorFindings())];

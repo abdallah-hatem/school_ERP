@@ -61,6 +61,9 @@ export interface JobFormProps {
   publishFailed?: string;
 }
 
+/** The two languages a job is written in, English first. */
+const LANGS = ['en', 'ar'] as const;
+
 /**
  * New job and Edit job (plan T10, spec → Job post, F1). A new job or a draft saves as a draft
  * (incomplete is fine) or publishes — publishing first checks what the website needs and shows
@@ -427,7 +430,7 @@ export function JobForm({ basePath, job, today, header, skeleton, publishFailed 
               className="grid gap-4 rounded-2xl border border-border bg-muted p-4 sm:col-span-2 sm:grid-cols-2"
             >
               <h3 className="text-sm font-bold sm:col-span-2">{t('recruitment.jobs.form.preview.label')}</h3>
-              {(['en', 'ar'] as const).map((lang, i) => (
+              {LANGS.map((lang, i) => (
                 <div key={lang} className="flex flex-col gap-3">
                   <h4 className="text-xs font-bold text-muted-foreground uppercase">{t('recruitment.jobs.form.preview.description')}</h4>
                   <JobTextPreview text={texts[i] ?? ''} lang={lang} />

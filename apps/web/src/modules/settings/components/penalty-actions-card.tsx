@@ -67,7 +67,7 @@ export function PenaltyActionsCard({ onChanged }: { onChanged?: () => void }) {
   const [hiding, setHiding] = useState<PenaltyActionItem | null>(null);
   const [toggling, setToggling] = useState<string | null>(null);
   const total = list.meta?.total ?? 0;
-  const copy = (key: string, values?: Record<string, string | number>) => t(`settings.penaltyActions.${key}`, values);
+  const tc = (key: string, values?: Record<string, string | number>) => t(`settings.penaltyActions.${key}`, values);
 
   function setQuery(change: (q: URLSearchParams) => void) {
     const query = new URLSearchParams(params?.toString() ?? '');
@@ -111,7 +111,7 @@ export function PenaltyActionsCard({ onChanged }: { onChanged?: () => void }) {
   const columns: DataTableColumn<PenaltyActionItem>[] = [
     {
       id: 'name',
-      header: copy('name'),
+      header: tc('name'),
       card: 'title',
       skeleton: (
         // The loaded cell's lines exactly: the same gap, and in Arabic the other name is the Latin
@@ -130,16 +130,16 @@ export function PenaltyActionsCard({ onChanged }: { onChanged?: () => void }) {
     },
     {
       id: 'effect',
-      header: copy('effect'),
+      header: tc('effect'),
       skeleton: <SkeletonText width="w-40" />,
       cell: (item) => <span className="break-words">{effectName(t, item)}</span>,
     },
     {
       id: 'usedOn',
-      header: copy('usedOn'),
+      header: tc('usedOn'),
       className: 'w-32',
       skeleton: <SkeletonText width="w-24" figures />,
-      cell: (item) => <span className="tabular">{copy('usedOnCount', { count: formatCount(item.levelsUsing) })}</span>,
+      cell: (item) => <span className="tabular">{tc('usedOnCount', { count: formatCount(item.levelsUsing) })}</span>,
     },
     {
       id: 'status',
@@ -180,22 +180,22 @@ export function PenaltyActionsCard({ onChanged }: { onChanged?: () => void }) {
       <div data-skeleton-block="actions-show-hidden" className="flex items-center gap-2">
         <Switch id={showHiddenId} checked={showHidden} onCheckedChange={setShowHidden} disabled={!list.data} />
         <Label htmlFor={showHiddenId} className={cn('text-sm', list.data ? 'cursor-pointer' : 'cursor-not-allowed')}>
-          {copy('showHidden')}
+          {tc('showHidden')}
         </Label>
       </div>
       {canManage ? (
         <Button variant="primary" onClick={() => setAdding(true)} disabled={!list.data}>
           <AddIcon />
-          {copy('add')}
+          {tc('add')}
         </Button>
       ) : null}
     </>
   );
 
   return (
-    <SectionPanel part="actions" title={copy('title')} description={copy('description')} actions={actions}>
+    <SectionPanel part="actions" title={tc('title')} description={tc('description')} actions={actions}>
       <DataTable
-        label={copy('title')}
+        label={tc('title')}
         columns={columns}
         rows={list.data}
         getRowId={(item) => item.id}
@@ -203,7 +203,7 @@ export function PenaltyActionsCard({ onChanged }: { onChanged?: () => void }) {
         error={list.error}
         onRetry={list.retry}
         retrying={list.retrying}
-        empty={<EmptyState title={copy('emptyTitle')} description={showHidden ? copy('emptyBody') : copy('emptyHiddenBody')} />}
+        empty={<EmptyState title={tc('emptyTitle')} description={showHidden ? tc('emptyBody') : tc('emptyHiddenBody')} />}
         refreshing={list.refreshing}
         pagination={{ page: list.meta?.page ?? page, limit, total, onPageChange: setPage }}
       />
@@ -213,14 +213,14 @@ export function PenaltyActionsCard({ onChanged }: { onChanged?: () => void }) {
           key={renaming.id}
           open
           onOpenChange={(open) => !open && setRenaming(null)}
-          title={copy('renameTitle', { name: localName(renaming, locale) })}
+          title={tc('renameTitle', { name: localName(renaming, locale) })}
           max="list"
           initial={{ nameEn: renaming.nameEn, nameAr: renaming.nameAr }}
-          placeholders={{ en: copy('placeholderEn'), ar: copy('placeholderAr') }}
+          placeholders={{ en: tc('placeholderEn'), ar: tc('placeholderAr') }}
           submitLabel={t('common.actions.save')}
           extra={
             <p className="rounded-xl bg-muted px-3 py-2 text-sm text-muted-foreground">
-              {copy('effectReadOnly', { effect: effectName(t, renaming) })}
+              {tc('effectReadOnly', { effect: effectName(t, renaming) })}
             </p>
           }
           onSubmit={rename}
@@ -229,17 +229,17 @@ export function PenaltyActionsCard({ onChanged }: { onChanged?: () => void }) {
       <ConfirmDialog
         open={hiding !== null}
         onOpenChange={(o) => !o && setHiding(null)}
-        title={copy('hideTitle', { name: hiding ? localName(hiding, locale) : '' })}
+        title={tc('hideTitle', { name: hiding ? localName(hiding, locale) : '' })}
         description={
           [
             hiding && hiding.levelsUsing > 0
-            ? copy('hideBody', {
-                levels: copy('hideLevels', { count: formatCount(hiding.levelsUsing) }),
-                violations: copy('hideViolations', { count: formatCount(hiding.violationsUsing) }),
+            ? tc('hideBody', {
+                levels: tc('hideLevels', { count: formatCount(hiding.levelsUsing) }),
+                violations: tc('hideViolations', { count: formatCount(hiding.violationsUsing) }),
               })
-            : copy('hideBodyUnused'),
+            : tc('hideBodyUnused'),
             // Retired violations still holding it, said apart (owner Q19).
-            hiding && hiding.retiredViolationsUsing > 0 ? copy('hideRetired', { count: formatCount(hiding.retiredViolationsUsing) }) : '',
+            hiding && hiding.retiredViolationsUsing > 0 ? tc('hideRetired', { count: formatCount(hiding.retiredViolationsUsing) }) : '',
           ]
             .join(' ')
             .trim()
@@ -259,7 +259,7 @@ export function PenaltyActionsCard({ onChanged }: { onChanged?: () => void }) {
  */
 export function AddActionDialog({ onClose, onAdded }: { onClose: () => void; onAdded: () => void }) {
   const { t } = useTranslation();
-  const copy = (key: string) => t(`settings.penaltyActions.${key}`);
+  const tc = (key: string) => t(`settings.penaltyActions.${key}`);
   const formId = useId();
   const [nameEn, setNameEn] = useState('');
   const [nameAr, setNameAr] = useState('');
@@ -293,7 +293,7 @@ export function AddActionDialog({ onClose, onAdded }: { onClose: () => void; onA
     <Dialog open onOpenChange={(open) => !open && !saving && onClose()}>
       <DialogContent
         size="md"
-        title={copy('addTitle')}
+        title={tc('addTitle')}
         footer={
           <>
             <DialogClose asChild>
@@ -315,10 +315,10 @@ export function AddActionDialog({ onClose, onAdded }: { onClose: () => void; onA
             void submit();
           }}
         >
-          <NameInput label={t('settings.names.nameEn')} value={nameEn} onChange={setNameEn} dir="ltr" placeholder={copy('placeholderEn')} />
-          <NameInput label={t('settings.names.nameAr')} value={nameAr} onChange={setNameAr} dir="rtl" placeholder={copy('placeholderAr')} />
+          <NameInput label={t('settings.names.nameEn')} value={nameEn} onChange={setNameEn} dir="ltr" placeholder={tc('placeholderEn')} />
+          <NameInput label={t('settings.names.nameAr')} value={nameAr} onChange={setNameAr} dir="rtl" placeholder={tc('placeholderAr')} />
           <RadioCards
-            legend={copy('effectLabel')}
+            legend={tc('effectLabel')}
             name="effect"
             value={effect}
             onChange={(v) => setEffect(v as PenaltyEffect)}
@@ -326,14 +326,14 @@ export function AddActionDialog({ onClose, onAdded }: { onClose: () => void; onA
           />
           {effect === PenaltyEffect.DEDUCT_PERCENT ? (
             <RadioCards
-              legend={copy('baseLabel')}
+              legend={tc('baseLabel')}
               name="percentBase"
               value={base}
               onChange={(v) => setBase(v as PenaltySalaryBase)}
               options={PENALTY_SALARY_BASES.map((b) => ({ value: b, label: t(`settings.penaltyActions.base.${b}`) }))}
             />
           ) : null}
-          <p className="text-xs text-muted-foreground">{copy('effectLocked')}</p>
+          <p className="text-xs text-muted-foreground">{tc('effectLocked')}</p>
         </form>
       </DialogContent>
     </Dialog>

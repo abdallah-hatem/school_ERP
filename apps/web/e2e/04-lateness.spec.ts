@@ -24,6 +24,7 @@ async function findRow(page: Page, row: LatenessRow) {
 }
 
 test('lateness: minutes for two employees → days shown → saved → kept after a reload', async ({ page }, info) => {
+  // eslint-disable-next-line local/e2e-explicit-month -- 05-payroll runs this month's payroll on these minutes (its grace change moves their days)
   const month = currentMonth();
   const api = await Api.asAdmin();
   const [sheet, settings] = await Promise.all([
@@ -37,7 +38,7 @@ test('lateness: minutes for two employees → days shown → saved → kept afte
   const entries = rows.map((row, i) => ({ row, minutes: MINUTES[i] ?? 0 }));
 
   await signIn(page, 'en');
-  await page.goto('/en/lateness');
+  await page.goto(`/en/lateness?month=${month}`);
   await expect(page.getByRole('heading', { level: 1, name: t('en', 'lateness.title') })).toBeVisible();
 
   for (const { row, minutes } of entries) {

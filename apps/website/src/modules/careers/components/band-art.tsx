@@ -18,8 +18,7 @@ export function BandArt({ school }: { school: Pick<SchoolProfile, 'logoUrl'> }) 
       className="border-gold me-[30px] grid size-[220px] place-items-center justify-self-end rounded-full border p-2.5 max-md:absolute max-md:end-3 max-md:top-5 max-md:me-0 max-md:size-[92px] max-md:p-1 max-md:opacity-70"
     >
       <div className="bg-card grid size-full place-items-center rounded-full p-8 max-md:p-3">
-        {/* The school's logo from this origin at its versioned address; no optimiser. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {/* eslint-disable-next-line @next/next/no-img-element -- The school's logo from this origin at its versioned address; no optimiser. */}
         <img src={school.logoUrl} alt="" width={140} height={140} className="size-full object-contain" />
       </div>
     </div>

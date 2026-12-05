@@ -48,7 +48,6 @@ export function useRevealTopOnChange(
     last.current = key;
     revealTop(ref.current);
     if (ref.current) after?.(ref.current);
-    // `after` is a fresh closure each render; only a change of `key` should run this.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `after` is a fresh closure each render; only a change of `key` should run this.
   }, [key, ref]);
 }

@@ -178,12 +178,12 @@ function toSignedCopyFile(row: ContractFileRow): ContractSignedCopy['files'][num
  */
 export function uploadedName(original: string | undefined, type: string): string {
   let name = original ?? '';
-  // eslint-disable-next-line no-control-regex
+  // eslint-disable-next-line no-control-regex -- the Latin-1 range, control characters included, marks a name read as Latin-1
   if (/^[\u0000-ÿ]*$/.test(name)) {
     const utf8 = Buffer.from(name, 'latin1').toString('utf8');
     if (!utf8.includes('�')) name = utf8;
   }
-  // eslint-disable-next-line no-control-regex
+  // eslint-disable-next-line no-control-regex -- strips control characters from an uploaded file name
   name = (name.split(/[\\/]/).pop() ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim();
   return name ? name.slice(0, 200) : `page.${type}`;
 }

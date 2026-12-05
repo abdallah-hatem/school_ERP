@@ -485,6 +485,9 @@ function DeductionsSnapshot({ parts }: { parts: AnalyticsDeductionPart[] }) {
   );
 }
 
+/** The deduction kinds, in the order the chart stacks them. */
+const DEDUCTION_KINDS = ['insurance', 'incomeTax', 'penalties'] as const;
+
 function DeductionTrend({ rows, locale }: { rows: NonNullable<HrDashboardAnalytics['deductionTrend']>; locale: Locale }) {
   const { t } = useTranslation();
   // The track's full width: a little above the largest share, so the bars compare.
@@ -499,7 +502,7 @@ function DeductionTrend({ rows, locale }: { rows: NonNullable<HrDashboardAnalyti
         >
           <span className={cn('font-semibold', i === 0 ? 'text-foreground' : 'text-muted-foreground')}>{formatMonthShort(r.month, locale)}</span>
           <span className="flex h-2 gap-0.5 overflow-hidden rounded-full bg-muted">
-            {(['insurance', 'incomeTax', 'penalties'] as const).map((k) =>
+            {DEDUCTION_KINDS.map((k) =>
               r[k] > 0 ? (
                 <span key={k} className="h-full" style={{ width: `${((r[k] / scale) * 100).toFixed(2)}%`, background: PART_COLOR[k] }} />
               ) : null,

@@ -1,3 +1,4 @@
+import { fallbackText } from '@/lib/fallback-text';
 import type { ApiResult } from '@/lib/types';
 
 /*
@@ -14,7 +15,7 @@ export async function uploadFile<T>(url: string, file: File): Promise<ApiResult<
   try {
     res = await fetch(url, { method: 'POST', body: form, credentials: 'same-origin' });
   } catch (err) {
-    return { success: false, status: 0, message: err instanceof Error ? err.message : 'Network error', data: null, networkError: true };
+    return { success: false, status: 0, message: fallbackText('NETWORK_ERROR'), data: null, networkError: true };
   }
   const body: unknown = await res.json().catch(() => null);
   const merge: Record<string, unknown> = typeof body === 'object' && body !== null && !Array.isArray(body) ? (body as Record<string, unknown>) : { data: body };

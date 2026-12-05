@@ -12,7 +12,7 @@ vi.mock('next/image', () => ({
   default: (props: ImgHTMLAttributes<HTMLImageElement> & { unoptimized?: boolean }) => {
     const rest = { ...props };
     delete rest.unoptimized;
-    // eslint-disable-next-line @next/next/no-img-element
+    // eslint-disable-next-line @next/next/no-img-element -- A plain image in tests (next/image needs its loader).
     return <img alt={props.alt} {...rest} />;
   },
 }));

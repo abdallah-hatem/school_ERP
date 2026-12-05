@@ -49,6 +49,9 @@ export function Fact({ label, wide = false, children }: { label: string; wide?: 
   );
 }
 
+/** The two languages a job is written in, English first. */
+const LANGS = ['en', 'ar'] as const;
+
 /**
  * A job's Details tab (plan T11): everything the job says, as the form has it — its fields, both
  * languages' description and requirements as the website shows them, its questions (locked once it
@@ -101,7 +104,7 @@ export function JobDetails({ job }: { job: Job }) {
 
       <FactsCard title={t('recruitment.jobPage.details.texts')}>
         <div className="grid gap-4 lg:grid-cols-2">
-          {(['en', 'ar'] as const).map((lang) => (
+          {LANGS.map((lang) => (
             <div key={lang} className="flex min-w-0 flex-col gap-3 rounded-xl bg-muted px-4 py-3.5">
               <h3 className="text-sm font-bold text-muted-foreground">
                 {t(lang === 'en' ? 'recruitment.jobPage.details.inEnglish' : 'recruitment.jobPage.details.inArabic')}

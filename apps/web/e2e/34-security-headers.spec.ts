@@ -13,7 +13,8 @@ settleStreams();
  */
 
 const locale = 'en' as const;
-const SCREENS = ['', '/employees', '/penalties', '/payroll', '/settings', '/activity'] as const;
+// A fixed past month: this checks the page's headers and console, not its rows.
+const SCREENS = ['', '/employees', '/penalties?month=2026-11', '/payroll', '/settings', '/activity'] as const;
 
 interface Problems {
   violations: string[];

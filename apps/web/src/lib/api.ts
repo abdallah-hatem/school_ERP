@@ -13,6 +13,7 @@ import {
 import { carriesSession, withCachePolicy } from '@/lib/fetch-cache';
 import { expireTags } from '@/lib/revalidate';
 import { clientAddressHeaders } from '@/lib/security-headers';
+import { fallbackText } from '@/lib/fallback-text';
 import type { ApiResult, DownloadedFile } from '@/lib/types';
 import { LOCALE_COOKIE, requestLocale } from '@/shared/lib/i18n';
 
@@ -209,11 +210,8 @@ async function executeRequest<T>(
         redirect(`/api/auth/refresh?next=${encodeURIComponent(pathname)}`);
       }
 
-      // Runs where t() is unavailable — the one deliberate hardcoded EN/AR pair (skill note).
-      const fallbackMessage =
-        headers['Accept-Language'] === 'en'
-          ? 'Your session has expired, please log in again'
-          : 'انتهت صلاحية الجلسة، يرجى تسجيل الدخول مرة أخرى';
+      // Runs where t() is unavailable: the locale files' text, by the request's language.
+      const fallbackMessage = fallbackText('INVALID_REFRESH_TOKEN', headers['Accept-Language']);
       let beMessage = '';
       try {
         const errBody = (await res.clone().json()) as { message?: unknown };
@@ -230,7 +228,7 @@ async function executeRequest<T>(
     }
 
     if (options.responseType === 'file' && res.ok) return (await parseFile(res)) as ApiResult<T>;
-    return await parseResponse<T>(res);
+    return await parseResponse<T>(res, headers['Accept-Language']);
   } catch (err: unknown) {
     if (isUnauthorizedSignal(err)) {
       return {
@@ -278,7 +276,7 @@ async function parseFile(res: Response): Promise<ApiResult<DownloadedFile>> {
   return { success: true, status: res.status, data };
 }
 
-async function parseResponse<T>(res: Response): Promise<ApiResult<T>> {
+async function parseResponse<T>(res: Response, lang?: string): Promise<ApiResult<T>> {
   const contentType = res.headers.get('content-type');
   // A lying content-type shouldn't reject the whole request.
   const body: unknown = contentType?.includes('json')
@@ -297,7 +295,7 @@ async function parseResponse<T>(res: Response): Promise<ApiResult<T>> {
       ...merge,
       success: false,
       status: res.status,
-      message: typeof merge.message === 'string' ? merge.message : 'An error occurred',
+      message: typeof merge.message === 'string' ? merge.message : fallbackText('INTERNAL_ERROR', lang),
       errors: merge.errors,
     };
   }

@@ -1,6 +1,7 @@
 import { expect, type Page, type TestInfo } from '@playwright/test';
 import { PAGINATION, type Language, type PayrollRun, type PayrollRunSummary } from '@school-erp/shared';
 import { Api } from './api';
+import { penaltiesListPath } from './penalties';
 import { t } from './i18n';
 import { expectNoHorizontalScroll, expectTapTargets, shoot } from './ui';
 
@@ -51,15 +52,19 @@ export async function checkEmployeeLinks(
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
-  // The penalties list and the lateness board link their names too.
-  await page.goto(`/${locale}/penalties`);
+  // The penalties list and the lateness board link their names too: the newest month with
+  // penalties, and the run's own month (its employees are on that board).
+  const api = await Api.asAdmin();
+  const penaltiesPath = await penaltiesListPath(api);
+  await api.dispose();
+  await page.goto(`/${locale}${penaltiesPath}`);
   await expect(page.getByRole('heading', { level: 1, name: t(locale, 'penalties.title') })).toBeVisible();
   const penaltyLinks = page.locator('#main a[href*="/employees/"]').filter({ visible: true });
   if (phone && (await penaltyLinks.count()) > 0) await expectTapTargets(penaltyLinks.first());
   await expectNoHorizontalScroll(page);
   await shoot(page, info, `employee-links-penalties-${suffix}`);
 
-  await page.goto(`/${locale}/lateness`);
+  await page.goto(`/${locale}/lateness?month=${run.month}`);
   await expect(page.getByRole('heading', { level: 1, name: t(locale, 'lateness.title') })).toBeVisible();
   const latenessLink = page.locator('#main a[href*="/employees/"]').filter({ visible: true }).first();
   await expect(latenessLink).toBeVisible();

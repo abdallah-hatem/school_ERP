@@ -96,13 +96,16 @@ export function ApplicationShell({ app, recruitmentHref, children }: { app: Appl
   );
 }
 
+/** A sample applicant's name: only its width shows, under the skeleton's shimmer. */
+const SKELETON_NAME = { en: 'Mona Ahmed Hassan', ar: 'منى أحمد حسن' } as const;
+
 /** The header and tabs while the application loads, over the opened tab's skeleton. */
 export function ApplicationShellSkeleton({ applicationHref, children }: { applicationHref: string; children: ReactNode }) {
   const { t, locale } = useTranslation();
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title={<SkeletonProse>{locale === 'ar' ? 'منى أحمد حسن' : 'Mona Ahmed Hassan'}</SkeletonProse>}
+        title={<SkeletonProse>{SKELETON_NAME[locale]}</SkeletonProse>}
         status={<SkeletonPill>{t('recruitment.stage.NEW')}</SkeletonPill>}
         description={
           <SkeletonProse>

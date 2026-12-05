@@ -31,7 +31,8 @@ test('no tracing header on any response or any request the browser makes', async
   expect(traceHeaders(login?.headers() ?? {}), 'login response').toEqual([]);
 
   await signIn(page, locale);
-  for (const path of ['', '/employees', '/penalties']) {
+  // A fixed past month: this checks the headers, not the rows.
+  for (const path of ['', '/employees', '/penalties?month=2026-11']) {
     const res = await page.goto(`/${locale}${path}`);
     expect(res?.status(), path || '/').toBeLessThan(400);
     expect(traceHeaders(res?.headers() ?? {}), `${path || '/'} response`).toEqual([]);

@@ -45,6 +45,6 @@ process.env.SEED_ADMIN_PASSWORD = process.env.SEED_ADMIN_PASSWORD ?? 'e2e-only-s
 // suite must give the same results in the same time. Without SENTRY_DSN (the normal run) nothing
 // is loaded.
 if (process.env.SENTRY_DSN) {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- loaded only when SENTRY_DSN is set, before the app, as main.ts does
   require('../src/instrument');
 }

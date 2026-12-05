@@ -50,6 +50,8 @@ export function DebugErrorsPanel({
     });
   };
 
+  const resultText = (status: number | undefined) => text.result.replace('{status}', String(status));
+
   return (
     <div className="flex flex-col gap-4">
       {!clientErrorTrackingOn() ? (
@@ -91,7 +93,7 @@ export function DebugErrorsPanel({
               </Button>
               {results[kind] !== undefined ? (
                 <span role="status" className="text-sm text-muted-foreground">
-                  {text.result.replace('{status}', String(results[kind]))}
+                  {resultText(results[kind])}
                 </span>
               ) : null}
             </li>

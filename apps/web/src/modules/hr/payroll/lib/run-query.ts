@@ -4,10 +4,8 @@ import {
   PAYMENT_METHODS,
   nearestPageSize,
   type PaymentMethod,
-  type PayrollAdjustment,
   type PayrollLine,
   type PayrollRunQuery,
-  type Uuid,
 } from '@school-erp/shared';
 
 export type SearchParamsRecord = Record<string, string | string[] | undefined>;
@@ -97,20 +95,6 @@ export function runQueryString(query: PayrollRunQuery): string {
 }
 
 // ── Adjustments ──────────────────────────────────────────────────────────────
-
-/** An employee's adjustments, oldest first (as the API sends them). */
-export function adjustmentsOf(adjustments: readonly PayrollAdjustment[], employeeId: Uuid): PayrollAdjustment[] {
-  return adjustments.filter((a) => a.employeeId === employeeId);
-}
-
-/**
- * Adjustments for employees no longer in the run (deactivated before the last recalculate): kept
- * on record but not counted in any line (§6 GUESS — shown as "not applied"). The API marks them
- * (`applied: false`), whatever lines the screen's filters show.
- */
-export function notAppliedAdjustments(adjustments: readonly PayrollAdjustment[]): PayrollAdjustment[] {
-  return adjustments.filter((a) => !a.applied);
-}
 
 /** A line's adjustments as one signed figure: additions − deductions (`undefined` when hidden, R7). */
 export function adjustmentNet(line: Pick<PayrollLine, 'adjustmentAdditions' | 'adjustmentDeductions'>): number | undefined {

@@ -28,7 +28,7 @@ const apis = vi.hoisted(() => ({
 }));
 vi.mock('../apis', () => apis);
 
-import { ADJ_MONA, MONA, renderPayroll, run, RUN_ID } from '../test/fixtures';
+import { ADJ_MONA, MONA, renderPayroll, run, RUN_ID, SALMA, withAdjustments } from '../test/fixtures';
 import { RunPage } from '../test/run-page';
 
 function renderRun(r = run()) {
@@ -56,14 +56,14 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('Adjustments dialog', () => {
-  it("lists only that employee's adjustments", async () => {
+  it("lists only that employee's adjustments (the ones on their line)", async () => {
     const other = {
       ...ADJ_MONA,
       id: 'a-2',
       employeeId: 'e-salma',
       reason: 'Overtime',
     };
-    renderRun(run({ adjustments: [ADJ_MONA, other] }));
+    renderRun(run({ lines: [withAdjustments(MONA, [ADJ_MONA]), withAdjustments(SALMA, [other])] }));
     const { dialog } = await openFor('Mona Khalil');
     expect(within(dialog).getByText('Exam supervision')).toBeTruthy();
     expect(within(dialog).queryByText('Overtime')).toBeNull();
@@ -86,16 +86,22 @@ describe('Adjustments dialog', () => {
 
   it('adds a deduction in piastres with its reason; the recalculated run replaces the page data', async () => {
     const updated = run({
-      adjustments: [
+      lines: [
         {
-          ...ADJ_MONA,
-          id: 'a-new',
-          type: 'DEDUCTION',
-          amount: 125_050,
-          reason: 'Lost book',
+          ...MONA,
+          adjustmentDeductions: 125_050,
+          net: MONA.net! - 125_050,
+          adjustments: [
+            {
+              ...ADJ_MONA,
+              id: 'a-new',
+              type: 'DEDUCTION',
+              amount: 125_050,
+              reason: 'Lost book',
+            },
+          ],
         },
       ],
-      lines: [{ ...MONA, adjustmentDeductions: 125_050, net: MONA.net! - 125_050 }],
     });
     apis.ADD_PAYROLL_ADJUSTMENT.mockResolvedValue({
       success: true,
@@ -147,7 +153,7 @@ describe('Adjustments dialog', () => {
       status: 200,
       data: run(),
     });
-    renderRun(run({ adjustments: [ADJ_MONA] }));
+    renderRun(run({ lines: [withAdjustments(MONA, [ADJ_MONA]), SALMA] }));
     const { user, dialog } = await openFor('Mona Khalil');
     await user.click(within(dialog).getByRole('button', { name: 'Remove Addition of 500.00' }));
     expect(apis.REMOVE_PAYROLL_ADJUSTMENT).toHaveBeenCalledWith(RUN_ID, 'a-1');
