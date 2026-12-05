@@ -1114,6 +1114,12 @@ phase live in `docs/build-log/`.
   (strip unknown keys when reading; ERP output stays strict) so website and ERP can ship apart —
   rule added to CONVENTIONS; removal-of-a-stage access test added. Owner may confirm: a job may
   have other stages without a main stage.
+- 2026-12-05 — **#414 merged (backend and CI rule guards):** written backend/CI rules now fail CI
+  when broken (cold-review loose spots tightened). Its first CI failure was not the guards: a
+  recruitment e2e file left two employees in the shared test database, and a changed file order
+  let "HR manager sees every employee" see them. Cleanup fixed; started `chore/e2e-cleanup-guard`
+  so any e2e file that leaves rows behind fails CI. #417 (frontend guards) review fixes done, green;
+  re-merging dev after #414.
 ## Next up
 - **Price research (owner: later, 2026-12-05):** before setting the setup and recurring fees,
   check what school systems sold in Egypt charge and how (live listings and vendor pages, Arabic and
