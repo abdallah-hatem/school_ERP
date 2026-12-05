@@ -1089,6 +1089,9 @@ phase live in `docs/build-log/`.
 - 2026-12-05 — Docs: **one image per app, released per app** (owner: "ok update docs"):
   ARCHITECTURE → Deployment model and CONVENTIONS → release rule; Next up's T20 gets the per-app
   release workflow.
+- 2026-12-05 — **Business model decided** (owner: "ok i like this business model"): setup fee +
+  recurring fee, one product configured per school, each school on its own server; PROJECT.md →
+  What we are building.
 - 2026-12-05 — **#419 merged (stored files over real HTTP):** new e2e tests request CVs and every
   registered file folder the way a browser does (signed out 401; no permission, another stage, own
   application, deleted application, path tricks → 404, no bytes, no History entry). They found a
@@ -1096,6 +1099,9 @@ phase live in `docs/build-log/`.
   check (`file-names.ts`) runs first for every folder and the logo. Cold review: nothing blocking;
   the "no History entry" check now counts every entry. CI green.
 ## Next up
+- **Price research (owner: later, 2026-12-05):** before setting the setup and recurring fees,
+  check what school systems sold in Egypt charge and how (live listings and vendor pages, Arabic and
+  English, nothing guessed).
 - The dashboard opens on "12 months" on a phone, but the demo script says a phone opens on 6 (seen 2026-12-04, predates #410): fix the default or the script.
 - Later (dry run 2026-12-04): quick stage moves stack toasts over the heading (worst on phone); a hired application's stage card still lists five greyed buttons; the careers form shows "KB" in Latin on Arabic; an applicant's email breaks mid-word on the phone card; the seed's lists step re-adds a seeded item the school renamed.
 - **CAPTCHA switch does nothing (T21 set aside):** Settings → Recruitment still shows "Turn on a hidden anti-robot check". Hide it (or mark it "coming later") until T21 is built, so HR isn't misled.
