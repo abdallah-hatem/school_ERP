@@ -159,6 +159,7 @@ describe('Job form — what publishing checks (scenario 1, job_publish_validates
         titleAr: '',
         departmentId: null,
         stageId: null,
+        otherStageIds: [],
         jobTitleId: null,
         employmentType: null,
         openings: 1,
