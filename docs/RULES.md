@@ -56,7 +56,7 @@ Where the checks run:
 |---|---|---|---|---|---|---|
 | UI and design | 18 | 13 | 3 | 5 | 0 | 39 |
 | i18n and RTL | 8 | 1 | 0 | 1 | 0 | 10 |
-| Frontend data and lists | 6 | 0 | 1 | 1 | 0 | 8 |
+| Frontend data and lists | 7 | 0 | 0 | 1 | 0 | 8 |
 | Backend and API | 18 | 5 | 4 | 6 | 0 | 33 |
 | Security and permissions | 17 | 2 | 0 | 2 | 0 | 21 |
 | Audit log | 8 | 1 | 0 | 2 | 0 | 11 |
@@ -66,7 +66,7 @@ Where the checks run:
 | Docs | 3 | 2 | 1 | 2 | 0 | 8 |
 | Deploy and hosting | 0 | 1 | 4 | 3 | 0 | 8 |
 | Agent and Claude process | 0 | 0 | 0 | 0 | 18 | 18 |
-| **All** | **97** | **31** | **26** | **33** | **18** | **205** |
+| **All** | **98** | **31** | **25** | **33** | **18** | **205** |
 
 Compared with the first audit this morning (156 rules on `dev` @ `00fd4697`: 63 enforced, 27 partly,
 42 none, 24 review only): #412, #414, #417, #421, #428 and the GitHub settings change moved 26 of those rules to Enforced.
@@ -142,7 +142,7 @@ P22 and the cold review now sit there), so it is longer.
 | D37 | Lists are the server's: no paging, search, filtering or sorting in the browser | CV, AR, LE, BF | Enforced | lint `local/no-client-list-work` (type-aware); `server-lists.guard.test.ts`; `DataTable`'s `assertServerPage` | — |
 | M3 | Figures over "all N" come from the API, never summed in the browser | CV, BF | Enforced | lint `local/no-client-list-work` (`.reduce` and loop totals over API record types) | — |
 | M1 | Money inputs group thousands as you type | LE, BF | Enforced | `number-inputs.guard.test.ts`; smoke `e2e/10-number-input.spec.ts` | — |
-| D38 | Pickers over records ask the API (`server` / `useServerOptions`) | CV | Not enforced | — | Scan `SelectField` / `FilterSelect` / `Combobox` whose options come from an API call without `server`. M |
+| D38 | Pickers over records ask the API (`server` / `useServerOptions`), never a fixed list of loaded records | CV | Enforced | lint `local/server-pickers` (type-aware: a component's `options` / `groups` or a hand-made `server={{ options }}` built from the API's record types; RuleTester `apps/web/src/test/server-pickers.rule.test.ts`); `PickerSource` (`ui/combobox.tsx`) makes `server` and `options` exclusive in the types | — |
 | D39 | Exports (Excel, print, bank sheet) read the whole set from the API | CV, AR | Review only | which data an export needs is per export | An e2e per export with more rows than one page. M |
 | F1 | The website reads every ERP answer through `readErpAnswer` | CV | Enforced | `apps/website/src/test/erp-contract.guard.test.ts` | — |
 
@@ -361,8 +361,7 @@ The not-enforced rules most worth a guard next, roughly in order of risk:
    M.
 7. **D17 — background work outside the job runner.** A scan for timers and fire-and-forget calls. S.
 8. **D35 / M4 — `domain/` folders aren't kept pure.** One lint zone and one dependency rule. S.
-9. **D38 — pickers that load every record.** A scan for pickers over API data without `server`. M.
-10. **Small frontend bans (U12, U14, U26, U33, I5).** Page spinners, `vh` heights, other icon packages,
+9. **Small frontend bans (U12, U14, U26, U33, I5).** Page spinners, `vh` heights, other icon packages,
     `transition-all`, unmirrored slides: a few `local/*` rules. S.
 
 Next after these: W2 (a v1 contract snapshot), M5 (scenario ids in test titles), D23 (foreign-key

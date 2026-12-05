@@ -48,7 +48,7 @@ function Picker({
       name="pick"
       label="Pick"
       placeholder="Choose one"
-      options={options}
+      options={options ?? []}
       groups={groups}
       searchable={searchable}
     />

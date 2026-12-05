@@ -28,10 +28,16 @@ export interface FilterOption {
   keywords?: readonly string[];
 }
 
+/** A filter's choices: the API searches them (records), or a short fixed code list. Never both. */
+type FilterSource =
+  | { /** Records: the API searches the choices. */ server: ServerOptions; options?: never }
+  | { server?: never; /** A short code list's choices. */ options: readonly FilterOption[] };
+
 /**
  * A filter with an "All …" first option; `undefined` means no filter. A filter over records
  * (departments, roles…) passes `server` (`useServerOptions`): the API searches its choices. A short
  * code list (an enum) passes `options`; above `SEARCH_THRESHOLD` it gets a search box of its own.
+ * One or the other (`PickerSource`, D38).
  */
 export function FilterSelect({
   label,
@@ -43,20 +49,16 @@ export function FilterSelect({
   className,
   searchable,
   server,
-}: {
+}: FilterSource & {
   /** Accessible name, e.g. "Department". */
   label: string;
   /** The no-filter option, e.g. "All departments". */
   allLabel: string;
   value: string | undefined;
-  /** A short code list's choices; ignored with `server`. */
-  options?: FilterOption[];
   onChange: (value: string | undefined) => void;
   disabled?: boolean;
   className?: string;
   searchable?: boolean;
-  /** Records: the API searches the choices. */
-  server?: ServerOptions;
 }) {
   // A filter in use is tinted, so a narrowed list is visible at a glance.
   const triggerClass = cn('w-full sm:w-48', value !== undefined && 'border-primary bg-primary-soft text-primary', className);
@@ -129,7 +131,6 @@ function ServerFilter({
   return (
     <SearchableFilter
       label={label}
-      options={[]}
       server={{
         ...server,
         options: query.trim() ? server.options : [all, ...server.options],
@@ -155,21 +156,18 @@ function SearchableFilter({
   disabled,
   className,
   server,
-}: {
+}: FilterSource & {
   label: string;
-  options: FilterOption[];
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
   className: string;
-  server?: ServerOptions;
 }) {
   const { t } = useTranslation();
   return (
     <Combobox
       aria-label={label}
-      options={options}
-      server={server}
+      {...(server ? { server } : { options: options ?? [] })}
       value={value}
       onValueChange={onChange}
       disabled={disabled}

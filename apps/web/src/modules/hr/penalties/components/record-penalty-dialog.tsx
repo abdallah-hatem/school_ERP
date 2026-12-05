@@ -282,6 +282,7 @@ export function RecordPenaltyDialog({ open, onOpenChange, employee }: RecordPena
               placeholder={t('penalties.form.stagePlaceholder')}
               hint={t('penalties.form.stageHint')}
               // The employee's own stages (two or three): their record's parts, not a list to search.
+              // eslint-disable-next-line local/server-pickers -- one employee's own stages (main plus at most 20 others, capped by the API), not the school's list
               options={employeeStages.map((s) => ({ value: s.id, label: nameIn(s, locale) }))}
             />
           ) : null}

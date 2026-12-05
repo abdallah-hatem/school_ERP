@@ -5,7 +5,7 @@ import { useId, useState, type ComponentProps, type ReactNode } from 'react';
 import { useController, type Control, type FieldPath, type FieldValues } from 'react-hook-form';
 import { Button } from '@/shared/components/ui/button';
 import { Calendar } from '@/shared/components/ui/calendar';
-import { Combobox, needsSearch, OptionText, type ServerOptions } from '@/shared/components/ui/combobox';
+import { Combobox, needsSearch, OptionText, type PickerSource } from '@/shared/components/ui/combobox';
 import { CalendarIcon, type AppIcon } from '@/shared/components/ui/icons';
 import { GroupedNumberInput } from '@/shared/components/ui/grouped-number-input';
 import { Input, controlClasses } from '@/shared/components/ui/input';
@@ -432,6 +432,7 @@ export interface SelectOptionGroup {
  * A select. Over records (employees, departments, violations) pass `server` (`useServerOptions`):
  * the API searches the choices. A short code list (an enum) passes `options`; above
  * `SEARCH_THRESHOLD` options it becomes the searchable `Combobox` by itself (`searchable` forces).
+ * One or the other (`PickerSource`, D38).
  */
 export function SelectField<T extends FieldValues>({
   control,
@@ -449,10 +450,8 @@ export function SelectField<T extends FieldValues>({
   searchPlaceholder,
   noMatchesText,
   server,
-}: BaseFieldProps<T> & {
-  options?: SelectOption[];
-  /** Options under headings, shown after `options` (e.g. violations by catalogue group). */
-  groups?: SelectOptionGroup[];
+}: BaseFieldProps<T> &
+  PickerSource<SelectOption, SelectOptionGroup> & {
   /** Trigger text with nothing chosen, e.g. "Choose a department". */
   placeholder?: string;
   /** What to show when there are no options (and where the first one is made). */
@@ -463,8 +462,6 @@ export function SelectField<T extends FieldValues>({
   searchPlaceholder?: string;
   /** Shown when the search matches nothing. */
   noMatchesText?: string;
-  /** Records: the API searches the choices (`options` / `groups` ignored). */
-  server?: ServerOptions;
 }) {
   const { t } = useTranslation();
   const id = useFieldId(name);
@@ -476,14 +473,12 @@ export function SelectField<T extends FieldValues>({
       {(a11y) =>
         server || needsSearch(count, searchable) ? (
           <Combobox
-            server={server}
+            {...(server ? { server } : { options, groups })}
             {...a11y}
             ref={field.ref}
             name={field.name}
             aria-required={required || undefined}
             disabled={disabled}
-            options={options}
-            groups={groups}
             value={value}
             onValueChange={field.onChange}
             onClose={field.onBlur}
