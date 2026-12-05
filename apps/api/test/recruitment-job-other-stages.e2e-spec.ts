@@ -182,7 +182,7 @@ describe('Recruitment — a job’s other stages (e2e)', () => {
   };
 
   const list = async (query: Record<string, string | number>) =>
-    (await http(app).get('/recruitment/jobs').query({ limit: 50, ...query }).expect(200)).body.data as JobsPage['items'];
+    ((await http(app).get('/recruitment/jobs').query({ limit: 50, ...query }).expect(200)).body.data as JobsPage).items;
   const listIds = async (query: Record<string, string | number>) => (await list(query)).map((j) => j.id);
 
   beforeAll(async () => {

@@ -272,6 +272,7 @@ describe('HireService.draft', () => {
       departmentId: DEPT,
       jobTitleId: TITLE,
       workSystem: 'PART_TIME_4',
+      otherStages: [],
     });
   });
 

@@ -273,6 +273,7 @@ describe('Recruitment — hired → employee (e2e)', () => {
         departmentId,
         jobTitleId,
         workSystem: 'PART_TIME_4',
+        otherStages: [],
       });
       // Always shown for a hired application (G-2).
       expect((await detail(id)).actions.createEmployee).toBe(true);
