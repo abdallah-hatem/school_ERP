@@ -1,7 +1,7 @@
 'use client';
 
 import type { ListItem, ListStagesQuery } from '@school-erp/shared';
-import { useEffect, useId } from 'react';
+import { useEffect, useId, useMemo } from 'react';
 import { useController, useWatch, type Control, type FieldValues, type Path } from 'react-hook-form';
 import type { ApiResult } from '@/lib/types';
 import { FieldShell } from '@/shared/components/form/field-shell';
@@ -65,7 +65,7 @@ export function OtherStagesPicker<T extends FieldValues>({
   const { locale } = useTranslation();
   const id = useId();
   const { field, fieldState } = useController({ control, name });
-  const chosen = (field.value ?? []) as OtherStageChoice[];
+  const chosen = useMemo(() => (field.value ?? []) as OtherStageChoice[], [field.value]);
   const mainValue = useWatch({ control, name: mainStageName }) as string | undefined;
   const mainStageId = mainValue && mainValue !== noneValue ? mainValue : '';
   const excludeIds = [...(mainStageId ? [mainStageId] : []), ...chosen.map((s) => s.id)];
