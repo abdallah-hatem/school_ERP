@@ -1152,6 +1152,11 @@ phase live in `docs/build-log/`.
   from `dev`/`testing` after a dry run; 15 merged branches left on GitHub removed. Rules now: 204,
   98 enforced. Started three guards: `domain/` folders stay pure, no background work outside the
   job runner, record pickers search on the server.
+- 2026-12-06 — **GitHub deletes merged branches (#439)** (owner: "Yes, turn it on"): the repo's
+  auto-delete is on; `dev`, `testing` and `production` are protected and never deleted; history and
+  PRs stay. Rule R4 is now enforced (99 enforced of 204). Cold review of the background-work guard
+  (#440): app behaviour unchanged; rule gaps (nextTick, destructured timers, re-exports, cron/queue
+  libraries) sent back to its builder.
 ## Next up
 - **Price research (owner: later, 2026-12-05):** before setting the setup and recurring fees,
   check what school systems sold in Egypt charge and how (live listings and vendor pages, Arabic and
