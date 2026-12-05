@@ -84,7 +84,8 @@ export function isolationGaps(routes: IdRoute[], specs: { file: string; text: st
     else if (!r.needs) gaps.push(`marker on a route that needs none: ${route} (${r.why})`);
     else {
       for (const file of files) {
-        const text = specs.find((s) => s.file === file)!.text;
+        // The markers themselves name the path: look at the rest of the spec.
+        const text = specs.find((s) => s.file === file)!.text.replace(/\/\/\s*isolation:.*$/gm, '');
         if (!text.includes(staticPrefix(route))) gaps.push(`${file} marks ${route} but never calls ${staticPrefix(route)}`);
       }
     }

@@ -25,7 +25,8 @@ import { RATE_LIMIT_ROUTE, RateLimit, type RouteRateLimitMeta } from './rate-lim
  * S11 (docs/CONVENTIONS.md → Security): an endpoint that signs in, changes a password, exports or
  * uploads carries `@RateLimit('auth' | 'heavy')`. This scan finds them by what they are, not by a
  * list someone has to remember:
- *   - sign-in / password: a path segment containing `login`, `sign-in` or `password`;
+ *   - sign-in / password: a path segment that is `login` or `sign-in`, or contains `password` (not
+ *     `unlock-sign-in`: an admin acting on another account, not a sign-in attempt);
  *   - upload: an interceptor or guard whose class name contains `Upload`, or an `@UploadedFile(s)`;
  *   - export: a handler that answers a file — its declared return type names `StreamableFile`, or
  *     its body builds one (`xlsxFile(`, `new StreamableFile(`).
@@ -57,7 +58,7 @@ const classNames = (list: unknown[] | undefined) =>
 
 function kindsOf(h: RouteHandler, file: string | undefined): Kind[] {
   const kinds: Kind[] = [];
-  if (h.path.split('/').some((segment) => /login|sign-?in|password/i.test(segment))) kinds.push('sign-in or password');
+  if (h.path.split('/').some((segment) => /^(login|sign-?in)$|password/i.test(segment))) kinds.push('sign-in or password');
 
   const withUpload = [
     ...classNames(Reflect.getMetadata(INTERCEPTORS_METADATA, h.handler) as unknown[]),
@@ -153,6 +154,7 @@ describe('sign-in, password, export and upload endpoints are rate-limited (S11)'
     @Controller('probe')
     class ProbeController {
       @Post('login') login(): void {}
+      @Post(':id/unlock-sign-in') unlock(): void {}
       @Post('me/password') @RateLimit('heavy') password(): void {}
       @Post('photo') @UseInterceptors(UploadInterceptorProbe) photo(): void {}
       @Post('cv') @UseGuards(SubmissionUploadGuardProbe) cv(): void {}
