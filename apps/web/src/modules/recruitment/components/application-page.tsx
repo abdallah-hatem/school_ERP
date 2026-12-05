@@ -714,7 +714,7 @@ function RatingCard({ app, busy: pageBusy, canRate, readOnlyReason, write }: { a
                   disabled={busy !== null || pageBusy}
                   onClick={() => void rate(n)}
                   className={cn(
-                    'tap-target inline-flex size-11 cursor-pointer items-center justify-center rounded-lg focus-visible:outline-3 focus-visible:outline-ring/55 disabled:cursor-default pointer-fine:size-9',
+                    'tap-target inline-flex size-11 cursor-pointer items-center justify-center rounded-lg focus-visible:outline-3 focus-visible:outline-ring/55 disabled:cursor-progress pointer-fine:size-9',
                     on ? 'text-accent-ink' : 'text-muted-foreground hover:text-foreground',
                   )}
                 >

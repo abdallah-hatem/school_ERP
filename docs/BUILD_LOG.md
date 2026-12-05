@@ -1098,6 +1098,13 @@ phase live in `docs/build-log/`.
   bug: a NUL byte (`%00`) in a file name gave a 500 before any check. Fixed: one shared safe-name
   check (`file-names.ts`) runs first for every folder and the logo. Cold review: nothing blocking;
   the "no History entry" check now counts every entry. CI green.
+- 2026-12-05 — **#412 merged (hand cursor everywhere it belongs):** every button, link, checkbox,
+  switch, file picker and clickable row shows the hand; disabled ones show not-allowed; plain text
+  and text-field labels never do. Guarded three ways: split global CSS rules, a static test over every
+  `onClick` (components included), and a runtime check on both apps that re-scans after every
+  navigation, dialog, menu and late row. Cold review's seven points fixed. CI's runtime check found
+  one more: the careers CV drop zone kept the hand while sending. Skills updated too (1.63.0): every
+  checkable rule gets a guard in CI.
 ## Next up
 - **Price research (owner: later, 2026-12-05):** before setting the setup and recurring fees,
   check what school systems sold in Egypt charge and how (live listings and vendor pages, Arabic and

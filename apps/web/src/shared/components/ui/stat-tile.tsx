@@ -117,7 +117,7 @@ export function StatTile({
   );
   if (onSelect) {
     return (
-      <button type="button" data-skeleton-block="tile" aria-pressed={pressed ?? false} onClick={onSelect} disabled={loading} className={cn(classes, 'disabled:cursor-default')}>
+      <button type="button" data-skeleton-block="tile" aria-pressed={pressed ?? false} onClick={onSelect} disabled={loading} className={cn(classes, 'disabled:cursor-progress')}>
         {body}
       </button>
     );
