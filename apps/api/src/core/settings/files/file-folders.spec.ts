@@ -68,6 +68,23 @@ describe('FileFolders', () => {
     await expect(folders.assertCanOpen(USER, 'investigations', 'i.pdf')).rejects.toThrow('audit down');
   });
 
+  it('an unsafe folder or name (a NUL, a separator, too long) → 404 before the owner is asked', async () => {
+    const folders = make();
+    const canOpen = jest.fn(() => Promise.resolve(true));
+    folders.register('recruitment-cvs', { owner: 'recruitment.application', canOpen });
+    for (const [folder, name] of [
+      ['recruitment-cvs', 'a.pdf\u0000.png'],
+      ['recruitment-cvs', '\u0000'],
+      ['recruitment-cvs', '../a.pdf'],
+      ['recruitment-cvs', `${'a'.repeat(200)}.pdf`],
+      ['recruitment-cvs\u0000', 'a.pdf'],
+    ]) {
+      expect(await status(folders.assertCanOpen(USER, folder, name))).toBe(404);
+    }
+    expect(canOpen).not.toHaveBeenCalled();
+    expect(await status(folders.assertCanOpen(USER, 'recruitment-cvs', 'a.pdf'))).toBe('opened');
+  });
+
   it('one owner per folder: registering twice, or a public folder, throws', () => {
     const folders = make();
     const access = { owner: 'x', canOpen: () => Promise.resolve(true) };

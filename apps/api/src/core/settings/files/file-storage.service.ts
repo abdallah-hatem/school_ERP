@@ -4,10 +4,10 @@ import { extname, join, resolve, sep } from 'node:path';
 import { Injectable, NotFoundException, StreamableFile } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { FileFolders } from './file-folders';
+import { isSafeFileName, isSafeFolder } from './file-names';
 
-/** A folder or file name we accept in a `/files/<folder>/<name>` path — no traversal possible. */
-const SAFE_FOLDER = /^[a-z0-9-]{1,40}$/;
-const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,100}\.[a-z0-9]{1,5}$/;
+export { isSafeFileName, isSafeFolder } from './file-names';
+
 
 const CONTENT_TYPES: Record<string, string> = {
   '.png': 'image/png',
@@ -89,7 +89,7 @@ export class FileStorageService {
    */
   async discard(url: string): Promise<'deleted' | 'not-ours'> {
     const match = /^\/files\/([^/]+)\/([^/]+)$/.exec(url);
-    if (!match || !SAFE_FOLDER.test(match[1]) || !SAFE_NAME.test(match[2])) return 'not-ours';
+    if (!match || !isSafeFolder(match[1]) || !isSafeFileName(match[2])) return 'not-ours';
     await rm(this.pathFor(match[1], match[2]), { force: true });
     return 'deleted';
   }
@@ -101,7 +101,7 @@ export class FileStorageService {
   async listWithTimes(folder: string): Promise<{ name: string; url: string; modifiedAt: Date }[]> {
     const out: { name: string; url: string; modifiedAt: Date }[] = [];
     for (const name of await this.list(folder)) {
-      if (!SAFE_NAME.test(name)) continue;
+      if (!isSafeFileName(name)) continue;
       const info = await stat(this.pathFor(folder, name)).catch(() => null);
       if (info?.isFile()) out.push({ name, url: FileStorageService.urlFor(folder, name), modifiedAt: info.mtime });
     }
@@ -125,7 +125,7 @@ export class FileStorageService {
 
   /** The names in a folder (empty when it doesn't exist yet). */
   async list(folder: string): Promise<string[]> {
-    if (!SAFE_FOLDER.test(folder)) return [];
+    if (!isSafeFolder(folder)) return [];
     return readdir(join(this.root, folder)).catch(() => []);
   }
 
@@ -150,7 +150,7 @@ export class FileStorageService {
   }
 
   private pathFor(folder: string, name: string): string {
-    if (!SAFE_FOLDER.test(folder) || !SAFE_NAME.test(name)) throw new NotFoundException();
+    if (!isSafeFolder(folder) || !isSafeFileName(name)) throw new NotFoundException();
     const path = resolve(this.root, folder, name);
     // Belt and braces: the regexes already forbid separators and dots-only names.
     if (!path.startsWith(this.root + sep)) throw new NotFoundException();

@@ -2,6 +2,7 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { APP_ICON_FOLDER, type AuthUser, type PermissionKey } from '@school-erp/shared';
 import { PermissionsService } from '../../permissions';
 import { LOGO_FOLDER } from '../settings.pure';
+import { isSafeFileName, isSafeFolder } from './file-names';
 
 /*
  * Every folder of stored files says whose files they are and who may open one (docs/ARCHITECTURE.md
@@ -73,11 +74,14 @@ export class FileFolders {
   }
 
   /**
-   * Throws 404 unless `user` may open `/files/<folder>/<name>`: a registered folder, its extra
+   * Throws 404 unless `user` may open `/files/<folder>/<name>`: a safe folder and name (`file-names.ts`), a registered folder, its extra
    * permission held (if any), and its owner check agreeing. Then runs the folder's `onOpen`.
    * Public folders have their own routes and are refused here like any unknown folder.
    */
   async assertCanOpen(user: AuthUser, folder: string, name: string): Promise<void> {
+    // Before any lookup: a name no stored file can have (a NUL, a separator, a control character,
+    // too long) never reaches the owner's query or the disk.
+    if (!isSafeFolder(folder) || !isSafeFileName(name)) throw new NotFoundException();
     const access = this.folders.get(folder);
     if (!access) throw new NotFoundException();
     if (access.permission && (await this.permissions.scopeFor(user, access.permission)) === null) {

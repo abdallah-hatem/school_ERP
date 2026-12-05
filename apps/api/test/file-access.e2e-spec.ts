@@ -11,7 +11,7 @@ import {
   type Role,
   type UserAccount,
 } from '@school-erp/shared';
-import { FileStorageService, SettingsService } from '../src/core/settings';
+import { FileFolders, FileStorageService, PUBLIC_FILE_FOLDERS, SettingsService } from '../src/core/settings';
 import { DatabaseService } from '../src/database/database.service';
 import { ApplicationIntakeService } from '../src/modules/recruitment/applications/services/application-intake.service';
 import { http, unique } from './helpers';
@@ -395,6 +395,45 @@ describe('file access follows the record (e2e)', () => {
         expect({ url, status: res.status }).toEqual({ url, status: 404 });
         expect(leaks(res.body)).toBe(false);
       }
+      expect(await opens(cv.pdf.id)).toBe(before);
+    });
+
+    it('a NUL, other control characters or an overlong name, in the name or the folder, of every registered folder and the public ones → 404 (never 500), no bytes, no entry', async () => {
+      const cvName = cv.pdf.url.split('/').pop() ?? '';
+      const stem = cvName.replace(/\.pdf$/, '');
+      const folders = app.get(FileFolders).registered();
+      // The registry is read at run time, so a folder added later is covered without touching this test.
+      expect(folders).toEqual(expect.arrayContaining(['recruitment-cvs', 'employee-photos']));
+      const before = await opens(cv.pdf.id);
+      const names = (folder: string) => [
+        `${cvName}%00.png`,
+        `${stem}%00.pdf`,
+        '%00',
+        `%00${cvName}`,
+        ...['%01', '%09', '%0A', '%0D', '%1B', '%1F', '%7F'].map((c) => `${stem}${c}.pdf`),
+        `${'a'.repeat(102)}.pdf`,
+        `${'a'.repeat(5000)}.pdf`,
+        // The same with a real name in the folder part instead.
+        ...(folder === 'recruitment-cvs' ? [] : [`..%2Frecruitment-cvs%2F${cvName}%00`]),
+      ];
+      const urls = [
+        ...folders.flatMap((folder) => [
+          ...names(folder).map((n) => `/files/${folder}/${n}`),
+          `/files/${folder}%00/${cvName}`,
+          `/files/%00${folder}/${cvName}`,
+          `/files/${folder}%0A/${cvName}`,
+          `/files/${'a'.repeat(41)}/${cvName}`,
+        ]),
+        ...PUBLIC_FILE_FOLDERS.flatMap((folder) => names(folder).map((n) => `/files/${folder}/${n}`)),
+        '/files/%00/%00',
+      ];
+      for (const url of urls) {
+        const res = await raw(cvReader.hr, url);
+        expect({ url: url.slice(0, 120), status: res.status }).toEqual({ url: url.slice(0, 120), status: 404 });
+        expect(leaks(res.body)).toBe(false);
+      }
+      // Signed out: 401 first (who you are), never a 500 either.
+      for (const folder of folders) expect((await raw(null, `/files/${folder}/${cvName}%00.png`)).status).toBe(401);
       expect(await opens(cv.pdf.id)).toBe(before);
     });
 
