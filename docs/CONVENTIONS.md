@@ -24,6 +24,10 @@ code. Releases into `testing` and `production` always need Abdallah's approval.
 
 Everyone uses the same skills, so Claude follows the same rules for all of us.
 
+Agents that build or fix something read `docs/agents/BRIEF.md` first: which of these rules bite
+an agent, in what order, and what it must never touch. It points here rather than restating rules,
+so a new rule goes in this file, not in the brief.
+
 1. Open the repo in Claude Code and **trust the folder** when asked. That registers the
    `abdallah-hatem` skills marketplace from `.claude/settings.json`.
 2. Install the skills for this project:
