@@ -10,10 +10,11 @@ import {
   type PaymentSplit,
   type PayrollLine,
   type PayrollRun,
+  type PayrollRunLine,
   type PayrollRunQuery,
 } from '@school-erp/shared';
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import { useCan } from '@/core/auth';
 import { EmployeeLink } from '@/core/employees';
 import { RowActions, RowActionsSkeleton } from '@/shared/components/data-table/row-actions';
@@ -43,14 +44,7 @@ import { cn } from '@/shared/lib/utils';
 import { useTranslation } from '@/shared/providers/i18n-provider';
 import { GET_DEPARTMENTS } from '../../employees/apis';
 import { useListItemOptions } from '../../employees/lib/list-item-options';
-import {
-  adjustmentNet,
-  adjustmentsOf,
-  needsOwnLines,
-  notAppliedAdjustments,
-  runFilterCount,
-  runQueryString,
-} from '../lib/run-query';
+import { adjustmentNet, needsOwnLines, runFilterCount, runQueryString } from '../lib/run-query';
 import { AdjustmentsDialog, type AdjustmentsTarget } from './adjustments-dialog';
 import { DeductionAmount, LineStatus, SignedAmount } from './payroll-bits';
 import { penaltyKinds } from '@/shared/lib/penalty-action-text';
@@ -112,7 +106,16 @@ export function RunLines({ basePath, filtered: filteredRead, selectedDepartment 
 
   const draft = run.status === PayrollStatus.DRAFT;
   const monthLabel = formatMonth(run.month, locale);
-  const notApplied = useMemo(() => notAppliedAdjustments(run.adjustments), [run.adjustments]);
+  // The API sends these apart from the lines (employees with no line in the run), whatever page or
+  // filter the lines show; the layout's run is the freshest after a write.
+  const notApplied = run.notAppliedAdjustments;
+  // The adjusted employee's line carries their adjustments (the API groups them). The layout's run
+  // is answered by every write at once; a line off its first page comes from this tab's read, which
+  // is re-read after the write.
+  const adjustingLine = adjusting
+    ? (run.lines.find((l) => l.employeeId === adjusting.employeeId) ??
+      lines.find((l) => l.employeeId === adjusting.employeeId))
+    : undefined;
 
   // ── Filters and the page live in the URL; the API filters and pages the lines ──
   function go(next: PayrollRunQuery) {
@@ -140,7 +143,7 @@ export function RunLines({ basePath, filtered: filteredRead, selectedDepartment 
   }
 
   // ── Table ─────────────────────────────────────────────────────────────────
-  const columns: DataTableColumn<PayrollLine>[] = [
+  const columns: DataTableColumn<PayrollRunLine>[] = [
     {
       ...runColumn('employee', t),
       cell: (line) => (
@@ -205,7 +208,7 @@ export function RunLines({ basePath, filtered: filteredRead, selectedDepartment 
       ...runColumn('actions', t),
       cell: (line) => {
         const name = localName(line, locale);
-        const count = adjustmentsOf(run.adjustments, line.employeeId).length;
+        const count = line.adjustments.length;
         return (
           <RowActions
             label={t('ui.table.actionsFor', { name })}
@@ -341,7 +344,7 @@ export function RunLines({ basePath, filtered: filteredRead, selectedDepartment 
         editable={draft && canAdjust}
         readOnlyReason={draft ? 'permission' : 'approved'}
         target={adjusting}
-        adjustments={adjusting ? adjustmentsOf(run.adjustments, adjusting.employeeId) : []}
+        adjustments={adjustingLine?.adjustments ?? []}
         onOpenChange={(open) => {
           if (!open) setAdjusting(null);
         }}
