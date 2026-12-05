@@ -11,6 +11,7 @@ export function parseCookieHeader(header: string | undefined): Record<string, st
     try {
       out[name] = decodeURIComponent(raw);
     } catch {
+      // not reported: a value that isn't valid percent-encoding is kept as sent.
       out[name] = raw;
     }
   }

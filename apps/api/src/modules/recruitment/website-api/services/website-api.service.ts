@@ -103,6 +103,7 @@ export class WebsiteApiService {
       const bytes = await this.files.readUrl(logoUrl);
       // A missing file isn't remembered: it may be a moment before a new upload lands.
       if (!bytes) throw new NotFoundException();
+      // not reported: a logo that can't be drawn (a broken upload) answers 404, like a missing one.
       const png = await logoAsPng(bytes, logoUrl).catch((e: unknown) => {
         this.logger.warn(`logo ${version} can't be drawn: ${e instanceof Error ? e.message : String(e)}`);
         return null;

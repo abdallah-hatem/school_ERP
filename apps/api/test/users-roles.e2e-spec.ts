@@ -459,6 +459,11 @@ describe('users and roles (e2e)', () => {
 
       // Reactivated: they sign in again; the old refresh token stays dead.
       await http(app).post(`/users/${person.id}/reactivate`).expect(200);
+      const [reactivated] = await entriesAfter(mark, 'core.user.reactivate');
+      expect(reactivated).toMatchObject({ entityId: person.id, actorId: user.id });
+      expect(reactivated?.changes as unknown as AuditChange[]).toEqual([
+        { field: 'status', before: 'inactive', after: 'active' },
+      ]);
       await http(app)
         .post('/auth/refresh')
         .set(ANONYMOUS_HEADER, '1')

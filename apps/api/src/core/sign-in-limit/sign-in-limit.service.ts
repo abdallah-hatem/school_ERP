@@ -1,6 +1,7 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { Propagation, TransactionHost } from '@nestjs-cls/transactional';
 import { AuditEntityType, ErrorCode } from '@school-erp/shared';
+import { reportError } from '../../common/error-tracking';
 import { CodedException } from '../../common/errors/coded.exception';
 import { normalizeEmail } from '../../common/utils/password.util';
 import type { DbAdapter } from '../../database/transactions';
@@ -86,6 +87,7 @@ export class SignInLimitService {
         'Could not record a sign-in lockout',
         e instanceof Error ? e.stack : String(e),
       );
+      reportError(e, { tags: { error_code: 'SIGN_IN_LOCKOUT_NOT_RECORDED' } });
     }
   }
 

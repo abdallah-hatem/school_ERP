@@ -562,6 +562,7 @@ export class PayrollRunsRepository extends BaseRepository<
         return run.id;
       });
     } catch (error) {
+      // not reported: a duplicate (P2002) is the month's run made meanwhile — the caller's answer; anything else is re-thrown.
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         return null;
       }

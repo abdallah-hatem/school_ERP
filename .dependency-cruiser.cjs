@@ -12,6 +12,50 @@ const API = '^apps/api/src/';
 const WEB = '^apps/web/src/';
 const SITE = '^apps/website/src/';
 
+/*
+ * The module order (CLAUDE.md, docs/ARCHITECTURE.md): core ← hr ← academics ← students ← the rest ←
+ * accounting. A module depends only on modules below it. The named levels are listed bottom-up; any
+ * other module is "the rest" (recruitment, fees, exams, …), above students and below accounting —
+ * the rest may use each other (no-circular forbids a cycle). One rule per named level, generated, so
+ * a module added later is ordered without editing this file.
+ */
+const ORDER_BELOW_THE_REST = ['hr', 'academics', 'students'];
+const ORDER_TOP = 'accounting';
+
+/**
+ * For each named level: it may import only the named levels below it (and itself). `coreLevel`: an
+ * app's modules that belong to core in the order (the web app's Administration, Activity and
+ * Settings screens — the API keeps those in src/core/).
+ */
+function moduleOrderRules(app, root, coreLevel = []) {
+  const core = coreLevel.length
+    ? [
+        {
+          name: `${app}-module-order-core`,
+          severity: 'error',
+          comment:
+            `Module order: the core-level modules (${coreLevel.join(', ')}) depend on no module above core ` +
+            '(hr, recruitment, …). Emit an event or move the shared piece down (CLAUDE.md → Module order).',
+          from: { path: `${root}modules/(${coreLevel.join('|')})/` },
+          to: { path: `${root}modules/`, pathNot: `${root}modules/(${coreLevel.join('|')})/` },
+        },
+      ]
+    : [];
+  return [...core, ...ORDER_BELOW_THE_REST.map((name, i) => {
+    const allowed = [...coreLevel, ...ORDER_BELOW_THE_REST.slice(0, i + 1)].join('|');
+    const below = ORDER_BELOW_THE_REST.slice(0, i);
+    return {
+      name: `${app}-module-order-${name}`,
+      severity: 'error',
+      comment:
+        `Module order: ${name} may depend only on ${below.length ? below.join(', ') : 'core'} — never on a module ` +
+        'above it. Emit an event and let the module above react (CLAUDE.md → Module order).',
+      from: { path: `${root}modules/${name}/` },
+      to: { path: `${root}modules/`, pathNot: `${root}modules/(${allowed})/` },
+    };
+  })];
+}
+
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
   forbidden: [
@@ -42,18 +86,12 @@ module.exports = {
       name: 'api-nothing-into-accounting',
       severity: 'error',
       comment: 'Accounting is the top of the module order: it reacts to the others; none depends on it.',
-      from: { path: `${API}`, pathNot: `${API}(modules/accounting/|app\\.module\\.ts$)` },
-      to: { path: `${API}modules/accounting/` },
+      from: { path: `${API}`, pathNot: `${API}(modules/${ORDER_TOP}/|app\\.module\\.ts$)` },
+      to: { path: `${API}modules/${ORDER_TOP}/` },
     },
-    {
-      name: 'api-nothing-below-into-recruitment',
-      severity: 'error',
-      comment:
-        'Recruitment sits above hr (it calls HR’s EmployeesService for a hired applicant): core and hr never ' +
-        'depend on it. Accounting, above it, may.',
-      from: { path: `${API}(core|modules/hr)/` },
-      to: { path: `${API}modules/recruitment/` },
-    },
+    // hr, academics and students below the rest (recruitment calls HR's EmployeesService; hr never
+    // depends on recruitment). Core never imports a module (api-core-not-to-modules).
+    ...moduleOrderRules('api', API),
     {
       name: 'api-module-front-door-only',
       severity: 'error',
@@ -99,12 +137,14 @@ module.exports = {
       from: { path: `${WEB}(core|shared|lib|store)/` },
       to: { path: `${WEB}modules/` },
     },
+    // The module order holds on screens too (HR's screens never depend on recruitment's, above hr).
+    ...moduleOrderRules('web', WEB, ['access', 'activity', 'settings']),
     {
-      name: 'web-hr-not-into-recruitment',
+      name: 'web-nothing-into-accounting',
       severity: 'error',
-      comment: 'The module order holds on screens too: HR’s screens never depend on recruitment’s (above hr).',
-      from: { path: `${WEB}modules/hr/` },
-      to: { path: `${WEB}modules/recruitment/` },
+      comment: 'Accounting is the top of the module order on screens too: no other module’s screens depend on it.',
+      from: { path: `${WEB}modules/`, pathNot: `${WEB}modules/${ORDER_TOP}/` },
+      to: { path: `${WEB}modules/${ORDER_TOP}/` },
     },
     {
       name: 'web-module-front-door-only',

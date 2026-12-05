@@ -123,6 +123,7 @@ export class HireService {
       return await this.employees.create(dto);
     } catch (e) {
       if (!(e instanceof CodedException) || e.code !== ErrorCode.DUPLICATE_NATIONAL_ID || !dto.nationalId) throw e;
+      // not reported: the lookup only adds the holder to the refusal; failing, the refusal is thrown as it was.
       const holder = await this.employees.findViewableByNationalId(dto.nationalId).catch(() => null);
       if (!holder) throw e;
       throw new CodedException(e.getStatus(), e.code, e.code, e.params, { employee: employeeRef(holder) });

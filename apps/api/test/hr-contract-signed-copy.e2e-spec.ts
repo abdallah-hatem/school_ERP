@@ -224,6 +224,7 @@ describe('Contract signed copy (e2e)', () => {
     expect(await db.auditEntry.count({ where: { seq: { gt: mark }, action: 'hr.contract.document_open', entityId: current.id } })).toBe(1);
   });
 
+  // isolation: GET /hr/contracts/:id/signed-copy
   it('a stage head opens their own stage’s signed copy, gets 404 for another stage’s, and can’t upload', async () => {
     const head = await employee({ stageId: stageA });
     const inA = (await contractsOf(await employee({ stageId: stageA })))[0];

@@ -458,6 +458,7 @@ describe('Recruitment — hired → employee (e2e)', () => {
   });
 
   describe('scope (§2, G-21)', () => {
+    // isolation: GET /recruitment/applications/:id/employee-draft, POST /recruitment/applications/:id/employee, POST /recruitment/applications/:id/employee-link
     it('a role scoped to another stage (view + manage own_stage, with hr.employees.create and …view): 404 on the pre-fill, the save and the link; nothing created', async () => {
       const kg = (await db.stage.create({ data: { nameEn: unique('KG'), nameAr: unique('رياض') } })).id;
       const scoped = await db.role.create({
@@ -486,9 +487,10 @@ describe('Recruitment — hired → employee (e2e)', () => {
       const holder = (await http(app).post('/hr/employees').send(employeeBody(fallbackDraft(''))).expect(201)).body.data.id as string;
       const name = unique('Out of stage');
       await as(kgRecruiter, async () => {
-        await draft(id).expect(404);
-        await create(id, employeeBody(fallbackDraft(id), { nameEn: name })).expect(404);
-        await link(id, holder).expect(404);
+        // The requests spelled out (not the suite's helpers) so the S17 scan sees each route asserted.
+        await http(app).get(`/recruitment/applications/${id}/employee-draft`).expect(404);
+        await http(app).post(`/recruitment/applications/${id}/employee`).send(employeeBody(fallbackDraft(id), { nameEn: name })).expect(404);
+        await http(app).post(`/recruitment/applications/${id}/employee-link`).send({ employeeId: holder }).expect(404);
       });
       expect(await employeesNamed(name)).toBe(0);
       expect(await linkOf(id)).toBeNull();

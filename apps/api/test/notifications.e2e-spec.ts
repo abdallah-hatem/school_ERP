@@ -459,6 +459,7 @@ describe('Notifications — core mechanism (e2e)', () => {
       expect(await count(approver)).toBe(0);
     });
 
+    // isolation: POST /notifications/:id/read, POST /notifications/:id/unread
     it('another person’s notification → 404 on read and unread; an unknown id → 404 (edge 15)', async () => {
       const owner = await newUser('Owner', ['principal']);
       const other = await newUser('Other', ['principal']);
