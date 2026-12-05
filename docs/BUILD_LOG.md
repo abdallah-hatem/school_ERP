@@ -1105,6 +1105,15 @@ phase live in `docs/build-log/`.
   navigation, dialog, menu and late row. Cold review's seven points fixed. CI's runtime check found
   one more: the careers CV drop zone kept the hand while sending. Skills updated too (1.63.0): every
   checkable rule gets a guard in CI.
+- 2026-12-05 — Cold reviews back, both "fix first", nothing blocking. **#425 interview rounds:**
+  imported interviews on applications past Interview will read "No result recorded" (not
+  "Scheduled" forever); missing planned tests added (incl. Delete now with rounds); archived job
+  shows its real reason; viewers without HR access see interviewer names only, no employee codes
+  (my calls). **#421 other stages:** access control complete; the job page said "Whole school" for
+  a job with only other stages — fixed; the website will accept extra fields from a newer ERP
+  (strip unknown keys when reading; ERP output stays strict) so website and ERP can ship apart —
+  rule added to CONVENTIONS; removal-of-a-stage access test added. Owner may confirm: a job may
+  have other stages without a main stage.
 ## Next up
 - **Price research (owner: later, 2026-12-05):** before setting the setup and recurring fees,
   check what school systems sold in Egypt charge and how (live listings and vendor pages, Arabic and
