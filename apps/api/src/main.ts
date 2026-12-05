@@ -19,4 +19,5 @@ async function bootstrap(): Promise<void> {
     Logger.log(`Internal listener on port ${internal}`, 'Bootstrap');
   }
 }
+// eslint-disable-next-line local/no-void-promise -- the entry point: a failed start is an unhandled rejection that ends the process, as it should
 void bootstrap();

@@ -635,7 +635,7 @@ export class EmployeesService {
       this.afterCommit.onRollback(() => this.files.remove(photoUrl));
       const row = await this.repository.updateEmployee(id, { photoUrl });
       await this.record('hr.employee.update', before, row);
-      this.removeFileAfterCommit(before.photoUrl);
+      await this.removeFileAfterCommit(before.photoUrl);
       await this.publishUpdated(before, row);
       return this.present(row);
     });
@@ -655,7 +655,7 @@ export class EmployeesService {
       }
       const row = await this.repository.updateEmployee(id, { photoUrl: null });
       await this.record('hr.employee.update', before, row);
-      this.removeFileAfterCommit(before.photoUrl);
+      await this.removeFileAfterCommit(before.photoUrl);
       await this.publishUpdated(before, row);
       return this.present(row);
     });
@@ -759,9 +759,9 @@ export class EmployeesService {
   }
 
   /** A replaced photo's file goes only once the record no longer points at it (committed). */
-  private removeFileAfterCommit(url: string | null): void {
+  private async removeFileAfterCommit(url: string | null): Promise<void> {
     if (!url) return;
-    void this.afterCommit.run(() => this.files.remove(url));
+    await this.afterCommit.run(() => this.files.remove(url));
   }
 
   /** The record as this user may see it: salary fields only when their salary scope covers it. */

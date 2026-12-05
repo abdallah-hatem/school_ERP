@@ -64,5 +64,5 @@ if (require.main === module) {
       console.error(err);
       process.exitCode = 2;
     })
-    .finally(() => void prisma.$disconnect());
+    .finally(() => prisma.$disconnect());
 }
