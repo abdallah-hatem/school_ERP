@@ -1073,6 +1073,10 @@ phase live in `docs/build-log/`.
 - 2026-12-05 — **GitHub settings changed** (owner: "Yes, change them"): merge commits only (squash
   and rebase off); `testing` and `production` enforce protection for admins and require all seven
   checks, the GlitchTip-down legs included. `demo` unchanged.
+- 2026-12-05 — **Started: job posts with other stages** (owner: "start it"). Builder on
+  `feature/job-other-stages`: "Also teaches in" on a job like on employees; stage heads of any of the
+  job's stages see it and its applications; the careers site shows every stage; the employee made at
+  hire gets them pre-filled; History records them.
 ## Next up
 - The dashboard opens on "12 months" on a phone, but the demo script says a phone opens on 6 (seen 2026-12-04, predates #410): fix the default or the script.
 - Later (dry run 2026-12-04): quick stage moves stack toasts over the heading (worst on phone); a hired application's stage card still lists five greyed buttons; the careers form shows "KB" in Latin on Arabic; an applicant's email breaks mid-word on the phone card; the seed's lists step re-adds a seeded item the school renamed.
