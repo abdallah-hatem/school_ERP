@@ -102,6 +102,33 @@ module.exports = {
         pathNot: [`${API}modules/$1/`, `${API}modules/[^/]+/index\\.ts$`],
       },
     },
+    /*
+     * A module's domain/ folder is pure business rules (CLAUDE.md → Full domain modelling; RULES.md
+     * D35 / M4): no NestJS, no Prisma, no database, no services or repositories, no I/O. An allow-list,
+     * so it covers whatever a future import might be: a domain file imports only files in its own
+     * domain/ folder and @school-erp/shared (itself framework-free — shared-no-framework). Anything else
+     * — @nestjs/*, @prisma/client, src/database, a repository, a service, a controller, a module, a Node
+     * built-in (fs, http, child_process, …), another module, common/, core/ — fails. No pure helper is
+     * allowed in yet; add one here with its reason if a domain ever needs it.
+     * Any domain/ folder of a module or of a module's sub-area (modules/fees/domain,
+     * modules/hr/payroll/domain), so a module that adds one is covered without editing this file. (One
+     * optional level, written as an alternation: dependency-cruiser refuses a repeated group as unsafe.)
+     * Specs are left out: a test may load fixtures (hr's payroll-line.spec.ts reads the seed's fallback
+     * catalogue, plain data).
+     * Tested by scripts/tests/domain-purity.test.mjs.
+     */
+    {
+      name: 'api-domain-is-pure',
+      severity: 'error',
+      comment:
+        'domain/ is pure business rules: it imports only its own domain/ folder and @school-erp/shared — ' +
+        'no NestJS, Prisma, database, services, repositories or I/O. Pass the data in from the service ' +
+        '(CLAUDE.md → Full domain modelling; docs/CONVENTIONS.md → Review, Layers).',
+      from: { path: `${API}(modules/[^/]+/(|[^/]+/)domain/)`, pathNot: '\\.spec\\.ts$' },
+      to: {
+        pathNot: [`${API}$1`, '^@school-erp/shared(/|$)', '(^|/)(packages/shared|node_modules/@school-erp/shared)/'],
+      },
+    },
     {
       name: 'api-core-front-door-only',
       severity: 'error',

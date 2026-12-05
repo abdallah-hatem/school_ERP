@@ -1655,6 +1655,9 @@ rules (`eslint-plugin-boundaries` or `no-restricted-imports` patterns):
   `core` ← `hr` ← `academics` ← `students` ← the other business modules.
 - Fails on imports of another module's internals (a second check behind the lint rules, in case a
   rule is disabled locally).
+- Fails when a file in a module's `domain/` folder imports anything but its own folder and
+  `@school-erp/shared` — no Nest, Prisma, database, services, repositories or I/O
+  (`api-domain-is-pure`; specs excluded).
 - Generates the module dependency graph as a CI artifact, for reviews and onboarding.
 
 **3. NestJS module encapsulation.** Each module's `@Module({ exports: [...] })` lists only its

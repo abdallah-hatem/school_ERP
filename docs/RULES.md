@@ -57,7 +57,7 @@ Where the checks run:
 | UI and design | 18 | 13 | 3 | 5 | 0 | 39 |
 | i18n and RTL | 8 | 1 | 0 | 1 | 0 | 10 |
 | Frontend data and lists | 6 | 0 | 1 | 1 | 0 | 8 |
-| Backend and API | 18 | 5 | 4 | 6 | 0 | 33 |
+| Backend and API | 20 | 4 | 3 | 6 | 0 | 33 |
 | Security and permissions | 17 | 2 | 0 | 2 | 0 | 21 |
 | Audit log | 8 | 1 | 0 | 2 | 0 | 11 |
 | Database and migrations | 4 | 1 | 4 | 0 | 0 | 9 |
@@ -66,7 +66,7 @@ Where the checks run:
 | Docs | 3 | 2 | 1 | 2 | 0 | 8 |
 | Deploy and hosting | 0 | 1 | 4 | 3 | 0 | 8 |
 | Agent and Claude process | 0 | 0 | 0 | 0 | 18 | 18 |
-| **All** | **97** | **31** | **26** | **33** | **18** | **205** |
+| **All** | **99** | **30** | **25** | **33** | **18** | **205** |
 
 Compared with the first audit this morning (156 rules on `dev` @ `00fd4697`: 63 enforced, 27 partly,
 42 none, 24 review only): #412, #414, #417, #421, #428 and the GitHub settings change moved 26 of those rules to Enforced.
@@ -173,9 +173,9 @@ P22 and the cold review now sit there), so it is longer.
 | D31 | Error messages carry ids and codes, never names or values | CV | Review only | a script can't tell a name from an id | Hint lint on `.name` / `.email` inside `throw` text. S |
 | D32 | Only the needed fields reach a response (`select`) | BB | Review only | semantic | Snapshot of response keys per endpoint. L |
 | D34 | Per-school differences only through settings and flags; no school names in code | CL, AR | Not enforced | — | Keep the client names in a CI secret and search the diff; flag new `custom/` folders. M |
-| D35 | Full domain modelling only in fees, exams, payroll and penalties; `domain/` is pure | CL, AR | Not enforced | — | Lint zone `**/domain/**`: no Nest, Prisma or database imports; `domain/` only under the allowed modules. S |
+| D35 | Full domain modelling only in fees, exams, payroll and penalties; `domain/` is pure | CL, AR | Enforced | `deps:check` `api-domain-is-pure` (a `domain/` file imports only its own folder and `@school-erp/shared`; any `modules/<m>[/<area>]/domain/`, specs excluded); `scripts/tests/domain-purity.test.mjs` (the rule on fixtures; `domain/` only in fees, exams, hr) | — |
 | D36 | Code never matches a stage by its name | AR | Review only | needs reading intent | Hint search for name comparisons. S |
-| M4 | Heavy money rules are pure functions | CL, AR | Partly | `packages/shared` is framework-free (D4) | `domain/` folders aren't checked (D35). S |
+| M4 | Heavy money rules are pure functions | CL, AR | Enforced | `packages/shared` is framework-free (D4); `deps:check` `api-domain-is-pure` keeps `domain/` pure (D35) | — |
 | M7 | The accounting payroll-tax record is written once per HR run | AR | Enforced | `apps/api/test/accounting-payroll.e2e-spec.ts` | — |
 | W1 | Website contract v1 only grows: new fields have defaults the website can live without | CV | Enforced | `apps/website/src/test/erp-contract.guard.test.ts` (an extra field at every level is accepted) | — |
 | W2 | Removing, renaming or tightening a v1 field needs `/v2` | CV | Not enforced | — | A snapshot of v1's fields and types that fails when one disappears or changes (adding passes). S |
@@ -360,10 +360,9 @@ The not-enforced rules most worth a guard next, roughly in order of risk:
 6. **D34 / DOC1 — a client's name in code or docs.** Keep the names in a CI secret and search each PR.
    M.
 7. **D17 — background work outside the job runner.** A scan for timers and fire-and-forget calls. S.
-8. **D35 / M4 — `domain/` folders aren't kept pure.** One lint zone and one dependency rule. S.
-9. **D38 — pickers that load every record.** A scan for pickers over API data without `server`. M.
-10. **Small frontend bans (U12, U14, U26, U33, I5).** Page spinners, `vh` heights, other icon packages,
-    `transition-all`, unmirrored slides: a few `local/*` rules. S.
+8. **D38 — pickers that load every record.** A scan for pickers over API data without `server`. M.
+9. **Small frontend bans (U12, U14, U26, U33, I5).** Page spinners, `vh` heights, other icon packages,
+   `transition-all`, unmirrored slides: a few `local/*` rules. S.
 
 Next after these: W2 (a v1 contract snapshot), M5 (scenario ids in test titles), D23 (foreign-key
 indexes), D20 and D33 and M2 (cheap schema and repository scans), R4 (auto-delete branches) and U16 /

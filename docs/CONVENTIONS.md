@@ -575,6 +575,12 @@ What reviewers check — **the plan first** (Plans above), then the code:
    module owns (owners: the `// ── <owner>` sections of `schema.prisma`). Code outside every module
    writes nothing, except the helpers its `SHARED_WRITERS` names with a reason — today only
    `common/repositories/counters.ts`, the shared counters.
+   **Guard (D35 / M4, pure `domain/`):** `deps:check`'s `api-domain-is-pure` rule fails a file in a
+   module's `domain/` folder (`modules/<m>/domain/` or `modules/<m>/<area>/domain/`, found by path,
+   no folder list) that imports anything but its own `domain/` folder and `@school-erp/shared` — so
+   no NestJS, Prisma, `database/`, service, repository, controller, Node I/O or other module. Specs
+   are left out (they may load fixtures). `scripts/tests/domain-purity.test.mjs` proves the rule on
+   fixtures and fails a `domain/` folder outside `fees`, `exams` and `hr`.
 3. Reuse: nothing written twice.
 4. Permissions enforced on the backend, not just hidden in the UI.
 5. Edge cases tested, including a cross-user/permission test for id endpoints. **Guard (S17):**
