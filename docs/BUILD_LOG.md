@@ -1120,6 +1120,12 @@ phase live in `docs/build-log/`.
   let "HR manager sees every employee" see them. Cleanup fixed; started `chore/e2e-cleanup-guard`
   so any e2e file that leaves rows behind fails CI. #417 (frontend guards) review fixes done, green;
   re-merging dev after #414.
+- 2026-12-05 — **#417 merged (frontend rule guards):** written frontend rules now fail CI — hard-coded
+  UI text, client-side list work on fetched API records (type-aware), raw tables and search boxes,
+  24-hour times, class/colour/design rules, raw translation keys on screen (checked at every page
+  state), disable comments need a reason. Payroll's adjustment lists now come from the API. Arabic
+  picker searches put the placeholder beside the icon. #428 (e2e row guard) found 36 of 68 API e2e
+  files leaving rows behind; all fixed, finishing CI.
 ## Next up
 - **Price research (owner: later, 2026-12-05):** before setting the setup and recurring fees,
   check what school systems sold in Egypt charge and how (live listings and vendor pages, Arabic and
