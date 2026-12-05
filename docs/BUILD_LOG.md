@@ -1090,6 +1090,9 @@ phase live in `docs/build-log/`.
   ARCHITECTURE → Deployment model and CONVENTIONS → release rule; Next up's T20 gets the per-app
   release workflow.
 ## Next up
+- **Price research (owner: later, 2026-12-05):** before setting the setup and recurring fees,
+  check what school systems sold in Egypt charge and how (live listings and vendor pages, Arabic and
+  English, nothing guessed).
 - The dashboard opens on "12 months" on a phone, but the demo script says a phone opens on 6 (seen 2026-12-04, predates #410): fix the default or the script.
 - Later (dry run 2026-12-04): quick stage moves stack toasts over the heading (worst on phone); a hired application's stage card still lists five greyed buttons; the careers form shows "KB" in Latin on Arabic; an applicant's email breaks mid-word on the phone card; the seed's lists step re-adds a seeded item the school renamed.
 - **CAPTCHA switch does nothing (T21 set aside):** Settings → Recruitment still shows "Turn on a hidden anti-robot check". Hide it (or mark it "coming later") until T21 is built, so HR isn't misled.
