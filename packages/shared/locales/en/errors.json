@@ -13,7 +13,6 @@
   "RELATION_VIOLATION": "This would break a required link between records.",
   "PRISMA_VALIDATION": "The request is invalid.",
   "INTERNAL_ERROR": "Something went wrong. Please try again.",
-  "NETWORK_ERROR": "The server can't be reached. Check your connection and try again.",
   "INVALID_CREDENTIALS": "Email or password is incorrect.",
   "INVALID_REFRESH_TOKEN": "Your session has expired. Please sign in again.",
   "TOO_MANY_ATTEMPTS": {

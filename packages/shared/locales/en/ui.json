@@ -32,7 +32,8 @@
   },
   "toast": {
     "region": "Notifications",
-    "close": "Dismiss notification"
+    "close": "Dismiss notification",
+    "networkError": "The server can't be reached. Check your connection and try again."
   },
   "dialog": {
     "close": "Close",

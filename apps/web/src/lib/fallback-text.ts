@@ -1,5 +1,7 @@
 import arErrors from '@school-erp/shared/locales/ar/errors.json';
+import arUi from '@school-erp/shared/locales/ar/ui.json';
 import enErrors from '@school-erp/shared/locales/en/errors.json';
+import enUi from '@school-erp/shared/locales/en/ui.json';
 
 /**
  * The few messages the transport shows when the API sent none (it was unreachable, or answered
@@ -11,5 +13,8 @@ export type FallbackKey = 'INTERNAL_ERROR' | 'INVALID_REFRESH_TOKEN' | 'NETWORK_
 
 export function fallbackText(key: FallbackKey, lang?: string | null): string {
   const language = lang ?? (typeof document !== 'undefined' ? document.documentElement.lang : 'en');
-  return (language.startsWith('ar') ? arErrors : enErrors)[key];
+  const ar = language.startsWith('ar');
+  // Not an API error code (errors.json holds only those): the client's own text.
+  if (key === 'NETWORK_ERROR') return (ar ? arUi : enUi).toast.networkError;
+  return (ar ? arErrors : enErrors)[key];
 }
