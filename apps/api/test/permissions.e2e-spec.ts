@@ -4,6 +4,7 @@ import { DatabaseService } from '../src/database/database.service';
 import { Permission, SignedIn } from '../src/core/permissions';
 import { http } from './helpers';
 import { ANONYMOUS_HEADER, createAppAsTestUser } from './helpers/as-test-user';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /**
  * Test-only endpoints exercising the global permission guard on the real app (R3, edge cases 1
@@ -43,6 +44,9 @@ class PermissionProbeController {
 
 @Module({ controllers: [PermissionProbeController] })
 class PermissionProbeModule {}
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('permissions (e2e)', () => {
   let app: INestApplication;

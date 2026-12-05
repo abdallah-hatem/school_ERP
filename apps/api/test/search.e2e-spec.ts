@@ -6,6 +6,7 @@ import { http, unique } from './helpers';
 import { createAppAsTestUser } from './helpers/as-test-user';
 import { deleteEmployees } from './helpers/employees';
 import { ACTION_ID } from './helpers/penalty-actions';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /*
  * The database searches find Arabic letter variants, joined / split names, any word order, partial
@@ -20,6 +21,9 @@ const matches: readonly Case[] = SEARCH_FIXTURE.matches;
 const misses: readonly Case[] = SEARCH_FIXTURE.misses;
 const all = [...matches, ...misses];
 const isArabic = (s: string) => /[\u0600-\u06FF]/.test(s);
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('Arabic-aware database search (e2e)', () => {
   let app: INestApplication;

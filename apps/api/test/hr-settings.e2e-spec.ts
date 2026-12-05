@@ -12,8 +12,12 @@ import { DatabaseService } from '../src/database/database.service';
 import { http } from './helpers';
 import { createAppAsTestUser } from './helpers/as-test-user';
 import { historyMark, historyRows } from './helpers/history';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 const HR_KEYS = Object.values(HrSettingKey);
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('HR rule settings — /hr/settings (e2e)', () => {
   let app: INestApplication;

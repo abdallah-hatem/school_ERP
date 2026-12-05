@@ -8,6 +8,7 @@ import { initErrorTracking, resetErrorTracking } from '../src/common/error-track
 import { Public } from '../src/core/permissions';
 import { http } from './helpers';
 import { createAppAsTestUser } from './helpers/as-test-user';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /*
  * "Error tracking never affects the app" (owner, 2026-12-01; docs/ERROR_TRACKING.md), checked with
@@ -98,6 +99,9 @@ function failedStart(dsn: string): Promise<{ code: number | null; ms: number }> 
   );
   return new Promise((resolve) => child.on('exit', (code) => resolve({ code, ms: Date.now() - started })));
 }
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('error tracking has no effect on the app (e2e)', () => {
   let app: INestApplication;

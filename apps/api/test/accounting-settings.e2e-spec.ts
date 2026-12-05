@@ -3,6 +3,7 @@ import { ErrorCode, type AccountingSettings, type AuthUser } from '@school-erp/s
 import { DatabaseService } from '../src/database/database.service';
 import { http } from './helpers';
 import { createAppAsTestUser, giveRoles } from './helpers/as-test-user';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /*
  * §10 accounting: the payroll tax rule (Settings → Accounting). The test user is System admin +
@@ -16,6 +17,9 @@ const ACCOUNTING_KEYS = [
 ];
 
 const VIEW_ONLY_ROLE = 'e2e_accounting_view_only';
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('Accounting — the payroll tax rule (e2e)', () => {
   let app: INestApplication;

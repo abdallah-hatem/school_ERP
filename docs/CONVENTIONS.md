@@ -502,7 +502,10 @@ only when CI's file order puts them that way round. #414: `recruitment-intake` l
 and `hr-visibility`'s "HR manager sees every employee" failed weeks later when the order changed.
 A spec file deletes everything it created in its `afterAll`, children before parents (employees
 through `deleteEmployees` in `test/helpers/employees.ts`), and puts back any setting or row it
-changed. **The row guard enforces it**: the e2e environment (`apps/api/test/row-guard/environment.ts`)
+changed. A spec file that boots the app also calls `cleanUpSideEffects()` (`test/helpers/side-effects.ts`)
+at its top level: it removes what the app wrote on its own (outbox events, notifications, job runs,
+sign-in counters) and puts school settings and numbering counters back — needed in every such file,
+because whichever file runs first creates a counter's row. **The row guard enforces it**: the e2e environment (`apps/api/test/row-guard/environment.ts`)
 counts the rows of every table in the schema (read from `information_schema`, so a new table is
 covered with no list to update) before a spec file runs and after its last `afterAll`, and fails the
 file with each table whose count changed and by how much. A table that can't be cleaned goes on

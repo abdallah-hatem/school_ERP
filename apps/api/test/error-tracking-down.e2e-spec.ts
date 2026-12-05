@@ -6,6 +6,7 @@ import { errorTrackingEnabled, initErrorTracking, resetErrorTracking } from '../
 import { Public } from '../src/core/permissions';
 import { http } from './helpers';
 import { createAppAsTestUser } from './helpers/as-test-user';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /*
  * Error tracking never affects the app (owner, 2026-12-01; docs/ERROR_TRACKING.md): with a DSN
@@ -41,6 +42,9 @@ async function boom(app: INestApplication) {
   const res = await http(app).get('/e2e-error-tracking/boom');
   return { status: res.status, body: { ...(res.body as object), timestamp: undefined }, ms: Date.now() - started };
 }
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('error tracking with GlitchTip hung (e2e)', () => {
   let app: INestApplication;

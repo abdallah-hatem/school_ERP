@@ -2,12 +2,16 @@ import { INestApplication } from '@nestjs/common';
 import { DEBUG_ERROR_KINDS, debugErrorMethod } from '@school-erp/shared/error-tracking';
 import { http } from './helpers';
 import { ANONYMOUS_HEADER, createAppAsTestUser } from './helpers/as-test-user';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /*
  * Error tracking's debug routes (docs/ERROR_TRACKING.md) exist only with ERROR_TEST_ROUTES=1 on
  * local or dev. CI and the e2e suite never set it: every kind, with its own method, is the plain
  * 404 of an unknown address, signed in or not.
  */
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
+
 describe('debug error routes without ERROR_TEST_ROUTES (e2e)', () => {
   let app: INestApplication;
 

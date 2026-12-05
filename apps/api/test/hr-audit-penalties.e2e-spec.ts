@@ -13,6 +13,7 @@ import { createAppAsTestUser } from './helpers/as-test-user';
 import { historyMark } from './helpers/history';
 import { deleteEmployees } from './helpers/employees';
 import { ACTION_ID } from './helpers/penalty-actions';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /*
  * T29 — recording, approving and cancelling a penalty each write one audit entry in the same
@@ -32,6 +33,9 @@ const nextDate = () => {
   const n = daySeq++;
   return `2002-${String((n % 12) + 1).padStart(2, '0')}-${String(10 + Math.floor(n / 12)).padStart(2, '0')}`;
 };
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('HR audit wiring — penalties (T29, e2e)', () => {
   let app: INestApplication;
