@@ -6,6 +6,7 @@ import { BaseRepository } from '../../../../common/repositories/base.repository'
 import { TransactionHost } from '@nestjs-cls/transactional';
 import { DatabaseService } from '../../../../database/database.service';
 import type { DbAdapter, DbClient } from '../../../../database/transactions';
+import { nextCounterValue } from '../../../../common/repositories/counters';
 import { codeContains } from '../../../../common/repositories/search';
 
 /** Counter row the employee codes come from (`Counter` table, never decremented). */
@@ -531,15 +532,9 @@ export class EmployeesRepository extends BaseRepository<
       // Joins the request's transaction when one is open (the audit entry commits with it).
       return await this.txHost.withTransaction(async () => {
         const tx = this.txHost.tx;
-        const [counter] = await tx.$queryRaw<{ value: number }[]>(Prisma.sql`
-          INSERT INTO counters (name, value, updated_at)
-          VALUES (${EMPLOYEE_CODE_COUNTER}, 1, now())
-          ON CONFLICT (name) DO UPDATE SET value = counters.value + 1, updated_at = now()
-          RETURNING value
-        `);
-        if (!counter) throw new Error('employee code counter returned no row');
+        const value = await nextCounterValue(tx, EMPLOYEE_CODE_COUNTER);
         return tx.employee.create({
-          data: { ...data, code: formatEmployeeCode(Number(counter.value)) },
+          data: { ...data, code: formatEmployeeCode(value) },
           select: EMPLOYEE_DETAIL_SELECT,
         });
       });

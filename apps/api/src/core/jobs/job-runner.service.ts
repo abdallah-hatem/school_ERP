@@ -93,6 +93,7 @@ export class JobRunner implements OnModuleInit {
         if (result && typeof result.summary === 'string') summary = result.summary;
         return null;
       } catch (e) {
+        // not reported: here — kept in `thrown` and reported with the failed run below.
         thrown = e;
         if (e instanceof JobRunFailedError) summary = e.summary;
         return jobErrorText(e);
@@ -111,6 +112,7 @@ export class JobRunner implements OnModuleInit {
         error = lock.value;
       } catch (e) {
         // The lock itself failed (database down, transaction timeout): the run failed too.
+        // not reported: here — kept in `thrown` and reported with the failed run below.
         thrown = e;
         error = jobErrorText(e);
       }
@@ -126,6 +128,7 @@ export class JobRunner implements OnModuleInit {
       await this.runs.record({ jobName: name, startedAt, finishedAt: now(), status, error, summary });
     } catch (e) {
       this.logger.error(`Job "${name}": could not record the run`, jobErrorText(e));
+      reportError(e, { tags: { job: name, error_code: 'JOB_RUN_NOT_RECORDED' } });
     }
     return status;
   }

@@ -92,7 +92,8 @@ export function initErrorTracking(
     new Logger('ErrorTracking').log(`Error tracking on (environment ${config.environment})`);
     return true;
   } catch (e) {
-    // A broken SDK or DSN leaves error tracking off; the API starts as it would without it.
+    // not reported: error tracking itself failed to start — it stays off and the API starts as it
+    // would without it (logged once).
     warnOnce('Starting error tracking', e);
     sdk = null;
     return false;
@@ -117,7 +118,7 @@ function watchCrashes(api: ErrorTrackingSdk): void {
         api.captureException(error);
       });
     } catch {
-      // never affects the crash
+      // not reported: the reporter itself failed; it never affects the crash.
     }
   });
 }
@@ -157,7 +158,8 @@ export function reportError(error: unknown, report: ErrorReport): void {
       api.captureException(error);
     });
   } catch (e) {
-    // Reporting must never break the request or the job that failed.
+    // not reported: reporting itself failed — it must never break the request or the job that
+    // failed (logged once).
     warnOnce('Reporting an error', e);
   }
 }
@@ -175,6 +177,7 @@ async function rolesWithin(userId: string, timeoutMs: number): Promise<string[] 
     timer = setTimeout(() => resolve(undefined), timeoutMs);
     timer.unref();
   });
+  // not reported: without the roles the report goes with the user id alone.
   const pending = lookup(userId).catch(() => undefined);
   // The slot frees when the lookup itself ends, not when the report stops waiting for it.
   void pending.finally(() => (lookingUp = false));

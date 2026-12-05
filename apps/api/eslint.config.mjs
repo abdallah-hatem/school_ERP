@@ -7,7 +7,8 @@ import boundaries from 'eslint-plugin-boundaries';
 import prettier from 'eslint-config-prettier';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
-import { localPlugin } from '../../tooling/eslint/frontend-rules.mjs';
+import { localPlugin as sharedRules } from '../../tooling/eslint/frontend-rules.mjs';
+import noSwallowedErrors from './eslint-rules/no-swallowed-errors.js';
 
 /*
  * Several core rules (no-restricted-imports, no-restricted-properties,
@@ -21,9 +22,16 @@ import { localPlugin } from '../../tooling/eslint/frontend-rules.mjs';
  * (rules audit P21, 2026-12-05): `// eslint-disable-next-line <rule> -- <reason>`, a reason of at
  * least three words. The one rule in tooling/eslint/frontend-rules.mjs, shared with both web apps.
  */
-const disableReasonPlugin = {
+/**
+ * One `local` plugin for every block (ESLint refuses two different plugin objects under one name):
+ * the API's own rules (eslint-rules/) and the shared disable-reason rule.
+ */
+const localPlugin = {
   meta: { name: 'local' },
-  rules: { 'require-disable-reason': localPlugin.rules['require-disable-reason'] },
+  rules: {
+    'no-swallowed-errors': noSwallowedErrors,
+    'require-disable-reason': sharedRules.rules['require-disable-reason'],
+  },
 };
 
 const MSG_PRISMA_VALUE =
@@ -35,11 +43,29 @@ const MSG_CONTROLLER_PRISMA =
 const MSG_CONTROLLER_DB =
   'Controllers must not import DatabaseService or anything under database/. Controllers delegate to services; services use repositories for data access.';
 
+const MSG_SERVICE_DB =
+  'Only repositories query the database (docs/ARCHITECTURE.md §3): no DatabaseService and no `txHost.tx` here. Add a repository method and call it; a service may still open a transaction (txHost.withTransaction) or use AfterCommit.';
+
 const MSG_PROCESS_ENV =
   'Do not read process.env outside src/config. Inject ConfigService (backed by src/config/configuration.ts) instead.';
 
 const MSG_RAW_UNSAFE =
   'Unsafe raw SQL is banned: string-built queries are an injection risk. Use $queryRaw / $executeRaw with a tagged template (Prisma.sql) so values are parameterised.';
+
+/** D9: DatabaseService is a repository's (and database/'s) dependency only. */
+const serviceDbPattern = { group: ['**/database/database.service', '**/database.service'], message: MSG_SERVICE_DB };
+
+/** D9: the transaction host's client is the repositories' — every way of reaching it outside one. */
+const serviceDbSyntax = [
+  // this.txHost.tx / txHost.tx
+  "MemberExpression[property.name='tx'][object.property.name='txHost']",
+  "MemberExpression[property.name='tx'][object.name='txHost']",
+  // const { tx } = this.txHost / = txHost
+  "VariableDeclarator[init.property.name='txHost'] > ObjectPattern > Property[key.name='tx']",
+  "VariableDeclarator[init.name='txHost'] > ObjectPattern > Property[key.name='tx']",
+  // A repository's `get db()` (the client of the current transaction), copied into a service.
+  "MethodDefinition[kind='get'][key.name='db']",
+].map((selector) => ({ selector, message: MSG_SERVICE_DB }));
 
 const prismaValueImportBan = {
   name: '@prisma/client',
@@ -129,6 +155,32 @@ export default tseslint.config(
     },
   },
 
+  // ------------------- 1b. Data access only in repositories (D9; docs/ARCHITECTURE.md §3)
+  // Outside repositories, database/ and controllers (which have their own, stricter zone): no
+  // DatabaseService, and no queries through the transaction host's client (`txHost.tx.<model>`).
+  // A service may still open a transaction (`txHost.withTransaction`) or use `AfterCommit`.
+  {
+    files: ['src/**/*.ts'],
+    ignores: [
+      'src/database/**',
+      'src/**/repositories/**',
+      'src/**/*.repository.ts',
+      'src/**/*.controller.ts',
+      'src/**/*.spec.ts',
+      'src/common/testing/**',
+    ],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          paths: [prismaValueImportBan, ...processEnvImportBans],
+          patterns: [serviceDbPattern],
+        },
+      ],
+      'no-restricted-syntax': ['error', ...serviceDbSyntax],
+    },
+  },
+
   // Plain JS (this config file etc.) — no type info.
   {
     files: ['**/*.{js,mjs,cjs}'],
@@ -149,6 +201,21 @@ export default tseslint.config(
     rules: {
       '@typescript-eslint/no-restricted-imports': ['error', { paths: [prismaValueImportBan] }],
       'no-restricted-properties': ['error', ...rawUnsafeBans],
+    },
+  },
+  // 3./4. replace the import rule's options, so the zones outside repositories and database/ get
+  // D9's DatabaseService ban back: the exception filter may import Prisma's error classes, config
+  // may read process.env — neither may query.
+  {
+    files: ['src/common/filters/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': ['error', { paths: [...processEnvImportBans], patterns: [serviceDbPattern] }],
+    },
+  },
+  {
+    files: ['src/config/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': ['error', { paths: [prismaValueImportBan], patterns: [serviceDbPattern] }],
     },
   },
   // prisma/ (seed scripts) may do both.
@@ -203,6 +270,15 @@ export default tseslint.config(
   {
     files: ['test/**', 'scripts/**', 'prisma/**'],
     rules: { 'no-console': 'off' },
+  },
+
+  // ------------------------------------------- 6b. Errors are never swallowed (D30)
+  // A catch re-throws, reports (reportError) or says `// not reported: <reason>` (CONVENTIONS → Errors).
+  {
+    files: ['src/**/*.ts'],
+    ignores: ['src/**/*.spec.ts', 'src/common/testing/**'],
+    plugins: { local: localPlugin },
+    rules: { 'local/no-swallowed-errors': 'error' },
   },
 
   // ------------------------ 7. Module walls (repositories, front doors, order)
@@ -287,7 +363,7 @@ export default tseslint.config(
   // Every eslint-disable says why (P21).
   {
     files: ['**/*.{ts,js,mjs,cjs}'],
-    plugins: { local: disableReasonPlugin },
+    plugins: { local: localPlugin },
     rules: { 'local/require-disable-reason': 'error' },
   },
 

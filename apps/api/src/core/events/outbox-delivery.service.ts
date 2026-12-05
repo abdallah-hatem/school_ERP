@@ -37,6 +37,8 @@ export class OutboxDelivery implements OnModuleDestroy {
   private readonly logger = new Logger(OutboxDelivery.name);
   /** Nudges started by `nudgeSoon` and not finished yet. */
   private readonly inFlight = new Set<Promise<void>>();
+  /** A claim failed and none has worked since: the outage is reported once (OUTBOX_CLAIM_FAILED). */
+  private claimFailing = false;
 
   constructor(
     private readonly repository: OutboxRepository,
@@ -62,7 +64,11 @@ export class OutboxDelivery implements OnModuleDestroy {
       .then(() => this.cls.run({ ifNested: 'override' }, () => this.nudge(eventId)))
       .then(
         () => undefined,
-        (e: unknown) => this.logger.error(`Outbox nudge of event ${eventId} failed`, outboxErrorText(e)),
+        (e: unknown) => {
+          // nudge() never throws: reaching here is a bug.
+          this.logger.error(`Outbox nudge of event ${eventId} failed`, outboxErrorText(e));
+          reportError(e, { tags: { error_code: 'OUTBOX_NUDGE_FAILED', event_id: eventId } });
+        },
       )
       .finally(() => this.inFlight.delete(started));
     this.inFlight.add(started);
@@ -97,8 +103,14 @@ export class OutboxDelivery implements OnModuleDestroy {
       });
     } catch (e) {
       this.logger.error('Could not claim outbox deliveries', outboxErrorText(e));
+      // Once per outage: a database that is down fails every pass (each nudge, each sweep) — one
+      // report says so; the next is sent after a claim has worked again.
+      if (!this.claimFailing) reportError(e, { tags: { error_code: 'OUTBOX_CLAIM_FAILED' } });
+      // not reported: a repeat of the same outage — reported at its first failed claim, above.
+      this.claimFailing = true;
       return result;
     }
+    this.claimFailing = false;
     for (const delivery of claimed) {
       const outcome = await this.deliver(delivery, now, claimedAt);
       if (outcome === 'delivered') result.delivered += 1;
@@ -137,6 +149,7 @@ export class OutboxDelivery implements OnModuleDestroy {
       );
       return ran ? 'delivered' : 'already_handled';
     } catch (e) {
+      // not reported: here — `fail` records it on the delivery for a retry, and reports it once dead.
       return this.fail(delivery, e, claimedAt);
     }
   }
@@ -167,6 +180,9 @@ export class OutboxDelivery implements OnModuleDestroy {
       }
     } catch (recordError) {
       this.logger.error(`Could not record an outbox failure: ${where}`, outboxErrorText(recordError));
+      reportError(recordError, {
+        tags: { error_code: 'OUTBOX_RECORD_FAILED', event_name: delivery.eventName, listener: delivery.listener, delivery_id: delivery.id },
+      });
     }
     this.logger.warn(`Outbox delivery failed (failure ${failures}), retried at ${next.nextAttemptAt.toISOString()}: ${where}: ${error}`);
     return 'failed';

@@ -996,6 +996,55 @@ describe('Recruitment jobs (e2e)', () => {
       }
     });
 
+    // isolation: GET /recruitment/jobs, POST /recruitment/jobs, GET /recruitment/jobs/:id, PATCH /recruitment/jobs/:id, DELETE /recruitment/jobs/:id, POST /recruitment/jobs/:id/copy, POST /recruitment/jobs/:id/publish, POST /recruitment/jobs/:id/close, POST /recruitment/jobs/:id/reopen, POST /recruitment/jobs/:id/archive
+    it('S17 — a Primary-scoped manager reaches none of KG’s job by its id (404, like a missing job), nor creates one in KG; nothing changes', async () => {
+      const role = await db.role.create({
+        data: {
+          key: unique('primary_job_manager'),
+          nameEn: unique('Primary job manager'),
+          nameAr: unique('مدير وظائف'),
+          permissions: {
+            create: [
+              { permissionKey: 'recruitment.jobs.view', scope: 'own_stage' },
+              { permissionKey: 'recruitment.jobs.manage', scope: 'own_stage' },
+            ],
+          },
+        },
+      });
+      try {
+        const manager = await newUser('Job manager', [], await employee(primary));
+        await db.userRoleAssignment.create({ data: { userId: manager, roleId: role.id } });
+        const before = await getJob(kgJob.id);
+        const jobsBefore = await db.recruitmentJob.count();
+        await as(manager, async () => {
+          // Positive control: the same manager reaches their own stage's job, so each 404 below is
+          // the row hidden by the service, not a role that never got past the guard.
+          await http(app).get(`/recruitment/jobs/${primaryJob.id}`).expect(200);
+          await http(app).get(`/recruitment/jobs/${kgJob.id}`).expect(404);
+          await http(app).patch(`/recruitment/jobs/${kgJob.id}`).send({ openings: 3 }).expect(404);
+          await http(app).delete(`/recruitment/jobs/${kgJob.id}`).expect(404);
+          await http(app).post(`/recruitment/jobs/${kgJob.id}/copy`).send({}).expect(404);
+          await http(app).post(`/recruitment/jobs/${kgJob.id}/publish`).send({}).expect(404);
+          await http(app).post(`/recruitment/jobs/${kgJob.id}/close`).send({}).expect(404);
+          await http(app).post(`/recruitment/jobs/${kgJob.id}/reopen`).send({ deadline: null }).expect(404);
+          await http(app).post(`/recruitment/jobs/${kgJob.id}/archive`).send({}).expect(404);
+          // A list filtered to KG: none of KG's jobs.
+          const kgList = (await http(app).get('/recruitment/jobs').query({ stageId: kg, limit: 100 }).expect(200)).body.data as { items: Job[] };
+          expect(kgList.items.map((j) => j.id)).not.toContain(kgJob.id);
+          // A new job in KG: out of reach, like moving one there.
+          await http(app)
+            .post('/recruitment/jobs')
+            .send({ titleEn: unique('KG teacher'), titleAr: unique('معلم'), departmentId, stageId: kg, employmentType: 'FULL_TIME', openings: 1, deadline: '2027-01-14', descriptionEn: 'Teach.' })
+            .expect(404);
+        });
+        expect(await getJob(kgJob.id)).toEqual(before);
+        expect(await db.recruitmentJob.count()).toBe(jobsBefore);
+      } finally {
+        await db.userRoleAssignment.deleteMany({ where: { roleId: role.id } });
+        await db.role.delete({ where: { id: role.id } });
+      }
+    });
+
     it('G-19 — no recruitment permission at all: the guard’s 403 on every endpoint', async () => {
       await as(nobody, async () => {
         await http(app).get('/recruitment/jobs').expect(403);

@@ -112,6 +112,7 @@ export class ApplicationsPurgeJob implements JobHandler {
     try {
       await fn();
     } catch (e) {
+      // not reported: here — collected, and the run throws them all at its end (JobRunner reports it).
       fail(name, e);
     }
   }
@@ -123,6 +124,7 @@ export class ApplicationsPurgeJob implements JobHandler {
         await this.cvFiles.remove(id, cvUrl);
         counts.cvRetried++;
       } catch (e) {
+        // not reported: here — collected, and the run throws them all at its end (JobRunner reports it).
         fail(`cv ${id}`, e);
       }
     }
@@ -140,6 +142,7 @@ export class ApplicationsPurgeJob implements JobHandler {
       try {
         purged = await this.afterCommit.inTransaction(() => this.purgeOne(id, today, months, now));
       } catch (e) {
+        // not reported: here — collected, and the run throws them all at its end (JobRunner reports it).
         fail(`application ${id}`, e);
         continue;
       }
@@ -151,6 +154,7 @@ export class ApplicationsPurgeJob implements JobHandler {
         counts.cvDeleted++;
       } catch (e) {
         // The record is cleared; the file stays marked (`cv_pending_delete`) for the next night.
+        // not reported: here — collected, and the run throws them all at its end (JobRunner reports it).
         fail(`cv ${id}`, e);
       }
     }
@@ -180,6 +184,7 @@ export class ApplicationsPurgeJob implements JobHandler {
         if ((await this.files.discard(file.url)) === 'not-ours') throw new Error('not a stored file address');
         counts.orphansDeleted++;
       } catch (e) {
+        // not reported: here — collected, and the run throws them all at its end (JobRunner reports it).
         fail(`orphan ${file.name}`, e);
       }
     }

@@ -73,7 +73,7 @@ export class FileStorageService {
     try {
       await rm(this.pathFor(match[1], match[2]), { force: true });
     } catch {
-      // A name the safe-path rules refuse was never ours to delete.
+      // not reported: a name the safe-path rules refuse was never ours to delete.
     }
   }
 
@@ -99,6 +99,7 @@ export class FileStorageService {
     const out: { name: string; url: string; modifiedAt: Date }[] = [];
     for (const name of await this.list(folder)) {
       if (!isSafeFileName(name)) continue;
+      // not reported: a name gone since the folder was read is left out.
       const info = await stat(this.pathFor(folder, name)).catch(() => null);
       if (info?.isFile()) out.push({ name, url: FileStorageService.urlFor(folder, name), modifiedAt: info.mtime });
     }
@@ -110,6 +111,7 @@ export class FileStorageService {
     try {
       return await readFile(this.pathFor(folder, name));
     } catch {
+      // not reported: a missing file (or a name the safe-path rules refuse) is null, as documented.
       return null;
     }
   }
@@ -123,6 +125,7 @@ export class FileStorageService {
   /** The names in a folder (empty when it doesn't exist yet). */
   async list(folder: string): Promise<string[]> {
     if (!isSafeFolder(folder)) return [];
+    // not reported: a folder nothing was saved in yet is empty.
     return readdir(join(this.root, folder)).catch(() => []);
   }
 
@@ -133,6 +136,7 @@ export class FileStorageService {
    */
   async open(folder: string, name: string, downloadName?: string | null): Promise<StreamableFile> {
     const path = this.pathFor(folder, name);
+    // not reported: a missing file is the 404 below.
     const info = await stat(path).catch(() => null);
     if (!info?.isFile()) throw new NotFoundException();
     const ext = extname(name).toLowerCase();

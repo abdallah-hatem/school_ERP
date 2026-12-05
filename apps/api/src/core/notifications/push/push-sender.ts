@@ -53,6 +53,7 @@ export class PushSender {
       signal: AbortSignal.timeout(PUSH_TIMEOUT_MS),
     });
     // The body is never needed; drain it so the connection is released.
+    // not reported: only draining — the status is the answer.
     await response.arrayBuffer().catch(() => undefined);
     return response.status;
   }
