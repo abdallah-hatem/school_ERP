@@ -82,6 +82,56 @@
   bdi {
     white-space: nowrap;
   }
+  /*
+   * Pointer cursor (building-frontends: every clickable thing gets the hand, a disabled one
+   * "not allowed", nothing else gets either). Base layer, so a component's own utility still wins
+   * (`disabled:cursor-progress` while sending). Text inputs keep the text cursor. Kept in step with
+   * apps/web's globals.css; guarded by src/test/pointer-cursor.guard.test.ts and the smoke
+   * specs' cursor check (e2e/support/cursor.ts).
+   */
+  :is(
+    button,
+    a[href],
+    summary,
+    select,
+    input:is([type="checkbox"], [type="radio"], [type="file"], [type="submit"], [type="button"], [type="reset"], [type="image"], [type="range"], [type="color"]),
+    [role="button"],
+    [role="link"],
+    [role="tab"],
+    [role="menuitem"],
+    [role="menuitemcheckbox"],
+    [role="menuitemradio"],
+    [role="option"],
+    [role="switch"],
+    [role="checkbox"],
+    [role="radio"]
+  ),
+  input[type="file"]::file-selector-button,
+  label:has(:is(input:is([type="checkbox"], [type="radio"], [type="file"]), [role="checkbox"], [role="switch"], [role="radio"])),
+  label[for]:has(~ :is(input:is([type="checkbox"], [type="radio"]), [role="checkbox"], [role="switch"], [role="radio"])),
+  :is(input:is([type="checkbox"], [type="radio"]), [role="checkbox"], [role="switch"], [role="radio"]) ~ label[for] {
+    cursor: pointer;
+  }
+  :is(
+    button,
+    a[href],
+    select,
+    input:is([type="checkbox"], [type="radio"], [type="file"], [type="submit"], [type="button"], [type="reset"], [type="image"], [type="range"], [type="color"]),
+    [role="button"],
+    [role="link"],
+    [role="tab"],
+    [role="menuitem"],
+    [role="menuitemcheckbox"],
+    [role="menuitemradio"],
+    [role="option"],
+    [role="switch"],
+    [role="checkbox"],
+    [role="radio"]
+  ):is(:disabled, [aria-disabled="true"], [data-disabled]:not([data-disabled="false"])),
+  input[type="file"]:disabled::file-selector-button,
+  label:has(:is(input:is([type="checkbox"], [type="radio"], [type="file"]), [role="checkbox"], [role="switch"], [role="radio"]):is(:disabled, [data-disabled]:not([data-disabled="false"]))) {
+    cursor: not-allowed;
+  }
 }
 
 @layer components {

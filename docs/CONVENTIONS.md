@@ -125,6 +125,12 @@ up-to-date branch.
       two-line or icon-and-text cell) declares `skeleton:` in its loaded shape — the
       `column-skeletons` guard test fails otherwise — and table rows and list cards match their
       skeleton's height within ±2px in the skeleton spec (owner, 2026-11-25).
+- [ ] Every clickable thing shows the pointer cursor, a disabled one `not-allowed` (2026-12-05): the
+      base rule in each app's `globals.css` covers buttons, links, checkable/file inputs, selects,
+      summaries, the clickable ARIA roles and checkbox labels; a `div`/`li`/`img` with its own
+      `onClick` needs `cursor-pointer` (or a covered role). Guards: `pointer-cursor.guard.test.ts` in
+      apps/web and apps/website, and the smoke specs' cursor check (`e2e/support/cursor.ts`, run by
+      `settleStreams()` after every `goto`).
 
 ## Plans: a feature starts with one, unless it's small (owner, 2026-12-02)
 
