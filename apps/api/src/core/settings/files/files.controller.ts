@@ -11,6 +11,7 @@ import { APP_ICON_FOLDER, isAppIconName, type AuthUser } from '@school-erp/share
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { Public } from '../../../common/decorators/public.decorator';
 import { FileFolders } from './file-folders';
+import { isSafeFileName } from './file-names';
 import { LOGO_FOLDER } from '../settings.pure';
 import { AppIconsService } from './app-icons.service';
 import { FileStorageService } from './file-storage.service';
@@ -44,6 +45,8 @@ export class FilesController {
   @Header('X-Content-Type-Options', 'nosniff')
   @Header('Cache-Control', 'public, max-age=86400')
   logo(@Param('name') name: string): Promise<StreamableFile> {
+    // An early 404 for a name no stored file can have; `pathFor` refuses it too, this just answers first.
+    if (!isSafeFileName(name)) throw new NotFoundException();
     // A logo stored as SVG before uploads were converted is answered as its PNG (`svg-logo.ts`).
     if (/\.svg$/i.test(name)) return this.legacySvgLogos.png(LOGO_FOLDER, name);
     return this.files.open(LOGO_FOLDER, name);
