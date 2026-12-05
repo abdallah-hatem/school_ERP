@@ -385,6 +385,9 @@ an entry with its reason in the guard test's allow-list. "Lint" is a rule in `ap
   CI and a `CODEOWNERS` approval. Claude merges its own checked PRs with the admin bypass, and
   reviews, approves and merges other contributors' PRs when clean. `testing`, `production` and
   `demo`: the owner only.
+  GitHub enforces it (owner, 2026-12-05): only merge commits are allowed (squash and rebase are
+  off); on `testing` and `production` admins can't bypass protection, and all seven checks are
+  required, the three "(GlitchTip down)" legs included, as on `dev`.
 - **The build log has one writer: whoever merges** (owner, 2026-11-18). Right after a merge into
   `dev`, the merger adds the PR's log entry (and updates Next up) in a small docs-only PR. Parallel
   PRs all appending to the same spot of `docs/BUILD_LOG.md` (or `00-recent-changes.md`) is what made
