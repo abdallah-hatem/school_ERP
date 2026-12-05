@@ -179,7 +179,7 @@ export function PenaltyActionsCard({ onChanged }: { onChanged?: () => void }) {
     <>
       <div data-skeleton-block="actions-show-hidden" className="flex items-center gap-2">
         <Switch id={showHiddenId} checked={showHidden} onCheckedChange={setShowHidden} disabled={!list.data} />
-        <Label htmlFor={showHiddenId} className="text-sm">
+        <Label htmlFor={showHiddenId} className={cn('text-sm', list.data ? 'cursor-pointer' : 'cursor-not-allowed')}>
           {copy('showHidden')}
         </Label>
       </div>

@@ -455,7 +455,7 @@ export function ApplicationForm(props: ApplicationFormProps) {
               onDragLeave={() => setDragging(false)}
               onDrop={onDrop}
               data-testid="cv-drop"
-              className={`bg-surface-2 peer-focus-visible:outline-accent relative flex cursor-pointer items-center gap-4 rounded-md border-[1.5px] border-dashed px-5 py-[26px] max-md:flex-col max-md:px-4 max-md:py-[22px] max-md:text-center ${
+              className={`bg-surface-2 peer-focus-visible:outline-accent relative flex cursor-pointer has-disabled:cursor-progress items-center gap-4 rounded-md border-[1.5px] border-dashed px-5 py-[26px] max-md:flex-col max-md:px-4 max-md:py-[22px] max-md:text-center ${
                 errors.cv ? 'border-danger' : dragging ? 'border-primary' : 'border-input-border'
               } has-focus-visible:outline-accent has-focus-visible:outline-2 has-focus-visible:outline-offset-2`}
             >

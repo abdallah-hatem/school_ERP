@@ -180,7 +180,7 @@ export function DocumentEditor({
         >
           <div
             className={cn(
-              'mx-auto bg-card',
+              'mx-auto cursor-text bg-card',
               reflow ? 'rounded-2xl border border-border p-4' : 'min-h-[297mm] w-[210mm] max-w-full p-5 shadow-card ring-1 ring-border sm:p-[20mm]',
             )}
             onClick={(e) => {

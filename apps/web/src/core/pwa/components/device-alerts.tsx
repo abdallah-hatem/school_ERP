@@ -185,7 +185,11 @@ export function DeviceAlerts({ initial, env }: { initial: PushDevices; env?: Bro
           <DeviceAlertsIcon />
         </span>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <label id={`${id}-title`} htmlFor={id} className="font-display text-base font-extrabold">
+          <label
+            id={`${id}-title`}
+            htmlFor={id}
+            className={cn('font-display text-base font-extrabold', usable ? 'cursor-pointer' : 'cursor-not-allowed')}
+          >
             {t('notifications.devices.title')}
           </label>
           <p id={`${id}-desc`} className="text-sm text-muted-foreground">
