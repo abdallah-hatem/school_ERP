@@ -17,6 +17,7 @@ import { ApplicationIntakeService } from '../src/modules/recruitment/application
 import { http, unique } from './helpers';
 import { ANONYMOUS_HEADER, createAppAsTestUser } from './helpers/as-test-user';
 import { deleteEmployees } from './helpers/employees';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /*
  * Files follow their record (docs/ARCHITECTURE.md → Security): an employee photo opens for whoever
@@ -45,6 +46,9 @@ function sessionCookie(res: { headers: Record<string, unknown> }): string {
     .filter((pair) => pair.startsWith(`${AUTH_COOKIES.access}=`) || pair.startsWith(`${AUTH_COOKIES.refresh}=`))
     .join('; ');
 }
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('file access follows the record (e2e)', () => {
   let app: INestApplication;

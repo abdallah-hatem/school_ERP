@@ -19,6 +19,7 @@ import { createAppAsTestUser } from './helpers/as-test-user';
 import { outboxIdle } from './helpers/events';
 import { deleteEmployees } from './helpers/employees';
 import { ACTION_ID } from './helpers/penalty-actions';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /*
  * Security review (2026-11-23) in HR, against the real database. Everything is made through the API
@@ -45,6 +46,9 @@ const MONTH = {
   /** M2-B: an unlinked HR manager's refusals. */
   unlinked: '2013-09',
 };
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('Security review — HR access (e2e)', () => {
   let app: INestApplication;

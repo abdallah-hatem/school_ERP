@@ -17,6 +17,7 @@ import { DatabaseService } from '../src/database/database.service';
 import { http, unique } from './helpers';
 import { giveRoles } from './helpers/as-test-user';
 import { withWebsiteServiceKeys } from './helpers/setup-service-key';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /*
  * Service-key authentication (recruitment plan T8; scenarios 32–34, edge cases E44–E48). The real
@@ -171,6 +172,9 @@ async function withApp(
     await app.close();
   }
 }
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('service-key authentication (e2e) — one deployment with K1', () => {
   let app: INestApplication;

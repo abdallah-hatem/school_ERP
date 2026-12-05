@@ -39,6 +39,7 @@ import { ApplicationUploadGuard } from '../src/modules/recruitment/website-api/a
 import { http, unique } from './helpers';
 import { createAppAsTestUser } from './helpers/as-test-user';
 import { e2eDatabaseUrlWith, withWebsiteServiceKeys } from './helpers/setup-service-key';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /*
  * The careers website's internal API v1 (recruitment plan T9; spec → The internal API contract;
@@ -159,6 +160,9 @@ function rawPost(
   });
 }
 
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
+
 describe('website API v1 (e2e) — one deployment with the key', () => {
   let d: Deployment;
   let clock = winter('2027-03-10T10:00:00');
@@ -244,13 +248,11 @@ describe('website API v1 (e2e) — one deployment with the key', () => {
   });
 
   afterAll(async () => {
-    const apps = await d.db.recruitmentApplication.findMany({ where: { jobId: { in: jobIds } }, select: { id: true, cvUrl: true } });
-    const files = d.app.get(FileStorageService);
-    for (const a of apps) if (a.cvUrl) await files.remove(a.cvUrl);
-    await d.db.recruitmentApplicationAnswer.deleteMany({ where: { applicationId: { in: apps.map((a) => a.id) } } });
-    await d.db.recruitmentApplication.deleteMany({ where: { jobId: { in: jobIds } } });
-    await d.db.notification.deleteMany({ where: { type: 'recruitment.application.received', items: { some: { entityId: { in: jobIds } } } } });
-    await d.db.recruitmentJob.deleteMany({ where: { id: { in: jobIds } } });
+    await cleanUp(d, jobIds);
+    // Also when no job of this file ended up using them.
+    await d.db.jobTitle.deleteMany({ where: { id: jobTitleId } });
+    await d.db.department.deleteMany({ where: { id: departmentId } });
+    await d.db.stage.deleteMany({ where: { id: stageId } });
     jest.restoreAllMocks();
     await d.app.close();
   });
@@ -936,7 +938,13 @@ function submitTo(d: Deployment, job: Job, notice: number, ip: string, key = K1,
 }
 
 /** Removes the applications (and CVs), notifications and jobs a deployment's tests made. */
+/** Deletes the jobs, their applications and CVs, then the departments, stages and job titles they used (each made by this file). */
 async function cleanUp(d: Deployment, jobIds: string[]): Promise<void> {
+  const used = await d.db.recruitmentJob.findMany({
+    where: { id: { in: jobIds } },
+    select: { departmentId: true, stageId: true, jobTitleId: true },
+  });
+  const ids = (pick: (j: (typeof used)[number]) => string | null) => used.flatMap((j) => pick(j) ?? []);
   const apps = await d.db.recruitmentApplication.findMany({ where: { jobId: { in: jobIds } }, select: { id: true, cvUrl: true } });
   const files = d.app.get(FileStorageService);
   for (const a of apps) if (a.cvUrl) await files.remove(a.cvUrl);
@@ -944,6 +952,9 @@ async function cleanUp(d: Deployment, jobIds: string[]): Promise<void> {
   await d.db.recruitmentApplication.deleteMany({ where: { jobId: { in: jobIds } } });
   await d.db.notification.deleteMany({ where: { type: 'recruitment.application.received', items: { some: { entityId: { in: jobIds } } } } });
   await d.db.recruitmentJob.deleteMany({ where: { id: { in: jobIds } } });
+  await d.db.jobTitle.deleteMany({ where: { id: { in: ids((j) => j.jobTitleId) } } });
+  await d.db.department.deleteMany({ where: { id: { in: ids((j) => j.departmentId) } } });
+  await d.db.stage.deleteMany({ where: { id: { in: ids((j) => j.stageId) } } });
 }
 
 /** Polls `check` every 20 ms for up to 5 s. */

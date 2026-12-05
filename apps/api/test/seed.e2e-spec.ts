@@ -15,19 +15,21 @@ import { NestFactory } from '@nestjs/core';
 import { ErrorCode, PayrollFlag, SEED_ADMIN_EMAIL, shiftMonth } from '@school-erp/shared';
 import { assertCatalogue, loadSeedData } from '../prisma/seed/data/load';
 import { demoCalendar, FIRST_DEMO_DAY, seedToday } from '../prisma/seed/data/calendar';
-import { ADJUSTMENTS, LATENESS, PENALTIES } from '../prisma/seed/data/demo-month';
+import { ADJUSTMENTS, LATENESS, PENALTIES, STAGE_HEADS } from '../prisma/seed/data/demo-month';
 import { EMPLOYEES, generatedFields } from '../prisma/seed/data/employees';
 import { HISTORY_MONTHS } from '../prisma/seed/data/history';
 import { DEMO_JOB } from '../prisma/seed/data/recruitment';
 import { runSeed } from '../prisma/seed/run';
 import { AppModule } from '../src/app.module';
 import { monthDateRange } from '../src/common/utils/dates.util';
+import { normalizeEmail } from '../src/common/utils/password.util';
 import { FileStorageService, SettingsService } from '../src/core/settings';
 import { DatabaseService } from '../src/database/database.service';
 import { PayrollService, PenaltyActionsService, PenaltyCatalogueService, PenaltyRecordsService } from '../src/modules/hr';
 import { countPriorInWindow, penaltyLevel } from '../src/modules/hr/domain';
 import { deleteEmployees } from './helpers/employees';
 import { ACTION_ID } from './helpers/penalty-actions';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 const REPO_ROOT = resolve(__dirname, '..', '..', '..');
 const data = loadSeedData();
@@ -67,12 +69,17 @@ async function wipe(db: DatabaseService, files: FileStorageService): Promise<voi
   await db.penaltyGroup.deleteMany({});
   await db.employee.updateMany({ data: { managerId: null } });
   await deleteEmployees(db);
+  // The sample contract template (its contracts and printed copies went with the employees).
+  await db.contractTemplateVersion.deleteMany({});
+  await db.contractTemplate.deleteMany({});
   await db.department.deleteMany({});
   await db.jobTitle.deleteMany({});
   await db.employeeGrade.deleteMany({});
   await db.stage.deleteMany({});
   await db.schoolSetting.deleteMany({});
   await db.user.deleteMany({ where: { email: SEED_ADMIN_EMAIL } });
+  // The demo stage heads' accounts (their role assignments go with them).
+  await db.user.deleteMany({ where: { email: { in: STAGE_HEADS.map((h) => normalizeEmail(h.email)) } } });
 }
 
 /** Row counts of everything the seed creates, plus the employee codes and the code counter. */
@@ -132,6 +139,9 @@ async function snapshot(db: DatabaseService) {
     counter: counter?.value ?? 0,
   };
 }
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('Seed (e2e)', () => {
   let app: INestApplicationContext;

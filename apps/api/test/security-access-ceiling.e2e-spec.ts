@@ -18,6 +18,7 @@ import type { DbAdapter } from '../src/database/transactions';
 import { http, unique } from './helpers';
 import { ANONYMOUS_HEADER, createAppAsTestUser } from './helpers/as-test-user';
 import { deleteEmployees } from './helpers/employees';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /*
  * Security review (2026-11-23), against the real database, guard and sessions:
@@ -43,6 +44,9 @@ function cookiesOf(res: { headers: Record<string, unknown> }): Record<string, st
     }),
   );
 }
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('Security review — access ceilings and sessions (e2e)', () => {
   let app: INestApplication;

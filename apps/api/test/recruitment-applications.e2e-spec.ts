@@ -18,6 +18,7 @@ import { JobsService } from '../src/modules/recruitment/jobs/services/jobs.servi
 import { http, unique } from './helpers';
 import { createAppAsTestUser, giveRoles } from './helpers/as-test-user';
 import { deleteEmployees } from './helpers/employees';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /*
  * The application pipeline (plan T5) through the real endpoints, the database, the audit log and the
@@ -37,6 +38,9 @@ const cairo = (iso: string) => new Date(`${iso}+02:00`);
 let phoneSeq = 0;
 /** A distinct Egyptian mobile number per applicant (11 digits). */
 const nextPhone = () => `0102${String(Date.now() % 10_000).padStart(4, '0')}${String(phoneSeq++ % 1000).padStart(3, '0')}`;
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('Recruitment applications — the pipeline (e2e)', () => {
   let app: INestApplication;
@@ -244,6 +248,10 @@ describe('Recruitment applications — the pipeline (e2e)', () => {
     await db.user.deleteMany({ where: { id: { in: users } } });
     await db.role.deleteMany({ where: { id: { in: roles } } });
     await deleteEmployees(db, { where: { id: { in: employees } } });
+    // The structure this file made, once nothing points at it.
+    await db.jobTitle.deleteMany({ where: { id: jobTitleId } });
+    await db.department.deleteMany({ where: { id: departmentId } });
+    await db.stage.deleteMany({ where: { id: { in: [primary, kg] } } });
     await app.close();
   });
 

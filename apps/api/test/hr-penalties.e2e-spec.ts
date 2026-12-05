@@ -14,6 +14,7 @@ import { createAppAsTestUser } from './helpers/as-test-user';
 import { historyMark, historyRows, waitForCount } from './helpers/history';
 import { deleteEmployees } from './helpers/employees';
 import { ACTION, ACTION_ID } from './helpers/penalty-actions';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 const LEVELS_5: ViolationLevelInput[] = [
   { level: 1, actionId: ACTION_ID.NOTICE },
@@ -26,6 +27,9 @@ const DEDUCT_1: ViolationLevelInput[] = [{ level: 1, actionId: ACTION_ID.DEDUCT_
 
 /** Months this suite puts payroll runs in (far from other suites' data). */
 const LOCKED_MONTH = '2024-03';
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('HR penalty catalogue and records (e2e)', () => {
   let app: INestApplication;

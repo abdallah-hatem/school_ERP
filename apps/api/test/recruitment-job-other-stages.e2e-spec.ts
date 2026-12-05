@@ -19,6 +19,7 @@ import { WebsiteApiService } from '../src/modules/recruitment/website-api/servic
 import { http, unique } from './helpers';
 import { createAppAsTestUser, giveRoles } from './helpers/as-test-user';
 import { deleteEmployees } from './helpers/employees';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /*
  * A job's other stages ("Also teaches in", owner 2026-12-05; plan
@@ -38,6 +39,9 @@ const cairo = (iso: string) => new Date(`${iso}+02:00`);
 let phoneSeq = 0;
 const nextPhone = () => `0103${String(Date.now() % 10_000).padStart(4, '0')}${String(phoneSeq++ % 1000).padStart(3, '0')}`;
 
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
+
 describe('Recruitment — a job’s other stages (e2e)', () => {
   let app: INestApplication;
   let user: AuthUser;
@@ -55,6 +59,8 @@ describe('Recruitment — a job’s other stages (e2e)', () => {
   const roles: string[] = [];
   const employees: string[] = [];
   const jobIds: string[] = [];
+  /** Every stage newStage made, deleted in afterAll. */
+  const stageIds: string[] = [];
   const who = { kamal: '', sami: '', rana: '', nadia: '', omar: '', nour: '' };
   let ranaEmployee = '';
   /** The "no stage" entry (the seed's, or one made here when the database has none). */
@@ -121,8 +127,11 @@ describe('Recruitment — a job’s other stages (e2e)', () => {
     return id;
   };
 
-  const newStage = async (en: string, ar: string) =>
-    (await db.stage.create({ data: { nameEn: unique(en), nameAr: unique(ar) } })).id;
+  const newStage = async (en: string, ar: string) => {
+    const { id } = await db.stage.create({ data: { nameEn: unique(en), nameAr: unique(ar) } });
+    stageIds.push(id);
+    return id;
+  };
 
   /** A job on `stageId` with `otherStageIds`, created and (by default) published, by the test user. */
   const postJob = async (stageId: string | null, otherStageIds: string[], publish = true): Promise<Job> => {
@@ -235,6 +244,10 @@ describe('Recruitment — a job’s other stages (e2e)', () => {
     await db.role.deleteMany({ where: { id: { in: roles } } });
     await deleteEmployees(db, { where: { id: { in: employees } } });
     if (madeNoStage) await db.stage.delete({ where: { id: noStage } });
+    // The structure this file made, once nothing points at it.
+    await db.jobTitle.deleteMany({ where: { id: jobTitleId } });
+    await db.department.deleteMany({ where: { id: departmentId } });
+    await db.stage.deleteMany({ where: { id: { in: stageIds } } });
     await app.close();
   });
 

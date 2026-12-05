@@ -1,11 +1,13 @@
 {
   "moduleFileExtensions": ["js", "json", "ts"],
   "rootDir": "..",
-  "testEnvironment": "node",
+  "testEnvironment": "<rootDir>/test/row-guard/environment.ts",
   "testRegex": "test/.*\\.e2e-spec\\.ts$",
   "transform": { "^.+\\.ts$": "ts-jest" },
   "moduleNameMapper": { "^@/(.*)$": "<rootDir>/src/$1" },
   "setupFiles": ["<rootDir>/test/setup-env.ts"],
+  "globalSetup": "<rootDir>/test/row-guard/global-setup.ts",
+  "globalTeardown": "<rootDir>/test/row-guard/global-teardown.ts",
   "testTimeout": 30000,
   "maxWorkers": 1
 }

@@ -24,6 +24,7 @@ import { http, unique } from './helpers';
 import { ANONYMOUS_HEADER, createAppAsTestUser, giveRoles } from './helpers/as-test-user';
 import { deleteEmployees } from './helpers/employees';
 import { historyMark } from './helpers/history';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /*
  * Contract templates and printed copies (spec docs/specs/2026-11-24-contract-templates.md) through
@@ -57,6 +58,9 @@ function sessionCookie(res: { headers: Record<string, unknown> }): string {
     .filter((pair) => pair.startsWith(`${AUTH_COOKIES.access}=`) || pair.startsWith(`${AUTH_COOKIES.refresh}=`))
     .join('; ');
 }
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('Contract templates and printed copies (e2e)', () => {
   let app: INestApplication;

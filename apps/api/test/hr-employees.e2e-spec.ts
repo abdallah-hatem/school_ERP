@@ -14,6 +14,10 @@ import { createAppAsTestUser } from './helpers/as-test-user';
 import { clearRecorded, EventRecorderModule, outboxEvents, recorded } from './helpers/events';
 import { historyMark, historyRows } from './helpers/history';
 import { deleteEmployees } from './helpers/employees';
+import { cleanUpSideEffects } from './helpers/side-effects';
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('HR lists and employees (e2e)', () => {
   let app: INestApplication;

@@ -16,6 +16,7 @@ import { http, unique } from './helpers';
 import { ANONYMOUS_HEADER, createAppAsTestUser, giveRoles } from './helpers/as-test-user';
 import { historyMark } from './helpers/history';
 import { deleteEmployees } from './helpers/employees';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /*
  * Users and roles API (spec roles-permissions P2): R2, R5, R8, R9 and edge cases 5–8 against the
@@ -37,6 +38,9 @@ function cookiesOf(res: { headers: Record<string, unknown> }): Record<string, st
     }),
   );
 }
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('users and roles (e2e)', () => {
   let app: INestApplication;

@@ -11,6 +11,7 @@ import { DatabaseService } from '../src/database/database.service';
 import { http, unique } from './helpers';
 import { ANONYMOUS_HEADER, createAppAsTestUser } from './helpers/as-test-user';
 import { deleteEmployees } from './helpers/employees';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 const PNG = Buffer.concat([
   Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
@@ -18,6 +19,9 @@ const PNG = Buffer.concat([
 ]);
 const WEBP = Buffer.from('RIFF\x10\x00\x00\x00WEBPVP8 body', 'latin1');
 const IBAN = 'EG380019000500000000263180002';
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('HR employee details and photo (e2e)', () => {
   let app: INestApplication;

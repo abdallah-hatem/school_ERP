@@ -2,11 +2,15 @@ import { INestApplication } from '@nestjs/common';
 import { DatabaseService } from '../src/database/database.service';
 import { MonthLockService } from '../src/modules/hr/month-lock/month-lock.service';
 import { createAppAsTestUser } from './helpers/as-test-user';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 // Months far from any real data, so this suite owns its rows.
 const NO_RUN = '2099-01';
 const DRAFT = '2099-02';
 const APPROVED = '2099-03';
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('MonthLockService.isMonthLocked (e2e, real PayrollRun rows)', () => {
   let app: INestApplication;

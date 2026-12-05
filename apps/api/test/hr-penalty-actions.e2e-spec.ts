@@ -19,6 +19,7 @@ import { createAppAsTestUser, giveRoles } from './helpers/as-test-user';
 import { deleteEmployees } from './helpers/employees';
 import { outboxIdle } from './helpers/events';
 import { ACTION_ID } from './helpers/penalty-actions';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /*
  * Penalty actions (spec 2026-11-25-penalty-actions, owner approved 2026-11-26): the list's API, the
@@ -38,6 +39,9 @@ const nextMonth = () => {
   return month;
 };
 const day = (month: string, d: number) => `${month}-${String(d).padStart(2, '0')}`;
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('Penalty actions (e2e)', () => {
   let app: INestApplication;

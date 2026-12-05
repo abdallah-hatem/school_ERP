@@ -24,6 +24,7 @@ import {
 import { JobsService } from '../src/modules/recruitment/jobs/services/jobs.service';
 import { http, unique } from './helpers';
 import { createAppAsTestUser, giveRoles } from './helpers/as-test-user';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /*
  * Retention and Settings → Recruitment (plan T7) through the real job runner, endpoints, database,
@@ -44,6 +45,9 @@ const summer = (iso: string) => new Date(`${iso}+03:00`);
 
 let phoneSeq = 0;
 const nextPhone = () => `0103${String(Date.now() % 10_000).padStart(4, '0')}${String(phoneSeq++ % 1000).padStart(3, '0')}`;
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('Recruitment — retention purge and Settings → Recruitment (e2e)', () => {
   let app: INestApplication;

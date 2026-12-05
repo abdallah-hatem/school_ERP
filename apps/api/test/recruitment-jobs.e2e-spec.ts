@@ -15,6 +15,7 @@ import { http, unique } from './helpers';
 import { createAppAsTestUser, giveRoles } from './helpers/as-test-user';
 import { deleteEmployees } from './helpers/employees';
 import { historyMark } from './helpers/history';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /*
  * Recruitment job posts (plan T2, docs/plans/2026-12-03-recruitment-plan.md) through the API: the
@@ -27,6 +28,9 @@ import { historyMark } from './helpers/history';
  */
 
 const PDF_NOTE = 'inserted by the T2 e2e until T4 intake exists';
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('Recruitment jobs (e2e)', () => {
   let app: INestApplication;

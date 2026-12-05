@@ -12,6 +12,7 @@ import { DatabaseService } from '../src/database/database.service';
 import { http, unique } from './helpers';
 import { createAppAsTestUser } from './helpers/as-test-user';
 import { deleteEmployees } from './helpers/employees';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 // Months far from any real data, so this suite owns its rows.
 const MONTH = '2098-01';
@@ -25,6 +26,9 @@ const DEFAULT_LATENESS = {
   steps: SETTING_DEFAULTS[HrSettingKey.LATENESS_STEPS],
   extraHourDays: SETTING_DEFAULTS[HrSettingKey.LATENESS_EXTRA_HOUR_DAYS],
 };
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('Monthly lateness — /hr/lateness (e2e)', () => {
   let app: INestApplication;

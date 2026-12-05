@@ -18,6 +18,7 @@ import { createAppAsTestUser, giveRoles } from './helpers/as-test-user';
 import { deleteEmployees } from './helpers/employees';
 import { outboxIdle } from './helpers/events';
 import { ACTION_ID } from './helpers/penalty-actions';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /*
  * The blind scenarios of `docs/specs/2026-11-25-penalty-actions-scenarios.md` that need the whole
@@ -37,6 +38,9 @@ const nextMonth = () => {
   return month;
 };
 const day = (month: string, d: number) => `${month}-${String(d).padStart(2, '0')}`;
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('Penalty actions — the blind scenarios (e2e)', () => {
   let app: INestApplication;

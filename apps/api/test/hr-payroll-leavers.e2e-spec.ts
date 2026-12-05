@@ -17,6 +17,7 @@ import { outboxEvents, outboxIdle } from './helpers/events';
 import { createAppAsTestUser } from './helpers/as-test-user';
 import { deleteEmployees } from './helpers/employees';
 import { ACTION_ID } from './helpers/penalty-actions';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /*
  * B2 (time-walk blocker, lead 2026-11-29): a month's payroll run has a line for every employee
@@ -53,6 +54,9 @@ const binary = (res: Response, cb: (err: Error | null, body: Buffer) => void) =>
   res.on('data', (c: Buffer) => chunks.push(c));
   res.on('end', () => cb(null, Buffer.concat(chunks)));
 };
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('HR payroll — leavers and joiners in a month (B2, e2e)', () => {
   let app: INestApplication;

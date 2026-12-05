@@ -21,6 +21,7 @@ import { DatabaseService } from '../src/database/database.service';
 import { http, unique } from './helpers';
 import { historyMark } from './helpers/history';
 import { giveRoles } from './helpers/as-test-user';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /** A minimal PNG (signature + padding) for the logo upload. */
 const PNG = Buffer.concat([
@@ -48,6 +49,9 @@ const cookieHeader = (cookies: Record<string, string>) =>
   Object.entries(cookies)
     .map(([k, v]) => `${k}=${v}`)
     .join('; ');
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('auth (e2e)', () => {
   let app: INestApplication;

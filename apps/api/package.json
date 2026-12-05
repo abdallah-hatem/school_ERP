@@ -74,6 +74,7 @@
     "eslint-plugin-boundaries": "7.4.4",
     "globals": "16.5.0",
     "jest": "29.7.0",
+    "jest-environment-node": "29.7.0",
     "prettier": "3.10.1",
     "prisma": "6.19.3",
     "supertest": "7.3.2",

@@ -26,6 +26,7 @@ import { http, unique } from './helpers';
 import { createAppAsTestUser, giveRoles } from './helpers/as-test-user';
 import { historyMark } from './helpers/history';
 import { deleteEmployees } from './helpers/employees';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /*
  * core/notifications (N1, plan docs/plans/2026-11-18-notifications-plan.md → N1 edge cases). No
@@ -54,6 +55,9 @@ const definition = (canTurnOff: boolean): NotificationTypeDefinition => ({
 
 /** Which subject employees a scoped approver (by their linked employee) covers. */
 const covers = new Map<string, Set<string>>();
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('Notifications — core mechanism (e2e)', () => {
   let app: INestApplication;
