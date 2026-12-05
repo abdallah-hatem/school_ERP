@@ -368,6 +368,9 @@ browser from a fully loaded list.
   CI and a `CODEOWNERS` approval. Claude merges its own checked PRs with the admin bypass, and
   reviews, approves and merges other contributors' PRs when clean. `testing`, `production` and
   `demo`: the owner only.
+  GitHub enforces it (owner, 2026-12-05): only merge commits are allowed (squash and rebase are
+  off); on `testing` and `production` admins can't bypass protection, and all seven checks are
+  required, the three "(GlitchTip down)" legs included, as on `dev`.
 - **The build log has one writer: whoever merges** (owner, 2026-11-18). Right after a merge into
   `dev`, the merger adds the PR's log entry (and updates Next up) in a small docs-only PR. Parallel
   PRs all appending to the same spot of `docs/BUILD_LOG.md` (or `00-recent-changes.md`) is what made
@@ -496,10 +499,12 @@ Hosting).
 - Approvals: **Abdallah** (technical) + **Hafez or Arousi** (QA sign-off on testing).
 - Promotion PRs (`dev` → `testing`, `testing` → `production`) use a **merge commit — never squash**,
   so the three branches keep the same history.
-- **(team rule)** No Vercel: the merge builds and tags a Docker image (`vX.Y.Z`) in CI, then each
-  school's prod deployment is moved to that tag, school by school. Each runs its migrations first,
-  and the rollout stops on the first failure.
-- Record which version each school runs.
+- **(team rule)** No Vercel: the merge builds and tags a Docker image **per changed app** in CI
+  (`api-vX.Y.Z`, `web-vX.Y.Z`, `website-vX.Y.Z`; an app whose code and dependencies didn't change
+  keeps its version and isn't rebuilt), then each school's prod deployment of that app is moved to
+  the new tag, school by school. An API release runs its migrations first; the rollout stops on the
+  first failure. A website-only fix is a website-only release (ARCHITECTURE → Deployment model).
+- Record which version of each app each school runs.
 - **A release PR into `production` needs a passed dry run** (below) on the exact build being
   released. Link its record in the PR.
 
