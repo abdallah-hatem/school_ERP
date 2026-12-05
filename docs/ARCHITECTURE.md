@@ -575,8 +575,12 @@ and `page` ≤ 1000) ·
 `GET /jobs/:publicId` · `POST /jobs/:publicId/applications` (multipart: the JSON part, then the CV,
 up to 5 MB). Built in T9: `modules/recruitment/website-api/`. Contract: zod schemas in
 `packages/shared/src/recruitment/website-api.ts`, imported by both apps; the website validates every
-answer. Its objects are **strict** — an answer with a key the contract doesn't name fails — and the
-answers are built key by key from the contract, from a `select` of only those columns, never a row.
+answer. Each shape is built twice by one factory: **strict** for the ERP's own output check (an
+answer with a key the contract doesn't name fails its specs, so nothing internal slips out), and
+**strip** for the website (`websiteReadSchemas`, read through `readErpAnswer` only): a key the
+website doesn't know is dropped, not refused, because the two apps ship independently and v1 only
+grows (owner, 2026-12-05; CONVENTIONS → Website contract). The answers are built key by key from the
+contract, from a `select` of only those columns, never a row.
 
 - **The submission's body** is read by `ApplicationUploadGuard` — a guard, so it runs after the key
   and the rate limits (G-9: abuse first) and before the interceptors, so the upload streams
@@ -599,8 +603,9 @@ answers are built key by key from the contract, from a `select` of only those co
 - **Audit:** `@Audited('recruitment.application.submit', 'recruitment.application.applied_again')`
   — a handler whose one write is one of several actions names them all; one must be recorded. **Never exposed:** notes, ratings, stages, applicant
 counts, internal ids, drafts, archived jobs, CVs, any applicant's data (no route reads an
-application back). A breaking change to the contract is a new version path (`/v2`), so an older
-website image keeps working during a rollout. Details: the spec → The internal API contract.
+application back). Within v1 the API only **adds** fields; removing or renaming one, or changing
+what it means, is a new version path (`/v2`), so an older website image keeps working during a
+rollout. Details: the spec → The internal API contract.
 
 ### `apps/website` itself
 
@@ -692,7 +697,8 @@ website image keeps working during a rollout. Details: the spec → The internal
   `X-Forwarded-For` hop when `TRUST_PROXY=1` (every deployed environment: only Traefik reaches the
   website), else the socket's own peer, stamped by the server on every request (`lib/visitor-ip.ts`,
   `lib/socket-peer.ts`) — and none on its own reads (`/health/erp`). Every answer is validated with
-  the shared strict zod; reads time out after 8 s, a submission after **75 s** (the ERP's 60 s
+  the shared contract through `readErpAnswer` (a wrong shape fails closed; an unknown key is
+  dropped); reads time out after 8 s, a submission after **75 s** (the ERP's 60 s
   request limit plus room for its answer). Every submission carries its `Idempotency-Key`
   (G-26). Errors come back as `ErpError` with the contract's code (404 `JOB_NOT_FOUND` / `NOT_FOUND`,
   409, 400, 413, 429 and 503 `SERVICE_BUSY` with their seconds), or `ERP_UNAVAILABLE` for not

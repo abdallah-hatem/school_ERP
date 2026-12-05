@@ -16,8 +16,9 @@ import {
 } from './erp';
 
 /*
- * The ERP client (`lib/erp.ts`): every answer validated with the shared strict zod (an extra key
- * fails closed), each contract error mapped, the timeouts, the data cache's keys and tags, the key
+ * The ERP client (`lib/erp.ts`): every answer validated with the shared contract (a wrong shape
+ * fails closed; a key the contract doesn't name is dropped — an API newer than this website may add
+ * fields within v1, owner 2026-12-05), each contract error mapped, the timeouts, the data cache's keys and tags, the key
  * and `X-Applicant-Ip` on the wire, the submission `no-store` with its id and one retry on
  * SERVICE_BUSY, and no cached answer served past its age limit through an outage.
  */
@@ -42,6 +43,7 @@ const JOB_SUMMARY = {
   title: { en: 'Math teacher', ar: 'معلم رياضيات' },
   department: { en: 'Teaching', ar: 'تدريس' },
   stage: null,
+  otherStages: [],
   employmentType: 'FULL_TIME',
   openings: 2,
   deadline: '2026-12-31',
@@ -182,23 +184,27 @@ describe('erp: the request on the wire', () => {
   });
 });
 
-describe('erp: validation fails closed', () => {
-  it('an answer with a key the contract doesn’t name is ERP_UNAVAILABLE (bad-answer), reported (E53)', async () => {
-    const { client, problems } = setup(() => ok({ ...SCHOOL, internalNotes: 'x' }));
-    await expect(client.school(null)).rejects.toMatchObject({ code: 'ERP_UNAVAILABLE', status: 503, details: { reason: 'bad-answer' } });
-    expect(problems).toEqual([{ reason: 'bad-answer', route: 'GET /school', upstreamStatus: 200 }]);
+describe('erp: validation fails closed on a wrong shape, drops what it doesn’t know', () => {
+  it('a key the contract doesn’t name is dropped, not refused — at the top and deep inside (a newer API added it)', async () => {
+    const { client, problems } = setup(() => ok({ ...SCHOOL, addedLater: 'x', limits: { ...SCHOOL.limits, perIpPerMinute: 1 } }));
+    expect(await client.school(null)).toEqual(SCHOOL);
+    const question = { id: '0b9f6f6e-4f0a-4c1b-9a43-1f6d1c0f3b7e', label: { en: 'a', ar: 'b' }, type: 'YES_NO', required: true };
+    const job = { ...JOB, salaryBand: 'B', questions: [{ ...question, weight: 3 }] };
+    expect(await setup(() => ok(job)).client.job('ab12cd34', null)).toEqual({ ...JOB, questions: [question] });
+    const page = { items: [{ ...JOB_SUMMARY, campus: { en: 'x', ar: 'y' } }], total: 1, page: 1, limit: 20, cursor: 'z' };
+    expect((await setup(() => ok(page)).client.jobs({}, null)).items).toEqual([JOB_SUMMARY]);
+    expect(problems).toEqual([]);
   });
 
-  it('an extra key deep inside (a job’s question, the limits) fails too', async () => {
-    const job = { ...JOB, questions: [{ id: '0b9f6f6e-4f0a-4c1b-9a43-1f6d1c0f3b7e', label: { en: 'a', ar: 'b' }, type: 'YES_NO', required: true, weight: 3 }] };
-    await expect(setup(() => ok(job)).client.job('ab12cd34', null)).rejects.toMatchObject({ code: 'ERP_UNAVAILABLE' });
-    const school = { ...SCHOOL, limits: { ...SCHOOL.limits, perIpPerMinute: 1 } };
-    await expect(setup(() => ok(school)).client.school(null)).rejects.toMatchObject({ code: 'ERP_UNAVAILABLE' });
+  it('a missing field the contract needs is ERP_UNAVAILABLE (bad-answer), reported (E53)', async () => {
+    const noTitle = Object.fromEntries(Object.entries(JOB).filter(([key]) => key !== 'title'));
+    const { client, problems } = setup(() => ok(noTitle));
+    await expect(client.job('ab12cd34', null)).rejects.toMatchObject({ code: 'ERP_UNAVAILABLE', status: 503, details: { reason: 'bad-answer' } });
+    expect(problems).toEqual([{ reason: 'bad-answer', route: 'GET /jobs/:publicId', upstreamStatus: 200 }]);
   });
 
-  it('a jobs page with an applicant count, a wrong type, no envelope, or not JSON at all fails', async () => {
+  it('a jobs page with a wrong type, no envelope, or not JSON at all fails', async () => {
     const bad = [
-      ok({ items: [{ ...JOB_SUMMARY, applicants: 4 }], total: 1, page: 1, limit: 20 }),
       ok({ items: [{ ...JOB_SUMMARY, openings: '2' }], total: 1, page: 1, limit: 20 }),
       Response.json({ items: [], total: 0, page: 1, limit: 20 }),
       new Response('<html>oops</html>', { status: 200 }),
@@ -546,10 +552,11 @@ describe('erp: the submission', () => {
     });
   });
 
-  it('a 201 that isn’t `{ received: true }` is ERP_UNAVAILABLE', async () => {
-    await expect(setup(() => ok({ received: true, id: 'x' }, 201)).client.submitApplication(input)).rejects.toMatchObject({
-      code: 'ERP_UNAVAILABLE',
-    });
+  it('a 201 that isn’t `{ received: true }` is ERP_UNAVAILABLE; one with a field added later is still received', async () => {
+    for (const data of [{ received: false }, {}, { ok: true }]) {
+      await expect(setup(() => ok(data, 201)).client.submitApplication(input)).rejects.toMatchObject({ code: 'ERP_UNAVAILABLE' });
+    }
+    await expect(setup(() => ok({ received: true, id: 'x' }, 201)).client.submitApplication(input)).resolves.toEqual({ received: true });
   });
 
   it('a body over 5 MB + 64 KB or a bad public id never leaves the website', async () => {

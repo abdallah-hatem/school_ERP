@@ -10,6 +10,14 @@ import { daysUntil, DEADLINE_SOON_DAYS, NEW_FOR_DAYS, schoolToday } from './date
 
 type JobRef = Pick<WebsiteJobSummary, 'publicId' | 'slug'>;
 
+/**
+ * The job's stages in the page's language — its main stage, then its other stages (owner,
+ * 2026-12-05): ["Primary", "Preparatory"]. Empty: none, the whole school.
+ */
+export function jobStageNames(job: Pick<WebsiteJobSummary, 'stage' | 'otherStages'>, locale: Locale): string[] {
+  return [...(job.stage ? [job.stage] : []), ...(job.otherStages ?? [])].map((s) => s[locale]);
+}
+
 /** `/<lang>/careers` (page 1), `/<lang>/careers?page=2`. */
 export function listPath(locale: Locale, page = 1): string {
   return `/${locale}/${HOME_SECTION}${page > 1 ? `?page=${page}` : ''}`;

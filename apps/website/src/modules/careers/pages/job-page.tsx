@@ -8,7 +8,7 @@ import { jobFacts } from '../components/job-row';
 import { PlainText } from '../components/plain-text';
 import { careersTranslator } from '../i18n';
 import { formatDay, formatInstant, formatInstantDay, formatMonthShort } from '../lib/dates';
-import { applyPath, deadlineState, isClosed, listPath, textIn } from '../lib/jobs';
+import { applyPath, deadlineState, isClosed, jobStageNames, listPath, textIn } from '../lib/jobs';
 
 /**
  * A job's page (design A1 "Job detail"): the navy band with "All jobs", the title and its facts;
@@ -45,9 +45,11 @@ export function JobPage({ job, locale, today, jsonLd }: { job: WebsiteJobDetail;
     </section>
   );
 
+  const stages = jobStageNames(job, locale);
   const facts: Array<[string, string]> = [
     [t('careers.job.department'), job.department[locale]],
-    [t('careers.job.stage'), job.stage ? job.stage[locale] : t('careers.wholeSchool')],
+    // Its main stage then its other stages (owner, 2026-12-05): "Primary · Preparatory".
+    [stages.length > 1 ? t('careers.job.stages') : t('careers.job.stage'), stages.length > 0 ? stages.join(' · ') : t('careers.wholeSchool')],
     [t('careers.job.type'), t(`careers.employmentType.${job.employmentType}`)],
     [t('careers.job.openings'), String(job.openings)],
     [t('careers.job.posted'), formatInstantDay(job.publishedAt, locale)],

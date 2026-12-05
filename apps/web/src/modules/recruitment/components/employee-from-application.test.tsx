@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@/test/dom-polyfills';
-import { cleanup, screen } from '@testing-library/react';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/navigation', () => ({
@@ -52,6 +52,7 @@ function draft(overrides: Partial<EmployeeDraft> = {}): EmployeeDraft {
     email: 'mona.a@mail.com',
     nationalId: '29001011234567',
     stageId: PRIMARY.id,
+    otherStages: [],
     departmentId: MATHS.id,
     jobTitleId: null,
     workSystem: WorkSystem.PART_TIME_4,
@@ -102,6 +103,14 @@ describe('Create employee record — HR’s form, pre-filled from the applicatio
     expect(value(/Full name in Arabic/)).toBe('');
     expect(screen.getByRole('combobox', { name: /Job title/ }).textContent).toContain('Teacher');
     expect(screen.getByRole('link', { name: 'Cancel' }).getAttribute('href')).toBe(`/en/recruitment/applications/${application().id}`);
+  });
+
+  it('E13 — the job’s other stages are in “Also teaches in”, by name, and can be removed before saving (owner, 2026-12-05)', () => {
+    renderForm(draft({ otherStages: [{ id: 's-kg', nameEn: 'KG', nameAr: 'رياض الأطفال' }, { id: 's-prep', nameEn: 'Preparatory', nameAr: 'الإعدادية' }] }));
+    const tags = screen.getByTestId('other-stages');
+    expect(within(tags).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['KG', 'Preparatory']);
+    fireEvent.click(within(tags).getByRole('button', { name: 'Remove KG' }));
+    expect(within(screen.getByTestId('other-stages')).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Preparatory']);
   });
 
   it('in Arabic: the page, its note and the pickers in Arabic', () => {

@@ -2,7 +2,7 @@ import { ErrorCode, JobStatus, type IsoDate, type JobListItem, type JobPublishFi
 import type { StatusTone } from '@/shared/components/ui/status-pill';
 import { apiErrorText } from '@/shared/lib/api-error';
 import { formatDateTime } from '@/shared/lib/format';
-import type { Locale, Translate } from '@/shared/lib/i18n';
+import { localName, type Locale, type Translate } from '@/shared/lib/i18n';
 
 /*
  * The jobs screens' rules for what they show (spec → Job post, Status): the status pill, the
@@ -24,6 +24,15 @@ export const STATUS_LOOK: Record<JobStatus, { tone: StatusTone; hollow?: boolean
 export function jobTitle(job: Pick<JobListItem, 'titleEn' | 'titleAr'>, i18n: Pick<I18n, 't' | 'locale'>): string {
   const [first, second] = i18n.locale === 'ar' ? [job.titleAr, job.titleEn] : [job.titleEn, job.titleAr];
   return first.trim() || second.trim() || i18n.t('recruitment.jobs.untitled');
+}
+
+/**
+ * Where the job is, in the page's language: its main stage then its other stages (owner,
+ * 2026-12-05), "Primary · KG"; "Whole school" when it has none.
+ */
+export function jobStagesText(job: Pick<JobListItem, 'stage' | 'otherStages'>, i18n: Pick<I18n, 't' | 'locale'>): string {
+  const names = [...(job.stage ? [job.stage] : []), ...job.otherStages].map((s) => localName(s, i18n.locale));
+  return names.length > 0 ? names.join(' · ') : i18n.t('recruitment.jobs.wholeSchool');
 }
 
 /** Whole days from `today` to `day` (both `YYYY-MM-DD`, the school's calendar); negative once past. */

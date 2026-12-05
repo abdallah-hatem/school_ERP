@@ -77,7 +77,7 @@ export class HireService {
   async draft(id: string): Promise<EmployeeDraft> {
     const scope = await this.access.scopeOfAll(VIEW, MANAGE);
     const row = await this.repository.findById(id);
-    if (!row || !jobInScope(scope, row.job.stage)) throw new NotFoundException();
+    if (!row || !jobInScope(scope, row.job)) throw new NotFoundException();
     if (isOwnApplication(await this.access.ownContact(), row)) throw new NotFoundException();
     if (row.job.status === JobStatus.ARCHIVED) throw new CodedException(HttpStatus.CONFLICT, ErrorCode.JOB_ARCHIVED);
     if (row.deletedAt) throw new CodedException(HttpStatus.CONFLICT, ErrorCode.APPLICATION_DELETED);
@@ -163,6 +163,10 @@ export function employeeDraftOf(
     email: row.email,
     nationalId: row.nationalId,
     stageId: visibleId(job?.stage ?? null),
+    // "Also teaches in" (owner, 2026-12-05): the job's other stages still visible, HR may change them.
+    otherStages: (job?.otherStages ?? []).flatMap(({ stage }) =>
+      stage.isActive ? [{ id: stage.id, nameEn: stage.nameEn, nameAr: stage.nameAr }] : [],
+    ),
     departmentId: visibleId(job?.department ?? null),
     jobTitleId: visibleId(job?.jobTitle ?? null),
     workSystem: job?.employmentType ?? null,

@@ -77,7 +77,7 @@ const why = (body: Record<string, unknown>) => ({
   message: body.message,
 });
 
-const SUMMARY_KEYS = ['deadline', 'department', 'employmentType', 'openings', 'publicId', 'publishedAt', 'slug', 'stage', 'title'];
+const SUMMARY_KEYS = ['deadline', 'department', 'employmentType', 'openings', 'otherStages', 'publicId', 'publishedAt', 'slug', 'stage', 'title'];
 const DETAIL_KEYS = [...SUMMARY_KEYS, 'closedAt', 'description', 'questions', 'requirements', 'status'].sort();
 const PROFILE_KEYS = ['address', 'captcha', 'careersIntro', 'defaultLanguage', 'limits', 'logo', 'name', 'privacyNotice'];
 
@@ -297,6 +297,7 @@ describe('website API v1 (e2e) — one deployment with the key', () => {
         title: { en: 'Maths teacher', ar: 'معلم رياضيات' },
         department: { en: expect.stringMatching(/^Science-/), ar: expect.any(String) },
         stage: { en: expect.stringMatching(/^Primary-/), ar: expect.any(String) },
+        otherStages: [],
         employmentType: 'FULL_TIME',
         openings: 2,
         deadline: '2027-03-31',

@@ -15,7 +15,7 @@ import { searchWhere } from '../../../../common/repositories/search';
 import type { DbAdapter, DbClient } from '../../../../database/transactions';
 import type { OwnContact } from '../../access/recruitment-access.service';
 import type { JobScope } from '../../jobs/jobs.pure';
-import { emptyCounts, jobScopeWhere } from '../../jobs/repositories/jobs.repository';
+import { emptyCounts, JOB_STAGES_SCOPE_SELECT, jobScopeWhere } from '../../jobs/repositories/jobs.repository';
 
 const JOB_REF_SELECT = {
   id: true,
@@ -23,7 +23,8 @@ const JOB_REF_SELECT = {
   titleEn: true,
   titleAr: true,
   status: true,
-  stage: { select: { id: true, isNoStage: true } },
+  // The job's main and other stages: who in a stage sees it (owner, 2026-12-05).
+  ...JOB_STAGES_SCOPE_SELECT,
 } as const;
 
 /** An application row as the lists show it. */
@@ -95,6 +96,8 @@ export type ApplicationRow = Prisma.RecruitmentApplicationGetPayload<{ select: t
 export interface JobForEmployeeDraft {
   employmentType: WorkSystem | null;
   stage: { id: string; isActive: boolean } | null;
+  /** Its other stages (owner, 2026-12-05), in stage order, each with whether it is still visible. */
+  otherStages: { stage: { id: string; nameEn: string; nameAr: string; isActive: boolean } }[];
   department: { id: string; isActive: boolean } | null;
   jobTitle: { id: string; isActive: boolean } | null;
 }
@@ -352,6 +355,10 @@ export class ApplicationsRepository {
       select: {
         employmentType: true,
         stage: { select: { id: true, isActive: true } },
+        otherStages: {
+          select: { stage: { select: { id: true, nameEn: true, nameAr: true, isActive: true } } },
+          orderBy: [{ stage: { sortOrder: 'asc' } }, { stage: { nameEn: 'asc' } }],
+        },
         department: { select: { id: true, isActive: true } },
         jobTitle: { select: { id: true, isActive: true } },
       },

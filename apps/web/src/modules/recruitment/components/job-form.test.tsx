@@ -26,6 +26,7 @@ vi.mock('../apis', () => ({
 import { JobQuestionType, JobStatus, type Job } from '@school-erp/shared';
 import { CREATE_JOB, GET_DEPARTMENTS, PUBLISH_JOB, UPDATE_JOB } from '../apis';
 import { DEPARTMENT, job, ok, page, renderRecruitment, TODAY } from '../test/fixtures';
+import { JobDetails } from './job-details';
 import { JobForm } from './job-form';
 
 const create = vi.mocked(CREATE_JOB);
@@ -159,6 +160,7 @@ describe('Job form — what publishing checks (scenario 1, job_publish_validates
         titleAr: '',
         departmentId: null,
         stageId: null,
+        otherStageIds: [],
         jobTitleId: null,
         employmentType: null,
         openings: 1,
@@ -302,5 +304,33 @@ describe('Job form — the edit skeleton takes the job’s shape (plan T14)', ()
     );
     expect(screen.queryAllByTestId('job-question')).toHaveLength(0);
     expect(screen.queryByTestId('questions-locked')).toBeNull();
+  });
+});
+
+describe('E10 — no main stage is "whole school" only while the job has no other stage (owner, 2026-12-05)', () => {
+  afterEach(cleanup);
+  const KG = { id: '00000000-0000-4000-8000-000000000077', nameEn: 'Kindergarten', nameAr: 'رياض الأطفال', isActive: true };
+  const STAGE_HINT_OTHERS = 'Who sees the job in the ERP, and where it is on the website. With no main stage, the job is at its other stages only.';
+  const stageFact = () => screen.getByText('Stage').parentElement!;
+
+  it('the form: with other stages the empty choice says "No main stage" and the hint says so; with none, "Whole school"', () => {
+    renderForm(job({ status: JobStatus.DRAFT, stage: null, otherStages: [KG] }));
+    expect(screen.getByRole('combobox', { name: 'Stage' }).textContent).toContain('No main stage');
+    expect(screen.getByText(STAGE_HINT_OTHERS)).toBeTruthy();
+    cleanup();
+
+    renderForm(job({ status: JobStatus.DRAFT, stage: null, otherStages: [] }));
+    expect(screen.getByRole('combobox', { name: 'Stage' }).textContent).toContain('Whole school');
+    expect(screen.queryByText(STAGE_HINT_OTHERS)).toBeNull();
+  });
+
+  it('the job’s details: "No main stage" beside its other stages; "Whole school" only with no stages at all', () => {
+    renderRecruitment(<JobDetails job={job({ stage: null, otherStages: [KG] })} />);
+    expect(stageFact().textContent).toContain('No main stage');
+    expect(screen.getByText('Kindergarten')).toBeTruthy();
+    cleanup();
+
+    renderRecruitment(<JobDetails job={job({ stage: null, otherStages: [] })} />);
+    expect(stageFact().textContent).toContain('Whole school');
   });
 });

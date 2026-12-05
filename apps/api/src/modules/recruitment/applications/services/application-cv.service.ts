@@ -28,9 +28,9 @@ export class ApplicationCvService {
   async canOpen(user: Pick<AuthUser, 'id'>, url: string): Promise<boolean> {
     const row = await this.records.findByCvUrl(url);
     if (!row || row.deletedAt) return false;
-    const stages = await this.records.jobStages([row.jobId]);
-    if (!stages.has(row.jobId)) return false;
-    if (!jobInScope(await this.access.scopeOf(user, VIEW), stages.get(row.jobId) ?? null)) return false;
+    const job = (await this.records.jobStages([row.jobId])).get(row.jobId);
+    if (!job) return false;
+    if (!jobInScope(await this.access.scopeOf(user, VIEW), job)) return false;
     const own = await this.access.ownContactOf(user);
     // A live application always has both; '' matches no contact (theirs are null when missing).
     return !(own && sameApplicant(own, { emailNorm: row.emailNorm ?? '', phoneNorm: row.phoneNorm ?? '' }));

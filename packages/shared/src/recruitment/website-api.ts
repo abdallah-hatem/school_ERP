@@ -5,10 +5,17 @@ import { CV_UPLOAD, JOB_QUESTION_TYPES } from './constants';
 
 /*
  * The careers website's contract with the ERP — the internal API v1 (spec → The internal API
- * contract; plan T9). The API answers exactly these shapes and the website (T16) validates every
- * answer with them. Every object is **strict**: an answer carrying a key the contract doesn't name
- * fails validation, so nothing internal (notes, counts, ids, who edited a job) can slip through
- * unnoticed — `website-api.e2e-spec.ts` checks each answer's keys against these too.
+ * contract; plan T9). The API answers exactly these shapes. Each shape exists twice, built by one
+ * factory (`contractSchemas`) so they never drift:
+ * - **strict** (`websiteJobDetailSchema`, …): the ERP's own output check. An answer carrying a key
+ *   the contract doesn't name fails, so nothing internal (notes, counts, ids, who edited a job) can
+ *   slip through unnoticed — `website-api.e2e-spec.ts` and the API's specs check every answer
+ *   with these.
+ * - **for the website** (`websiteReadSchemas`): the same shapes, but unknown keys are dropped, not
+ *   refused (owner, 2026-12-05). The website and the API ship independently, so within v1 the API
+ *   may **add** fields and a website built before them keeps working. Removing or renaming a field,
+ *   or changing its meaning, needs `/v2` (docs/CONVENTIONS.md → Website contract). The website reads
+ *   every answer with these only — a guard test refuses the strict ones in its code.
  *
  * Transport (the same for every route):
  * - base `WEBSITE_API_BASE` on the ERP's internal listener (`ERP_INTERNAL_URL`), never the public
@@ -59,40 +66,10 @@ export const WEBSITE_APPLICATION_UPLOAD = {
 } as const;
 
 const text = z.string();
-/** A name in both languages (both always present). */
-const bilingual = z.strictObject({ en: text, ar: text });
-/** A text in both languages, either of which may be missing. */
-const bilingualOptional = z.strictObject({ en: text.nullable(), ar: text.nullable() });
 const isoDay = z.iso.date();
 const isoInstant = z.iso.datetime({ offset: true });
 
-// ── GET /school ─────────────────────────────────────────────────────────────
-
-/** The school profile: only what the website shows or needs (G-22's limits included). */
-export const websiteSchoolProfileSchema = z.strictObject({
-  name: bilingual,
-  defaultLanguage: z.enum(['en', 'ar']),
-  /** The current logo's version (changes with the logo); null: no logo (`GET /school/logo` is 404). */
-  logo: z.strictObject({ version: text.min(1) }).nullable(),
-  /** Settings → School, for the JSON-LD job location. */
-  address: bilingualOptional,
-  /** Settings → Recruitment. */
-  careersIntro: bilingualOptional,
-  /** The notice as the applicant reads it (the retention months filled in) and its version. */
-  privacyNotice: z.strictObject({
-    en: text,
-    ar: text,
-    version: z.number().int().min(1),
-    retentionMonths: z.number().int().min(1),
-  }),
-  captcha: z.strictObject({ enabled: z.boolean() }),
-  /** The website's own submission limits (G-22 settings); the ERP's backstop is twice these. */
-  limits: z.strictObject({
-    submissionsPerIpPerHour: z.number().int().min(1),
-    submissionsPerIpEmailPerHour: z.number().int().min(1),
-  }),
-});
-export type WebsiteSchoolProfile = z.infer<typeof websiteSchoolProfileSchema>;
+// ── GET /school/logo ────────────────────────────────────────────────────────
 
 /**
  * `GET /school/logo`: the logo as PNG bytes (`Content-Type: image/png`), with `ETag` = the logo's
@@ -101,7 +78,7 @@ export type WebsiteSchoolProfile = z.infer<typeof websiteSchoolProfileSchema>;
  */
 export const WEBSITE_LOGO_VERSION_HEADER = 'x-logo-version';
 
-// ── GET /jobs, GET /jobs/:publicId ──────────────────────────────────────────
+// ── GET /jobs query ─────────────────────────────────────────────────────────
 
 /** `?page&limit`: page 1–1000; `limit` 1–50 (more is refused, 400), default 20. */
 export const websiteJobsQuerySchema = z.object({
@@ -110,69 +87,142 @@ export const websiteJobsQuerySchema = z.object({
 });
 export type WebsiteJobsQuery = z.input<typeof websiteJobsQuerySchema>;
 
-const jobSummaryShape = {
-  publicId: z.string().regex(/^[a-z0-9]{8}$/),
-  /** Cosmetic, from the English title (`jobSlug`): a wrong slug in an address redirects to this one. */
-  slug: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
-  title: bilingual,
-  department: bilingual,
-  /** Where the job is; null = the whole school. */
-  stage: bilingual.nullable(),
-  employmentType: z.enum(WORK_SYSTEMS),
-  openings: z.number().int().min(1),
-  /** The last day applications are accepted (school clock); null = until closed by hand. */
-  deadline: isoDay.nullable(),
-  publishedAt: isoInstant,
-};
+/** How a contract object treats a key it doesn't name: refuse it (strict) or drop it (strip). */
+type ObjectOf<C extends z.core.$ZodObjectConfig> = <S extends z.ZodRawShape>(shape: S) => z.ZodObject<S, C>;
 
-export const websiteJobSummarySchema = z.strictObject(jobSummaryShape);
-export type WebsiteJobSummary = z.infer<typeof websiteJobSummarySchema>;
+/** Every answer's shape, built with `object` — strict for the ERP's check, strip for the website. */
+function contractSchemas<C extends z.core.$ZodObjectConfig>(object: ObjectOf<C>) {
+  /** A name in both languages (both always present). */
+  const bilingual = object({ en: text, ar: text });
+  /** A text in both languages, either of which may be missing. */
+  const bilingualOptional = object({ en: text.nullable(), ar: text.nullable() });
 
-/** Open jobs accepting today, newest published first. */
-export const websiteJobsPageSchema = z.strictObject({
-  items: z.array(websiteJobSummarySchema),
-  total: z.number().int().min(0),
-  page: z.number().int().min(1),
-  limit: z.number().int().min(1).max(WEBSITE_JOBS_PAGE.maxLimit),
-});
-export type WebsiteJobsPage = z.infer<typeof websiteJobsPageSchema>;
+  // ── GET /school ───────────────────────────────────────────────────────────
 
-export const websiteJobQuestionSchema = z.strictObject({
-  id: z.uuid(),
-  label: bilingual,
-  type: z.enum(JOB_QUESTION_TYPES),
-  required: z.boolean(),
-});
-export type WebsiteJobQuestion = z.infer<typeof websiteJobQuestionSchema>;
+  /** The school profile: only what the website shows or needs (G-22's limits included). */
+  const school = object({
+    name: bilingual,
+    defaultLanguage: z.enum(['en', 'ar']),
+    /** The current logo's version (changes with the logo); null: no logo (`GET /school/logo` is 404). */
+    logo: object({ version: text.min(1) }).nullable(),
+    /** Settings → School, for the JSON-LD job location. */
+    address: bilingualOptional,
+    /** Settings → Recruitment. */
+    careersIntro: bilingualOptional,
+    /** The notice as the applicant reads it (the retention months filled in) and its version. */
+    privacyNotice: object({
+      en: text,
+      ar: text,
+      version: z.number().int().min(1),
+      retentionMonths: z.number().int().min(1),
+    }),
+    captcha: object({ enabled: z.boolean() }),
+    /** The website's own submission limits (G-22 settings); the ERP's backstop is twice these. */
+    limits: object({
+      submissionsPerIpPerHour: z.number().int().min(1),
+      submissionsPerIpEmailPerHour: z.number().int().min(1),
+    }),
+  });
 
-/**
- * One job. A Closed job (also an Open one past its deadline before the nightly close) is answered
- * for 30 calendar days (Cairo) from `closedAt`, then 404 `JOB_NOT_FOUND` like a draft, an archived
- * or an unknown job (G-11). `closedAt` is never null when CLOSED.
- */
-export const websiteJobDetailSchema = z
-  .strictObject({
+  // ── GET /jobs, GET /jobs/:publicId ────────────────────────────────────────
+
+  const jobSummaryShape = {
+    publicId: z.string().regex(/^[a-z0-9]{8}$/),
+    /** Cosmetic, from the English title (`jobSlug`): a wrong slug in an address redirects to this one. */
+    slug: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
+    title: bilingual,
+    department: bilingual,
+    /** Where the job is (its main stage); null = none (the whole school, unless `otherStages` has some). */
+    stage: bilingual.nullable(),
+    /**
+     * Its other stages (owner, 2026-12-05), in stage order; added to v1 without breaking it: an answer
+     * without it reads as none.
+     */
+    otherStages: z.array(bilingual).default([]),
+    employmentType: z.enum(WORK_SYSTEMS),
+    openings: z.number().int().min(1),
+    /** The last day applications are accepted (school clock); null = until closed by hand. */
+    deadline: isoDay.nullable(),
+    publishedAt: isoInstant,
+  };
+
+  const jobSummary = object(jobSummaryShape);
+
+  /** Open jobs accepting today, newest published first. */
+  const jobsPage = object({
+    items: z.array(jobSummary),
+    total: z.number().int().min(0),
+    page: z.number().int().min(1),
+    limit: z.number().int().min(1).max(WEBSITE_JOBS_PAGE.maxLimit),
+  });
+
+  const jobQuestion = object({
+    id: z.uuid(),
+    label: bilingual,
+    type: z.enum(JOB_QUESTION_TYPES),
+    required: z.boolean(),
+  });
+
+  /**
+   * One job. A Closed job (also an Open one past its deadline before the nightly close) is answered
+   * for 30 calendar days (Cairo) from `closedAt`, then 404 `JOB_NOT_FOUND` like a draft, an archived
+   * or an unknown job (G-11). `closedAt` is never null when CLOSED.
+   */
+  const jobDetail = object({
     ...jobSummaryShape,
     status: z.enum(['OPEN', 'CLOSED']),
     description: bilingualOptional,
     requirements: bilingualOptional,
-    questions: z.array(websiteJobQuestionSchema),
+    questions: z.array(jobQuestion),
     closedAt: isoInstant.nullable(),
-  })
-  .refine((job) => (job.status === 'CLOSED') === (job.closedAt !== null), {
+  }).refine((job) => (job.status === 'CLOSED') === (job.closedAt !== null), {
     message: 'closedAt is set exactly when the job is closed',
     path: ['closedAt'],
   });
-export type WebsiteJobDetail = z.infer<typeof websiteJobDetailSchema>;
 
-// ── POST /jobs/:publicId/applications ───────────────────────────────────────
+  // ── POST /jobs/:publicId/applications ─────────────────────────────────────
+
+  /**
+   * The answer to a submission: `201 { received: true }`, the same for a new application and for a
+   * duplicate ("applied again") — a caller can't tell them apart (G-9). The JSON part itself is
+   * `applicationSubmitSchema` (`schemas.ts`).
+   */
+  const applicationReceived = object({ received: z.literal(true) });
+
+  return { school, jobSummary, jobsPage, jobQuestion, jobDetail, applicationReceived };
+}
+
+const strict = contractSchemas((shape) => z.strictObject(shape));
+
+/** The ERP's own output check (strict): the school profile. */
+export const websiteSchoolProfileSchema = strict.school;
+export type WebsiteSchoolProfile = z.infer<typeof websiteSchoolProfileSchema>;
+export const websiteJobSummarySchema = strict.jobSummary;
+export type WebsiteJobSummary = z.infer<typeof websiteJobSummarySchema>;
+export const websiteJobsPageSchema = strict.jobsPage;
+export type WebsiteJobsPage = z.infer<typeof websiteJobsPageSchema>;
+export const websiteJobQuestionSchema = strict.jobQuestion;
+export type WebsiteJobQuestion = z.infer<typeof websiteJobQuestionSchema>;
+export const websiteJobDetailSchema = strict.jobDetail;
+export type WebsiteJobDetail = z.infer<typeof websiteJobDetailSchema>;
+export const websiteApplicationReceivedSchema = strict.applicationReceived;
 
 /**
- * The answer to a submission: `201 { received: true }`, the same for a new application and for a
- * duplicate ("applied again") — a caller can't tell them apart (G-9). The JSON part itself is
- * `applicationSubmitSchema` (`schemas.ts`).
+ * What the website reads every ERP answer with: the contract's shapes with unknown keys dropped
+ * (an API newer than the website may have added fields within v1). One per endpoint.
  */
-export const websiteApplicationReceivedSchema = z.strictObject({ received: z.literal(true) });
+export const websiteReadSchemas = (() => {
+  const read = contractSchemas((shape) => z.object(shape));
+  return {
+    'GET /school': read.school,
+    'GET /jobs': read.jobsPage,
+    'GET /jobs/:publicId': read.jobDetail,
+    'POST /jobs/:publicId/applications': read.applicationReceived,
+  } as const;
+})();
+export type WebsiteReadRoute = keyof typeof websiteReadSchemas;
+/** An answer as the website reads it from `route`. */
+export type WebsiteReadAnswer<R extends WebsiteReadRoute> = z.infer<(typeof websiteReadSchemas)[R]>;
 
 /**
  * Every error code the internal API answers (spec → the answers table), in G-9's order for a
