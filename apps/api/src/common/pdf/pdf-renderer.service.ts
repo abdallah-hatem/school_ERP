@@ -72,12 +72,14 @@ export class PdfRenderer implements OnModuleDestroy {
   async onModuleDestroy(): Promise<void> {
     const browser = this.browser;
     this.browser = null;
+    // not reported: shutting down — a browser that never launched or won't close is gone either way.
     if (browser) await (await browser.catch(() => null))?.close().catch(() => undefined);
   }
 
   private async renderNow(html: string, options: PdfOptions): Promise<RenderedPdf> {
     let context: BrowserContext | null = null;
     const closeContext = async () => {
+      // not reported: the render's own result or error stands; a context that won't close dies with its browser.
       await context?.close().catch(() => undefined);
     };
     try {
@@ -126,6 +128,8 @@ export class PdfRenderer implements OnModuleDestroy {
           }),
         )
         .catch(() => {
+          // not reported: the caller awaits `launching` itself and gets this error; here the next
+          // render only launches afresh.
           if (this.browser === launching) this.browser = null;
         });
     }

@@ -191,6 +191,7 @@ export class AccountingPayrollRepository {
         return run;
       });
     } catch (e) {
+      // not reported: a duplicate (P2002) is a run already made — the caller's answer; anything else is re-thrown.
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') return null;
       throw e;
     }

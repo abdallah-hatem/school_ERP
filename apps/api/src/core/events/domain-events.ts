@@ -6,6 +6,7 @@ import {
   type FireAndForgetEventName,
   type MustDeliverEventName,
 } from '@school-erp/shared';
+import { reportError } from '../../common/error-tracking';
 import { AfterCommit } from '../../database/transactions';
 import { EventListeners } from './event-listeners';
 import { OutboxDelivery } from './outbox-delivery.service';
@@ -75,6 +76,7 @@ export class DomainEvents {
         await listener.handle(payload);
       } catch (e) {
         this.logger.error(`Listener ${listener.name} failed on "${name}"`, outboxErrorText(e));
+        reportError(e, { tags: { error_code: 'LISTENER_FAILED', event_name: name, listener: listener.name } });
       }
     }
   }

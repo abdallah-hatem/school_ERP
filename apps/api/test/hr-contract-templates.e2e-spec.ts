@@ -374,17 +374,35 @@ describe('Contract templates and printed copies (e2e)', () => {
       });
     });
 
+    // isolation: GET /hr/contracts/:id/print, GET /hr/contracts/:id/print-templates, POST /hr/contracts/:id/copies, GET /hr/contract-templates/preview
     it('edge case 3 — manage, but view only for one’s stage: another stage’s employee is not found (404)', async () => {
       const tpl = await createTemplate();
       const head = await employee({ stageId: stageA });
-      const other = await currentOf(await employee({ stageId: stageB }));
+      const otherEmployee = await employee({ stageId: stageB });
+      const other = await currentOf(otherEmployee);
+      const mine = await currentOf(await employee({ stageId: stageA }));
       const role = await customRole([
         ['hr.contracts.view', 'own_stage'],
         ['hr.contracts.manage', 'all'],
+        ['hr.contract_templates.manage', 'all'],
         ['hr.employees.view_salary', 'all'],
       ]);
       const u = await newUser('Stage manager', [role], head);
-      await as(u, () => http(app).get(`/hr/contracts/${other.id}/print?templateId=${tpl.id}&language=AR`).expect(404));
+      // What printing the other contract would send, read as the admin.
+      const p = (await preview(other.id, tpl.id)).data as ContractPrintPreview;
+      const copies = await db.contractCopy.count({ where: { contractId: other.id } });
+      await as(u, async () => {
+        // Positive control: their own stage's contract opens through the same checks.
+        await http(app).get(`/hr/contracts/${mine.id}/print?templateId=${tpl.id}&language=AR`).expect(200);
+        await http(app).get(`/hr/contracts/${other.id}/print?templateId=${tpl.id}&language=AR`).expect(404);
+        await http(app).get(`/hr/contracts/${other.id}/print-templates`).expect(404);
+        await http(app)
+          .post(`/hr/contracts/${other.id}/copies`)
+          .send({ templateId: p.template.id, templateVersion: p.template.version, language: p.language, valuesHash: p.valuesHash, output: 'PDF' })
+          .expect(404);
+        await http(app).get(`/hr/contract-templates/preview?employeeId=${otherEmployee}&language=AR`).expect(404);
+      });
+      expect(await db.contractCopy.count({ where: { contractId: other.id } })).toBe(copies);
     });
 
     it('edge case 4 — a salary template without salary access → SALARY_NOT_VISIBLE, greyed in the picker; adding a salary field in Edit text → refused', async () => {

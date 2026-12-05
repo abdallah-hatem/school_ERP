@@ -71,6 +71,7 @@ export class HrRemindersJob implements JobHandler {
       const moved = await this.afterCommit.inTransaction(() => this.contracts.syncAllCurrentDates(today));
       if (moved) this.logger.log(`contract dates: ${moved} moved to the contract in force (${today})`);
     } catch (e) {
+      // not reported: here — collected, and the run throws them all at its end (JobRunner reports it).
       failures.push(`contract dates: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`);
     }
     for (const type of REMINDER_TYPES) {
@@ -80,6 +81,7 @@ export class HrRemindersJob implements JobHandler {
         );
         if (resolved || sent) this.logger.log(`${type}: ${sent} sent, ${resolved} resolved (${today})`);
       } catch (e) {
+        // not reported: here — collected, and the run throws them all at its end (JobRunner reports it).
         failures.push(`${type}: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`);
       }
     }

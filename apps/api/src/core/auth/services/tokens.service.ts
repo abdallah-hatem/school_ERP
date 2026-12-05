@@ -93,6 +93,7 @@ export class TokensService {
     try {
       return await this.jwt.verifyAsync<AccessPayload>(token);
     } catch {
+      // not reported: an invalid or expired token is a refusal (null → 401), not a bug.
       return null;
     }
   }

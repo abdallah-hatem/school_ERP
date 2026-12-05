@@ -197,6 +197,7 @@ describe('Push alerts (e2e)', () => {
       );
     });
 
+    // isolation: DELETE /notifications/push-devices/:id
     it('remove one of mine → gone from the list, audited; someone else’s → 404', async () => {
       const id = await approver('Remover');
       const other = await approver('Other');

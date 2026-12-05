@@ -92,6 +92,7 @@ export async function withTimeout<T>(work: Promise<T>, ms: number, onTimeout: ()
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       void onTimeout()
+        // not reported: the timeout below is the error; stopping the work is best effort.
         .catch(() => undefined)
         .then(() => reject(new Error(`timed out after ${ms} ms`)));
     }, ms);

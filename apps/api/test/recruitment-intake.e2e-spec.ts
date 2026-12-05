@@ -14,6 +14,7 @@ import { JobsRepository } from '../src/modules/recruitment/jobs/repositories/job
 import { JobsService } from '../src/modules/recruitment/jobs/services/jobs.service';
 import { http, unique } from './helpers';
 import { createAppAsTestUser, giveRoles } from './helpers/as-test-user';
+import { deleteEmployees } from './helpers/employees';
 
 /*
  * Application intake (plan T4) through the real service, the database, the file storage, the audit
@@ -214,6 +215,9 @@ describe('Recruitment intake (e2e)', () => {
     await db.recruitmentJob.deleteMany({ where: { id: { in: jobIds } } });
     await db.user.deleteMany({ where: { id: { in: users } } });
     await db.role.deleteMany({ where: { id: { in: roles } } });
+    // The staff this suite made (the KG head, the own-applicant): left behind, they'd show in a later
+    // suite's "every employee" list.
+    await deleteEmployees(db, { where: { id: { in: employees } } });
     await app.close();
   });
 

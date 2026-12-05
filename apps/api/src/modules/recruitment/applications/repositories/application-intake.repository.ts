@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
 import { TransactionHost } from '@nestjs-cls/transactional';
 import { APPLICATION_REFERENCE_COUNTER, applicationReference } from '@school-erp/shared';
+import { nextCounterValue } from '../../../../common/repositories/counters';
 import type { DbAdapter, DbClient } from '../../../../database/transactions';
 import type { AnswerValue } from '../intake.pure';
 
@@ -96,13 +96,7 @@ export class ApplicationIntakeRepository {
    * codes), so two submissions never share one and a rolled-back one hands its number to nobody.
    */
   async nextReference(): Promise<string> {
-    const [counter] = await this.db.$queryRaw<{ value: number }[]>(Prisma.sql`
-      INSERT INTO counters (name, value, updated_at)
-      VALUES (${APPLICATION_REFERENCE_COUNTER}, 1, now())
-      ON CONFLICT (name) DO UPDATE SET value = counters.value + 1, updated_at = now()
-      RETURNING value`);
-    if (!counter) throw new Error('application reference counter returned no row');
-    return applicationReference(Number(counter.value));
+    return applicationReference(await nextCounterValue(this.db, APPLICATION_REFERENCE_COUNTER));
   }
 
   /** The new application (stage New) and its answers. */

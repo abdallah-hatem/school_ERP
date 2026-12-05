@@ -97,6 +97,7 @@ function parseJson(text: Buffer | string): { ok: true; value: unknown } | { ok: 
   try {
     return { ok: true, value: JSON.parse(typeof text === 'string' ? text : text.toString('utf8')) as unknown };
   } catch {
+    // not reported: JSON the applicant's website sent malformed is their 400, not our bug.
     return { ok: false };
   }
 }
@@ -162,6 +163,7 @@ export function readApplicationUpload(
         },
       });
     } catch {
+      // not reported: a body that isn't multipart is answered 400.
       notMultipart();
       return;
     }

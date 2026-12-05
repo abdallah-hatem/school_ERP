@@ -58,6 +58,7 @@ export class JobsCloseDueJob implements JobHandler {
       try {
         if (await this.afterCommit.inTransaction(() => this.closeOne(id, today, now))) closed++;
       } catch (e) {
+        // not reported: here — collected, and the run throws them all at its end (JobRunner reports it).
         failed.push(id);
         stacks.push(`job ${id}: ${jobFailureText(e)}`);
       }
