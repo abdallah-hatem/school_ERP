@@ -544,10 +544,12 @@ Hosting).
 - Approvals: **Abdallah** (technical) + **Hafez or Arousi** (QA sign-off on testing).
 - Promotion PRs (`dev` → `testing`, `testing` → `production`) use a **merge commit — never squash**,
   so the three branches keep the same history.
-- **(team rule)** No Vercel: the merge builds and tags a Docker image (`vX.Y.Z`) in CI, then each
-  school's prod deployment is moved to that tag, school by school. Each runs its migrations first,
-  and the rollout stops on the first failure.
-- Record which version each school runs.
+- **(team rule)** No Vercel: the merge builds and tags a Docker image **per changed app** in CI
+  (`api-vX.Y.Z`, `web-vX.Y.Z`, `website-vX.Y.Z`; an app whose code and dependencies didn't change
+  keeps its version and isn't rebuilt), then each school's prod deployment of that app is moved to
+  the new tag, school by school. An API release runs its migrations first; the rollout stops on the
+  first failure. A website-only fix is a website-only release (ARCHITECTURE → Deployment model).
+- Record which version of each app each school runs.
 - **A release PR into `production` needs a passed dry run** (below) on the exact build being
   released. Link its record in the PR.
 

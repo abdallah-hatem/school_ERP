@@ -1073,11 +1073,30 @@ phase live in `docs/build-log/`.
 - 2026-12-05 — **GitHub settings changed** (owner: "Yes, change them"): merge commits only (squash
   and rebase off); `testing` and `production` enforce protection for admins and require all seven
   checks, the GlitchTip-down legs included. `demo` unchanged.
+- 2026-12-05 — **Started: job posts with other stages** (owner: "start it"). Builder on
+  `feature/job-other-stages`: "Also teaches in" on a job like on employees; stage heads of any of the
+  job's stages see it and its applications; the careers site shows every stage; the employee made at
+  hire gets them pre-filled; History records them.
+- 2026-12-05 — Owner asked to drop application ratings, then cancelled ("leave it dont remove it"):
+  the builder was stopped before committing anything; ratings stay.
+- 2026-12-05 — **Started: interview rounds** (owner: "start it"). Builder on `feature/interview-rounds`:
+  any number of rounds in the Interview stage, each with a type from a Settings list (HR, Technical,
+  Demo lesson, Principal…), date and time, place, interviewers, result and note; the old single
+  interview becomes one round. Also started: real HTTP tests for CV file access
+  (`test/cv-file-access-http`) — the access rule was only tested below the web layer.
+- 2026-12-05 — #412 (pointer cursor) green, in cold review; #414 (backend guards) back with the
+  builder to tighten loose checks after its cold review.
+- 2026-12-05 — Docs: **one image per app, released per app** (owner: "ok update docs"):
+  ARCHITECTURE → Deployment model and CONVENTIONS → release rule; Next up's T20 gets the per-app
+  release workflow.
 ## Next up
 - The dashboard opens on "12 months" on a phone, but the demo script says a phone opens on 6 (seen 2026-12-04, predates #410): fix the default or the script.
 - Later (dry run 2026-12-04): quick stage moves stack toasts over the heading (worst on phone); a hired application's stage card still lists five greyed buttons; the careers form shows "KB" in Latin on Arabic; an applicant's email breaks mid-word on the phone card; the seed's lists step re-adds a seeded item the school renamed.
 - **CAPTCHA switch does nothing (T21 set aside):** Settings → Recruitment still shows "Turn on a hidden anti-robot check". Hide it (or mark it "coming later") until T21 is built, so HR isn't misled.
 - **ERP image (T20):** `deploy/docker/Dockerfile.web` doesn't exist yet and `apps/web` isn't `output: 'standalone'`; ARCHITECTURE already lists it. Build it like `Dockerfile.website` (compiled output only, no source, tests or source maps).
+- **Release per app (T20, owner 2026-12-05):** the production workflow builds and rolls out only the
+  apps whose code or dependencies changed (API, ERP, website each with its own version tag), so a
+  small website fix doesn't rebuild or redeploy the ERP and API (ARCHITECTURE → Deployment model).
 - Move the careers plain-text rules (`apps/website` + `apps/web` `job-text.ts`) into `packages/shared` (from #394).
 
 - **Contracts round 3** (owner, 2026-11-24): fix the rest of the time-walk review's findings (B1 done in
