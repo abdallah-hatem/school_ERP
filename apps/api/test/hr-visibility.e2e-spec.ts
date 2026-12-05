@@ -249,6 +249,7 @@ describe('P4 — scopes and salary in HR (e2e)', () => {
       });
     });
 
+    // isolation: POST /hr/penalties
     it('recording a penalty for another stage’s employee → 404; their own stage → 201', async () => {
       // A violation nobody has today: the setup's one is once per day (§4) and p1 already has it.
       const violationId = (
@@ -476,10 +477,13 @@ describe('P4 — scopes and salary in HR (e2e)', () => {
       await db.role.deleteMany({ where: { id: scopedAuditRole } });
     });
 
-    it('edge case 3 — the History of an employee outside the scope → 404; inside → 200', async () => {
+    // isolation: GET /audit/records/:entityType/:entityId, GET /audit/records/:entityType/:entityId/fields
+    it('edge case 3 — the History of an employee outside the scope → 404 (its field filter too); inside → 200', async () => {
       await asUser(scopedAuditUser, async () => {
         await http(app).get(`/audit/records/employee/${ids.k2}`).expect(404);
+        await http(app).get(`/audit/records/employee/${ids.k2}/fields`).expect(404);
         await http(app).get(`/audit/records/employee/${ids.head}`).expect(200);
+        await http(app).get(`/audit/records/employee/${ids.head}/fields`).expect(200);
       });
     });
 
@@ -505,6 +509,79 @@ describe('P4 — scopes and salary in HR (e2e)', () => {
       expect(res.items.map((r) => r.employee.id)).toEqual([ids.k2]);
       expect(res.totals.employees).toBe(1);
     });
+  });
+
+  // isolation: GET /hr/employees, GET /hr/penalties, GET /hr/penalties/preview, GET /hr/employees/:id, PATCH /hr/employees/:id, POST /hr/employees/:id/deactivate, POST /hr/employees/:id/reactivate, POST /hr/employees/:id/photo, DELETE /hr/employees/:id/photo, GET /hr/employees/:id/payroll-lines, GET /hr/payroll-runs/:id, GET /hr/payroll-runs/:id/lines/:lineId, GET /hr/penalties/employee-stages/:employeeId, GET /hr/penalties/:id, POST /hr/penalties/:id/review/approve, POST /hr/penalties/:id/review/reject, POST /hr/penalties/:id/approve, POST /hr/penalties/:id/reject, POST /hr/penalties/:id/cancel
+  it('S17 — a Primary-scoped holder of every HR key reaches no KG employee, payslip or penalty by its id (404, like a missing row); nothing changes', async () => {
+    const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('fake png body')]);
+    const role = await db.role.create({
+      data: {
+        key: unique('custom_primary_hr'),
+        nameEn: 'Primary HR',
+        nameAr: 'شؤون الابتدائي',
+        permissions: {
+          create: [
+            'hr.employees.view',
+            'hr.employees.view_salary',
+            'hr.employees.edit',
+            'hr.employees.change_status',
+            'hr.payroll.view',
+            'hr.penalties.view',
+            'hr.penalties.record',
+            'hr.penalties.review',
+            'hr.penalties.approve',
+            'hr.penalties.cancel',
+          ].map((permissionKey) => ({ permissionKey, scope: 'own_stage' })),
+        },
+      },
+      select: { id: true, key: true },
+    });
+    const linked = await createEmployee({ stageId: primary });
+    const holder = await newUser('primary-hr', linked, [role.key]);
+    try {
+      const before = await db.employee.findUniqueOrThrow({ where: { id: ids.k1 } });
+      const penaltyBefore = await db.penaltyRecord.findUniqueOrThrow({ where: { id: penalty.k1 } });
+      const line = await db.payrollLine.findFirstOrThrow({ where: { runId, employeeId: ids.k1 } });
+      await asUser(holder, async () => {
+        const k1 = ids.k1;
+        // Positive control first: the same holder reaches their own stage's rows, so each 404 below
+        // is the row hidden by the service, not a role that never got past the guard.
+        await http(app).get(`/hr/employees/${ids.p1}`).expect(200);
+        await http(app).get(`/hr/penalties/${penalty.p1}`).expect(200);
+        await http(app).get(`/hr/employees/${k1}`).expect(404);
+        await http(app).patch(`/hr/employees/${k1}`).send({ phone: '01111111111' }).expect(404);
+        await http(app).post(`/hr/employees/${k1}/deactivate`).send({}).expect(404);
+        await http(app).post(`/hr/employees/${k1}/reactivate`).expect(404);
+        await http(app).post(`/hr/employees/${k1}/photo`).attach('file', PNG, { filename: 'p.png', contentType: 'image/png' }).expect(404);
+        await http(app).delete(`/hr/employees/${k1}/photo`).expect(404);
+        await http(app).get(`/hr/employees/${k1}/payroll-lines`).expect(404);
+        await http(app).get(`/hr/payroll-runs/${runId}/lines/${line.id}`).expect(404);
+        await http(app).get(`/hr/penalties/employee-stages/${k1}`).expect(404);
+        await http(app).get(`/hr/penalties/${penalty.k1}`).expect(404);
+        await http(app).post(`/hr/penalties/${penalty.k1}/review/approve`).send({}).expect(404);
+        await http(app).post(`/hr/penalties/${penalty.k1}/review/reject`).send({ reason: 'Not mine' }).expect(404);
+        await http(app).post(`/hr/penalties/${penalty.k1}/approve`).send({}).expect(404);
+        await http(app).post(`/hr/penalties/${penalty.k1}/reject`).send({ reason: 'Not mine' }).expect(404);
+        await http(app).post(`/hr/penalties/${penalty.k1}/cancel`).send({ reason: 'Not mine' }).expect(404);
+        await http(app).get('/hr/penalties/preview').query({ employeeId: k1, violationId: penalty.violationId, date: today }).expect(404);
+        // Lists filtered to another stage or employee: 200, with none of their rows.
+        const kgStaff = (await http(app).get('/hr/employees').query({ stageId: kg, limit: 100 }).expect(200)).body.data as EmployeeSummary[];
+        expect(kgStaff).toEqual([]);
+        const ofK1 = (await http(app).get('/hr/penalties').query({ employeeId: k1, limit: 100 }).expect(200)).body.data as PenaltyRecord[];
+        expect(ofK1).toEqual([]);
+        const ofKg = (await http(app).get('/hr/penalties').query({ stageId: kg, limit: 100 }).expect(200)).body.data as PenaltyRecord[];
+        expect(ofKg).toEqual([]);
+        // The month's run is the school's (no stage): it opens, with only the holder's stage's lines.
+        const run = (await http(app).get(`/hr/payroll-runs/${runId}`).query({ limit: 500 }).expect(200)).body.data as PayrollRun;
+        expect(run.lines.map((l) => l.employeeId)).not.toContain(k1);
+        expect(run.lines.map((l) => l.employeeId)).toEqual(expect.arrayContaining([ids.head, ids.p1]));
+      });
+      expect(await db.employee.findUniqueOrThrow({ where: { id: ids.k1 } })).toEqual(before);
+      expect(await db.penaltyRecord.findUniqueOrThrow({ where: { id: penalty.k1 } })).toEqual(penaltyBefore);
+    } finally {
+      await db.user.deleteMany({ where: { id: holder } });
+      await db.role.deleteMany({ where: { id: role.id } });
+    }
   });
 
   it('the employee link has one home: employees.user_id is gone (P4 migration)', async () => {

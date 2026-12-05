@@ -1,4 +1,5 @@
 import { Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
+import { reportError } from '../../../../common/error-tracking';
 import { todayIsoDate } from '../../../../common/utils/dates.util';
 import { AfterCommit } from '../../../../database/transactions';
 import { ContractRecords } from './contract-records.service';
@@ -24,6 +25,7 @@ export class ContractDatesOnStart implements OnApplicationBootstrap {
       if (moved) this.logger.log(`contract dates: ${moved} moved to the contract in force (${today})`);
     } catch (e) {
       this.logger.error(`contract dates: start-up sync failed (${today})`, e instanceof Error ? e.stack : String(e));
+      reportError(e, { tags: { error_code: 'CONTRACT_DATES_SYNC_FAILED' } });
     }
   }
 }

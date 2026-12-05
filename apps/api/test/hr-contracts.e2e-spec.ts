@@ -100,6 +100,15 @@ describe('Contracts (e2e)', () => {
   const contractsOf = async (employeeId: string): Promise<Contract[]> =>
     (await http(app).get(`/hr/employees/${employeeId}/contracts`).expect(200)).body.data as Contract[];
   const currentOf = async (employeeId: string) => (await contractsOf(employeeId))[0];
+  /** The audit actions recorded on one contract by this suite, oldest first. */
+  const actionsOn = async (contractId: string) =>
+    (
+      await db.auditEntry.findMany({
+        where: { seq: { gt: mark }, entityType: 'employee_contract', entityId: contractId },
+        orderBy: { seq: 'asc' },
+        select: { action: true },
+      })
+    ).map((e) => e.action);
   const list = async (query = '') =>
     (await http(app).get(`/hr/contracts?year=${YEAR}${query}`).expect(200)).body.data as ContractsPage;
 
@@ -248,10 +257,9 @@ describe('Contracts (e2e)', () => {
     it('pages, filters and searches on the server, with the year’s tiles and calendar', async () => {
       const a = await employee();
       const b = await employee({ stageId: stageB });
-      await http(app)
-        .post(`/hr/contracts/${(await currentOf(b)).id}/not-renewed`)
-        .send({ by: 'SCHOOL' })
-        .expect(200);
+      const bContract = (await currentOf(b)).id;
+      await http(app).post(`/hr/contracts/${bContract}/not-renewed`).send({ by: 'SCHOOL' }).expect(200);
+      expect(await actionsOn(bContract)).toEqual(['hr.contract.create', 'hr.contract.not_renew']);
       const page = await list('&limit=1');
       expect(page.items).toHaveLength(1);
       expect(page.total).toBeGreaterThanOrEqual(2);
@@ -294,6 +302,9 @@ describe('Contracts (e2e)', () => {
       expect(res.body.data).toMatchObject({ decision: 'NOTICE', notice: { timing: 'EARLY' } });
       const back = await http(app).post(`/hr/contracts/${c.id}/notice/withdraw`).send({ reason: 'Stays' }).expect(200);
       expect(back.body.data).toMatchObject({ status: 'ACTIVE', notice: null });
+      expect(await actionsOn(c.id)).toEqual(
+        expect.arrayContaining(['hr.contract.create', 'hr.contract.notice_record', 'hr.contract.notice_withdraw']),
+      );
     });
 
     it('OPEN default — early termination outside term 1 → refused; with no request waiting there is nothing to approve', async () => {
@@ -302,6 +313,43 @@ describe('Contracts (e2e)', () => {
       const res = await http(app).post(`/hr/contracts/${c.id}/early-termination`).send({ requestedOn: today }).expect(409);
       expect(res.body.error).toBe(ErrorCode.EARLY_TERMINATION_OUTSIDE_WINDOW);
       await http(app).post(`/hr/contracts/${c.id}/early-termination/approve`).expect(409);
+    });
+
+    it('edge 8 — a request is rejected, a new one follows and is approved: each step is one audit entry', async () => {
+      // A contract year no other test sets a calendar for: the request (dated today, years before it)
+      // is recorded "calendar not set"; the calendar is set before the approval, which needs it.
+      const later = YEAR + 7;
+      const id = await employee({ contractStart: `${later}-06-01`, contractEnd: `${later + 1}-05-31` });
+      const c = await currentOf(id);
+      const today = new Date().toISOString().slice(0, 10);
+      pinnedToday.mockReturnValue(`${later}-06-01`);
+      try {
+        const asked = await http(app).post(`/hr/contracts/${c.id}/early-termination`).send({ requestedOn: today }).expect(200);
+        expect(asked.body.data).toMatchObject({ earlyTermination: { status: 'REQUESTED', timing: 'CALENDAR_NOT_SET' } });
+        await http(app).post(`/hr/contracts/${c.id}/early-termination/reject`).send({ reason: 'Needed' }).expect(200);
+        await http(app).post(`/hr/contracts/${c.id}/early-termination`).send({ requestedOn: today }).expect(200);
+        await http(app)
+          .put(`/hr/settings/school-calendar/${later}`)
+          .send({
+            term1Start: `${later}-09-15`,
+            term1End: `${later + 1}-01-28`,
+            term2Start: `${later + 1}-02-07`,
+            nonRenewalDeadline: `${later + 1}-04-30`,
+          })
+          .expect(200);
+        const approved = await http(app).post(`/hr/contracts/${c.id}/early-termination/approve`).expect(200);
+        expect(approved.body.data).toMatchObject({ status: 'ENDED_EARLY', endedOn: `${later + 1}-01-28` });
+      } finally {
+        pinnedToday.mockReturnValue(`${YEAR}-06-01`);
+        await db.schoolCalendar.deleteMany({ where: { year: later } });
+      }
+      expect(await actionsOn(c.id)).toEqual([
+        'hr.contract.create',
+        'hr.contract.early_termination_request',
+        'hr.contract.early_termination_reject',
+        'hr.contract.early_termination_request',
+        'hr.contract.early_termination_approve',
+      ]);
     });
   });
 
@@ -597,6 +645,7 @@ describe('Contracts (e2e)', () => {
       expect(res2.body.error).toBe(ErrorCode.OWN_CONTRACT);
     });
 
+    // isolation: GET /hr/employees/:id/contracts, GET /hr/contracts/:id/copies
     it('edge 12 — a stage head sees their stage only (another stage is not found) and can’t manage (403)', async () => {
       const head = await employee({ stageId: stageA });
       const inA = await employee({ stageId: stageA });
@@ -611,8 +660,70 @@ describe('Contracts (e2e)', () => {
         await http(app).get(`/hr/employees/${inB}/contracts`).expect(404);
       });
       const c = await currentOf(inA);
+      const cB = await currentOf(inB);
+      await as(stageHead, async () => {
+        await http(app).get(`/hr/contracts/${c.id}/copies`).expect(200);
+        await http(app).get(`/hr/contracts/${cB.id}/copies`).expect(404);
+      });
       await as(stageHead, () => http(app).post('/hr/contracts/renew').send({ contractIds: [c.id] }).expect(403));
       await as(stageHead, () => http(app).post(`/hr/contracts/${c.id}/end`).send({ reason: 'OTHER', endsOn: `${YEAR}-12-31`, note: 'x' }).expect(403));
+    });
+
+    // isolation: GET /hr/contracts, POST /hr/contracts/renew, POST /hr/contracts/deactivate, POST /hr/employees/:id/contracts, POST /hr/contracts/:id/not-renewed, POST /hr/contracts/:id/not-renewed/undo, POST /hr/contracts/:id/cancel, POST /hr/contracts/:id/notice/withdraw, POST /hr/contracts/:id/early-termination, POST /hr/contracts/:id/early-termination/approve, POST /hr/contracts/:id/early-termination/reject, POST /hr/contracts/:id/end, POST /hr/contracts/:id/files, POST /hr/contracts/:id/signed-copy, POST /hr/contracts/:id/signed-copy/:fileId/remove
+    it('S17 — manage for the whole school but view for one stage: every write on another stage’s contract is 404 (like a missing one); nothing changes', async () => {
+      const role = await db.role.create({
+        data: {
+          key: unique('stage_contract_manager'),
+          nameEn: unique('Stage contracts'),
+          nameAr: unique('عقود المرحلة'),
+          permissions: {
+            create: [
+              { permissionKey: 'hr.contracts.view', scope: 'own_stage' },
+              { permissionKey: 'hr.contracts.manage', scope: 'all' },
+              { permissionKey: 'hr.employees.view', scope: 'own_stage' },
+              { permissionKey: 'hr.employees.change_status', scope: 'own_stage' },
+            ],
+          },
+        },
+        select: { id: true, key: true },
+      });
+      const head = await employee({ stageId: stageA });
+      const inA = await employee({ stageId: stageA });
+      const inB = await employee({ stageId: stageB });
+      const cA = await currentOf(inA);
+      const cB = await currentOf(inB);
+      const manager = await newUser('Stage contracts', [role.key], head);
+      const before = await db.employeeContract.findUniqueOrThrow({ where: { id: cB.id } });
+      try {
+        await as(manager, async () => {
+          // Positive control: the same manager reaches their own stage's contract through the same
+          // check, so each 404 below is the row hidden, not a role that never got past the guard.
+          await http(app).get(`/hr/contracts/${cA.id}/print-templates`).expect(200);
+          await http(app).get(`/hr/employees/${inA}/contracts`).expect(200);
+          await http(app).post('/hr/contracts/renew').send({ contractIds: [cB.id] }).expect(404);
+          await http(app).post('/hr/contracts/deactivate').send({ contractIds: [cB.id] }).expect(404);
+          await http(app).post(`/hr/employees/${inB}/contracts`).send({ startsOn: `${YEAR + 1}-06-01` }).expect(404);
+          await http(app).post(`/hr/contracts/${cB.id}/not-renewed`).send({ by: 'SCHOOL' }).expect(404);
+          await http(app).post(`/hr/contracts/${cB.id}/not-renewed/undo`).send({ reason: 'x' }).expect(404);
+          await http(app).post(`/hr/contracts/${cB.id}/cancel`).send({ reason: 'x' }).expect(404);
+          await http(app).post(`/hr/contracts/${cB.id}/notice/withdraw`).send({ reason: 'x' }).expect(404);
+          await http(app).post(`/hr/contracts/${cB.id}/early-termination`).send({ requestedOn: todayIsoDate() }).expect(404);
+          await http(app).post(`/hr/contracts/${cB.id}/early-termination/approve`).expect(404);
+          await http(app).post(`/hr/contracts/${cB.id}/early-termination/reject`).send({ reason: 'x' }).expect(404);
+          await http(app).post(`/hr/contracts/${cB.id}/end`).send({ reason: 'OTHER', endsOn: `${YEAR}-12-31`, note: 'x' }).expect(404);
+          await http(app).post(`/hr/contracts/${cB.id}/files`).attach('file', PDF, { filename: 'letter.pdf', contentType: 'application/pdf' }).expect(404);
+          await http(app).post(`/hr/contracts/${cB.id}/signed-copy`).attach('file', PDF, { filename: 'page.pdf', contentType: 'application/pdf' }).expect(404);
+          await http(app).post(`/hr/contracts/${cB.id}/signed-copy/${cB.id}/remove`).send({ reason: 'x' }).expect(404);
+          // The year's list filtered to stage B: none of it.
+          const page = (await http(app).get('/hr/contracts').query({ year: YEAR, stageId: stageB, limit: 100 }).expect(200)).body.data as ContractsPage;
+          expect(page.items.map((i) => i.employee.id)).not.toContain(inB);
+        });
+        expect(await db.employeeContract.findUniqueOrThrow({ where: { id: cB.id } })).toEqual(before);
+        expect(await contractsOf(inB)).toHaveLength(1);
+      } finally {
+        await db.userRoleAssignment.deleteMany({ where: { roleId: role.id } });
+        await db.role.delete({ where: { id: role.id } });
+      }
     });
 
     it('the HR officer views but doesn’t manage; the accountant sees nothing', async () => {

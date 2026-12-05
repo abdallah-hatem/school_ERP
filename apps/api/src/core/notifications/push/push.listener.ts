@@ -83,6 +83,8 @@ export class PushNotificationListener
           });
           return { device, outcome: pushOutcome(status), detail: `HTTP ${status}` };
         } catch (e) {
+          // not reported: a device that can't be reached is retried — the delivery throws below when
+          // nothing was sent, and the outbox reports it once dead.
           return { device, outcome: 'retry' as const, detail: (e as Error).message };
         }
       }),

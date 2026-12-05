@@ -19,7 +19,8 @@
     "smoke": "bash scripts/smoke.sh",
     "ci:local": "bash scripts/ci-local.sh",
     "prepare": "simple-git-hooks",
-    "plans:check": "bash scripts/check-feature-plans.sh"
+    "plans:check": "bash scripts/check-feature-plans.sh",
+    "pr:check": "node scripts/check-pr-rules.mjs"
   },
   "devDependencies": {
     "dependency-cruiser": "16.10.4",

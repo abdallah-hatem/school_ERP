@@ -365,6 +365,7 @@ export class ApplicationsRepository {
       await this.db.recruitmentApplication.update({ where: { id }, data: { employeeId } });
       return true;
     } catch (e) {
+      // not reported: a duplicate (P2002) means another application holds the employee — the answer; anything else is re-thrown.
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') return false;
       throw e;
     }

@@ -113,7 +113,7 @@ export class AppIconsService {
     try {
       data = await drawAppIcon(logo ?? Buffer.from(GENERIC_LOGO_SVG), look, size);
     } catch (e) {
-      // A logo sharp can't read (a broken upload): the generic icon, never an error page.
+      // not reported: a logo sharp can't read (a broken upload) gets the generic icon, never an error page.
       this.logger.warn(`app icon ${name}: the logo couldn't be drawn (${(e as Error).message})`);
       data = await drawAppIcon(Buffer.from(GENERIC_LOGO_SVG), look, size);
     }

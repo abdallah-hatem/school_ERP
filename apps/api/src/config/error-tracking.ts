@@ -51,6 +51,7 @@ export function loadDotEnv(
   try {
     text = readFileSync(path, 'utf8');
   } catch {
+    // not reported: no .env file (the usual case in a container) — nothing to load.
     return [];
   }
   const set: string[] = [];
