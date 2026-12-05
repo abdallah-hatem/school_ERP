@@ -1133,6 +1133,11 @@ phase live in `docs/build-log/`.
   (tested); the careers site now drops unknown fields from the ERP instead of refusing them, so the
   site and ERP can ship apart — CONVENTIONS "Website contract: v1 only grows" (removing or
   renaming a field needs /v2), with a guard test per endpoint.
+- 2026-12-05 — **#428 merged (e2e row guard):** every API e2e file now fails CI if it leaves rows
+  behind — tables counted before and after each file (list read from the database), only the
+  append-only audit log allowed. First run caught 36 of 68 files leaking; all fixed (shared test
+  user made once; `cleanUpSideEffects()` undoes outbox, notifications, job runs, sign-in attempts,
+  settings and counters; specs delete what they made). Tests no longer pass or fail by file order.
 ## Next up
 - **Price research (owner: later, 2026-12-05):** before setting the setup and recurring fees,
   check what school systems sold in Egypt charge and how (live listings and vendor pages, Arabic and
