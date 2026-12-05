@@ -1145,6 +1145,13 @@ phase live in `docs/build-log/`.
   passed or the application has left Interview; the card says why rounds are read-only (not at
   Interview, or job archived); viewers without HR access see interviewer names only; Delete now
   and retention purge with rounds tested. Recruitment PRs of the day are all merged; no open PRs.
+- 2026-12-05 — **Agent brief in the repo (#434):** `docs/agents/BRIEF.md`, generic, read first by
+  every builder agent; it points at CONVENTIONS instead of restating rules. **Rules list (#435):**
+  `docs/RULES.md` lists every rule and what enforces it (a test keeps it in step with CONVENTIONS).
+  **`demo` branch deleted (#436)** (owner: "I dont care about demo branch delete it"); demos run
+  from `dev`/`testing` after a dry run; 15 merged branches left on GitHub removed. Rules now: 204,
+  98 enforced. Started three guards: `domain/` folders stay pure, no background work outside the
+  job runner, record pickers search on the server.
 ## Next up
 - **Price research (owner: later, 2026-12-05):** before setting the setup and recurring fees,
   check what school systems sold in Egypt charge and how (live listings and vendor pages, Arabic and
