@@ -161,6 +161,7 @@ export function refusalStatus(code: ErrorCode): number {
     case ErrorCode.LIST_ITEM_HIDDEN:
     case ErrorCode.FOREIGN_KEY_VIOLATION:
     case ErrorCode.VALIDATION_FAILED:
+    case ErrorCode.INVALID_OTHER_STAGES:
       return 400;
     default:
       return 409;
@@ -291,18 +292,35 @@ export function toJobScope(scope: UserScope | null): JobScope {
   return NO_JOBS;
 }
 
-/** Whether a job (its stage, and whether that is the "no stage" entry) is in the scope. */
-export function jobInScope(
-  scope: JobScope,
-  stage: { id: string; isNoStage: boolean } | null,
-): boolean {
+/** A stage as the scope checks read it: its id, and whether it is the "no stage" entry. */
+export interface ScopeStage {
+  id: string;
+  isNoStage: boolean;
+}
+
+/**
+ * A job's stages as the scope checks read them (owner, 2026-12-05): the main stage and the other
+ * stages ("also teaches in"), as Prisma selects them (`otherStages: { stage }`).
+ */
+export interface JobStageRefs {
+  stage: ScopeStage | null;
+  otherStages: readonly { stage: ScopeStage }[];
+}
+
+/** The ids of the job's real stages, main first — never the "no stage" entry (it reaches nobody by stage). */
+export function jobStageIds(job: JobStageRefs): string[] {
+  return [job.stage, ...job.otherStages.map((s) => s.stage)].flatMap((s) => (s && !s.isNoStage ? [s.id] : []));
+}
+
+/** Whether a job is in the scope: a stage scope covers it when its main **or** any other stage is one of the scope's. */
+export function jobInScope(scope: JobScope, job: JobStageRefs): boolean {
   switch (scope.kind) {
     case 'all':
       return true;
     case 'none':
       return false;
     case 'stages':
-      return stage !== null && !stage.isNoStage && scope.stageIds.includes(stage.id);
+      return jobStageIds(job).some((id) => scope.stageIds.includes(id));
   }
 }
 
@@ -313,6 +331,39 @@ export function intersectScopes(a: JobScope, b: JobScope): JobScope {
   if (b.kind === 'all') return a;
   const ids = a.stageIds.filter((id) => b.stageIds.includes(id));
   return ids.length > 0 ? { kind: 'stages', stageIds: ids } : NO_JOBS;
+}
+
+// ── Other stages ────────────────────────────────────────────────────────────
+
+/**
+ * The job's other stages after a write (owner, 2026-12-05; the employee's rule, §3). `requested`
+ * undefined = not sent: the current ones stay, less the main stage if it just became one of them.
+ * Sent: each once, never the main stage, each known, and a hidden one only if the job already had it
+ * (a newly picked stage must be shown, G-20). `stages` holds whether each requested id is visible
+ * (absent = unknown). Returns the ids in the order sent, or the refusal.
+ */
+export function resolveOtherStages(input: {
+  mainStageId: string | null;
+  requested: readonly string[] | undefined;
+  current: readonly string[];
+  stages: ReadonlyMap<string, { isActive: boolean }>;
+}): { ok: true; ids: string[] } | { ok: false; code: ErrorCode } {
+  const { mainStageId, requested, current, stages } = input;
+  if (requested === undefined) return { ok: true, ids: current.filter((id) => id !== mainStageId) };
+  const unique = new Set(requested);
+  if (unique.size !== requested.length || (mainStageId !== null && unique.has(mainStageId))) {
+    return { ok: false, code: ErrorCode.INVALID_OTHER_STAGES };
+  }
+  for (const id of unique) {
+    const state = stages.get(id);
+    if (!state || (!state.isActive && !current.includes(id))) return { ok: false, code: ErrorCode.INVALID_OTHER_STAGES };
+  }
+  return { ok: true, ids: [...requested] };
+}
+
+/** Whether two lists of ids hold the same ids, whatever their order. */
+export function sameIds(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && [...a].sort().join() === [...b].sort().join();
 }
 
 // ── Audit ───────────────────────────────────────────────────────────────────

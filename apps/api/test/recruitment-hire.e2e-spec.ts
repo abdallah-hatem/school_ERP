@@ -617,6 +617,7 @@ describe('Recruitment — hired → employee (e2e)', () => {
       email: null,
       nationalId: null,
       stageId: primary,
+      otherStages: [],
       departmentId,
       jobTitleId,
       workSystem: 'FULL_TIME',

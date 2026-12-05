@@ -447,11 +447,13 @@ model Stage {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  employees       Employee[]
-  otherEmployees  EmployeeStage[]
-  penalties       PenaltyRecord[]
+  employees            Employee[]
+  otherEmployees       EmployeeStage[]
+  penalties            PenaltyRecord[]
   /// Recruitment's jobs (G-20): a stage in use is never deleted (Restrict), only hidden.
-  recruitmentJobs RecruitmentJob[]
+  recruitmentJobs      RecruitmentJob[]
+  /// Jobs that have it as one of their other stages (owner, 2026-12-05), Restrict too.
+  otherRecruitmentJobs RecruitmentJobStage[]
 
   /// Search text the database keeps up to date (search_fold of the searched columns):
   /// read-only, never written by the app (docs/ARCHITECTURE.md -> Search).
@@ -1394,7 +1396,8 @@ enum RecruitmentDeletionReason {
   OTHER
 }
 
-/// A job post. Its stage sets who sees it (scope) and its applications; no stage = scope `all` only.
+/// A job post. Its stages — the main one or any other — set who sees it (scope) and its
+/// applications; none = scope `all` only.
 /// Department, stage and job title are Restrict (G-20): one in use by a job is never deleted, only
 /// hidden — a hidden one stays on the job, new choices can't pick it.
 ///
@@ -1446,6 +1449,8 @@ model RecruitmentJob {
   statusChangedBy User?                    @relation("RecruitmentJobStatusChangedBy", fields: [statusChangedById], references: [id], onDelete: SetNull)
   questions       RecruitmentJobQuestion[]
   applications    RecruitmentApplication[]
+  /// "Also teaches in" (owner, 2026-12-05): the job's stages besides the main one.
+  otherStages     RecruitmentJobStage[]
 
   /// Search text the database keeps up to date (search_fold of both titles):
   /// read-only, never written by the app (docs/ARCHITECTURE.md -> Search).
@@ -1466,6 +1471,21 @@ model RecruitmentJob {
   @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin, map: "recruitment_jobs_search_text_idx")
   @@index([searchCompact(ops: raw("gin_trgm_ops"))], type: Gin, map: "recruitment_jobs_search_compact_idx")
   @@map("recruitment_jobs")
+}
+
+/// A job post's other stages (owner, 2026-12-05), like an employee's (`employee_stages`): never its
+/// main stage, each once. Its main stage or any of these decides who in a stage sees the job (§12).
+model RecruitmentJobStage {
+  jobId     String   @map("job_id") @db.Uuid
+  stageId   String   @map("stage_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+
+  job   RecruitmentJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  stage Stage          @relation(fields: [stageId], references: [id], onDelete: Restrict)
+
+  @@id([jobId, stageId])
+  @@index([stageId])
+  @@map("recruitment_job_stages")
 }
 
 /// 0–10 per job. Once the job has an application only the labels may change (JOB_QUESTIONS_LOCKED),

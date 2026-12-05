@@ -12,6 +12,7 @@ import {
   type WorkSystem,
 } from '@school-erp/shared';
 import { z } from 'zod';
+import { localName, type Locale } from '@/shared/lib/i18n';
 import { daysUntil } from './job-text';
 
 /*
@@ -28,6 +29,8 @@ export const NONE = '__none__';
 const REQUIRED = 'ui.form.required';
 const TOO_LONG = 'recruitment.jobs.form.errors.tooLong';
 const OPENINGS = 'recruitment.jobs.form.errors.openings';
+export const OTHER_STAGE_IS_MAIN = 'recruitment.jobs.form.errors.otherStageIsMain';
+export const INVALID_OTHER_STAGES = 'recruitment.jobs.form.errors.invalidOtherStages';
 export const DESCRIPTION = 'recruitment.jobs.form.errors.description';
 export const DEADLINE_PASSED = 'recruitment.jobs.form.errors.deadlinePassed';
 
@@ -41,11 +44,14 @@ const questionSchema = z.object({
   required: z.boolean(),
 });
 
-export const jobFormSchema = z.object({
+export const jobFormSchema = z
+  .object({
   titleEn: z.string().trim().max(L.titleMax, TOO_LONG),
   titleAr: z.string().trim().max(L.titleMax, TOO_LONG),
   departmentId: z.string(),
   stageId: z.string(),
+  /** "Also teaches in" (owner, 2026-12-05): the job's other stages, by id and shown name. */
+  otherStages: z.array(z.object({ id: z.string(), label: z.string() })).max(L.otherStagesMax),
   jobTitleId: z.string(),
   employmentType: z.string(),
   openings: z
@@ -58,7 +64,13 @@ export const jobFormSchema = z.object({
   requirementsEn: text(L.textMax),
   requirementsAr: text(L.textMax),
   questions: z.array(questionSchema).max(L.questionsMax),
-});
+  })
+  .superRefine((v, ctx) => {
+    // The picker drops the main stage from the list as it is picked; this only guards the rule.
+    if (v.stageId && v.stageId !== NONE && v.otherStages.some((s) => s.id === v.stageId)) {
+      ctx.addIssue({ code: 'custom', path: ['otherStages'], message: OTHER_STAGE_IS_MAIN });
+    }
+  });
 
 export type JobFormValues = z.input<typeof jobFormSchema>;
 export type JobQuestionValues = JobFormValues['questions'][number];
@@ -76,6 +88,7 @@ export function emptyJobForm(): JobFormValues {
     titleAr: '',
     departmentId: '',
     stageId: NONE,
+    otherStages: [],
     jobTitleId: NONE,
     employmentType: '',
     openings: 1,
@@ -88,13 +101,14 @@ export function emptyJobForm(): JobFormValues {
   };
 }
 
-/** A saved job as the form's values (its questions in their order). */
-export function jobToForm(job: Job): JobFormValues {
+/** A saved job as the form's values (its questions in their order; its other stages named in `locale`). */
+export function jobToForm(job: Job, locale: Locale = 'en'): JobFormValues {
   return {
     titleEn: job.titleEn,
     titleAr: job.titleAr,
     departmentId: job.department?.id ?? '',
     stageId: job.stage?.id ?? NONE,
+    otherStages: job.otherStages.map((s) => ({ id: s.id, label: localName(s, locale) })),
     jobTitleId: job.jobTitle?.id ?? NONE,
     employmentType: job.employmentType ?? '',
     openings: job.openings,
@@ -117,6 +131,7 @@ export function formToRequest(values: JobFormValues): JobInput {
     titleAr: values.titleAr.trim(),
     departmentId: idOrNull(values.departmentId),
     stageId: idOrNull(values.stageId),
+    otherStageIds: values.otherStages.map((s) => s.id),
     jobTitleId: idOrNull(values.jobTitleId),
     employmentType: (WORK_SYSTEMS as readonly string[]).includes(values.employmentType) ? (values.employmentType as WorkSystem) : null,
     openings: values.openings ?? 1,
@@ -207,6 +222,7 @@ const FORM_FIELDS = new Set<string>([
  */
 export function serverFieldIssues(res: { error?: unknown; details?: unknown }): FieldIssue[] {
   if (res.error === ErrorCode.JOB_DEADLINE_PASSED) return [{ field: 'deadline', message: DEADLINE_PASSED }];
+  if (res.error === ErrorCode.INVALID_OTHER_STAGES) return [{ field: 'otherStages', message: INVALID_OTHER_STAGES }];
   if (res.error !== ErrorCode.VALIDATION_FAILED || !Array.isArray(res.details)) return [];
   const issues: FieldIssue[] = [];
   for (const line of res.details) {

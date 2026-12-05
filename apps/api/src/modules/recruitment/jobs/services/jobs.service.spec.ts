@@ -25,6 +25,11 @@ const DEPT = '11111111-1111-4111-8111-111111111111';
 const PRIMARY = '22222222-2222-4222-8222-222222222222';
 const KG = '33333333-3333-4333-8333-333333333333';
 
+/** A stage as a job row holds it. */
+function stageRef(id: string, isActive = true) {
+  return { id, nameEn: `Stage ${id.slice(0, 4)}`, nameAr: `مرحلة ${id.slice(0, 4)}`, isActive, isNoStage: false };
+}
+
 function row(over: Partial<JobRow> = {}): JobRow {
   return {
     id: 'job-1',
@@ -51,6 +56,7 @@ function row(over: Partial<JobRow> = {}): JobRow {
     updatedAt: new Date('2027-01-04T08:00:00.000Z'),
     department: { id: DEPT, nameEn: 'Teaching', nameAr: 'التدريس', isActive: true },
     stage: { id: PRIMARY, nameEn: 'Primary', nameAr: 'ابتدائي', isActive: true, isNoStage: false },
+    otherStages: [],
     jobTitle: null,
     questions: [
       {
@@ -107,6 +113,13 @@ function setup(
       return current;
     }),
     replaceQuestions: jest.fn(async () => undefined),
+    // Every stage is known and visible but `hidden-stage`.
+    stageStates: jest.fn(
+      async (ids: string[]) => new Map(ids.filter((id) => id !== 'missing-stage').map((id) => [id, { isActive: id !== 'hidden-stage' }])),
+    ),
+    replaceOtherStages: jest.fn(async (_id: string, ids: string[]) => {
+      current = row({ ...current!, otherStages: ids.map((id) => ({ stage: stageRef(id) })) });
+    }),
     delete: jest.fn(async () => undefined),
   } as unknown as JobsRepository;
   const scopes: Record<string, JobScope> = {};
@@ -666,5 +679,87 @@ describe('JobsService — scope (§2)', () => {
     const { service } = setup({ job: null });
     expect((await refusal(service.get('nope'))).code).toBe(ErrorCode.JOB_NOT_FOUND);
     expect((await refusal(service.close('nope'))).code).toBe(ErrorCode.JOB_NOT_FOUND);
+  });
+});
+
+describe('JobsService — other stages ("Also teaches in", owner 2026-12-05)', () => {
+  const SECONDARY = '44444444-4444-4444-8444-444444444444';
+
+  it('E1 — a new job with its main stage among the other stages, or one twice: 400 INVALID_OTHER_STAGES', async () => {
+    const { service, repository } = setup();
+    const main = await refusal(service.create(jobInputSchema.parse({ stageId: PRIMARY, otherStageIds: [PRIMARY] })));
+    expect([main.getStatus(), main.code]).toEqual([400, ErrorCode.INVALID_OTHER_STAGES]);
+    const twice = await refusal(service.create(jobInputSchema.parse({ stageId: PRIMARY, otherStageIds: [KG, KG] })));
+    expect(twice.code).toBe(ErrorCode.INVALID_OTHER_STAGES);
+    expect(repository.create).not.toHaveBeenCalled();
+  });
+
+  it('E2, E3 — an unknown or a hidden stage newly picked: 400 INVALID_OTHER_STAGES', async () => {
+    const { service } = setup();
+    for (const id of ['missing-stage', 'hidden-stage']) {
+      const input = { ...jobInputSchema.parse({ stageId: PRIMARY }), otherStageIds: [id] };
+      expect((await refusal(service.create(input))).code).toBe(ErrorCode.INVALID_OTHER_STAGES);
+    }
+  });
+
+  it('a new job saves its other stages, and its create entry names them in both languages', async () => {
+    const { service, repository, recorded } = setup();
+    await service.create(jobInputSchema.parse({ stageId: PRIMARY, otherStageIds: [KG, SECONDARY] }));
+    const call = (repository.create as jest.Mock).mock.calls[0] as unknown[];
+    expect(call[3]).toEqual([KG, SECONDARY]);
+    expect(recorded[0].action).toBe('recruitment.job.create');
+  });
+
+  it('an edit of the other stages alone replaces them and records the names; the same list again writes nothing', async () => {
+    const { service, repository, recorded } = setup({ job: row({ otherStages: [{ stage: stageRef(KG) }] }) });
+    await service.update('job-1', { otherStageIds: [KG, SECONDARY] });
+    expect(repository.replaceOtherStages).toHaveBeenCalledWith('job-1', [KG, SECONDARY]);
+    const entry = recorded[0] as { before: { otherStageIds: unknown[] }; after: { otherStageIds: unknown[] } };
+    expect(entry.before.otherStageIds).toEqual([{ nameEn: stageRef(KG).nameEn, nameAr: stageRef(KG).nameAr }]);
+    expect(entry.after.otherStageIds).toHaveLength(2);
+    (repository.replaceOtherStages as jest.Mock).mockClear();
+    await service.update('job-1', { otherStageIds: [SECONDARY, KG] });
+    expect(repository.replaceOtherStages).not.toHaveBeenCalled();
+  });
+
+  it('E4 — the main stage changed to one of the other stages (others not sent): it leaves them', async () => {
+    const { service, repository } = setup({ job: row({ otherStages: [{ stage: stageRef(KG) }, { stage: stageRef(SECONDARY) }] }) });
+    await service.update('job-1', { stageId: KG });
+    expect(repository.replaceOtherStages).toHaveBeenCalledWith('job-1', [SECONDARY]);
+  });
+
+  it('E3 — a hidden other stage the job already has stays on an edit', async () => {
+    const { service, repository } = setup({ job: row({ otherStages: [{ stage: stageRef('hidden-stage', false) }] }) });
+    await service.update('job-1', { otherStageIds: ['hidden-stage', KG] });
+    expect(repository.replaceOtherStages).toHaveBeenCalledWith('job-1', ['hidden-stage', KG]);
+  });
+
+  it('E6 — a copy leaves out an other stage hidden since and keeps the visible ones', async () => {
+    const { service, repository } = setup({
+      job: row({ otherStages: [{ stage: stageRef(KG, false) }, { stage: stageRef(SECONDARY) }] }),
+    });
+    await service.copy('job-1');
+    const call = (repository.create as jest.Mock).mock.calls[0] as unknown[];
+    expect(call[3]).toEqual([SECONDARY]);
+  });
+
+  it('E7, E8 — a head of an other stage sees the job; a head of an unrelated stage gets 404', async () => {
+    const job = row({ otherStages: [{ stage: stageRef(KG) }] });
+    await expect(setup({ job, scope: { kind: 'stages', stageIds: [KG] } }).service.get('job-1')).resolves.toMatchObject({
+      otherStages: [expect.objectContaining({ id: KG })],
+    });
+    expect((await refusal(setup({ job, scope: { kind: 'stages', stageIds: [SECONDARY] } }).service.get('job-1'))).code).toBe(
+      ErrorCode.JOB_NOT_FOUND,
+    );
+  });
+
+  it('E11 — a stage-scoped manager keeps the job in reach through an other stage; dropping their only stage is 404', async () => {
+    const reach = setup({ scope: { kind: 'stages', stageIds: [PRIMARY] } });
+    await expect(reach.service.update('job-1', { stageId: KG, otherStageIds: [PRIMARY] })).resolves.toBeDefined();
+    const out = setup({ scope: { kind: 'stages', stageIds: [PRIMARY] } });
+    expect((await refusal(out.service.update('job-1', { stageId: KG, otherStageIds: [SECONDARY] }))).code).toBe(
+      ErrorCode.JOB_NOT_FOUND,
+    );
+    expect(out.repository.replaceOtherStages).not.toHaveBeenCalled();
   });
 });

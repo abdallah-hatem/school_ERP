@@ -116,8 +116,13 @@ const jobSummaryShape = {
   slug: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
   title: bilingual,
   department: bilingual,
-  /** Where the job is; null = the whole school. */
+  /** Where the job is (its main stage); null = none (the whole school, unless `otherStages` has some). */
   stage: bilingual.nullable(),
+  /**
+   * Its other stages (owner, 2026-12-05), in stage order; added to v1 without breaking it: an answer
+   * without it reads as none.
+   */
+  otherStages: z.array(bilingual).default([]),
   employmentType: z.enum(WORK_SYSTEMS),
   openings: z.number().int().min(1),
   /** The last day applications are accepted (school clock); null = until closed by hand. */

@@ -32,6 +32,7 @@ function job(over: Partial<JobDetailSource> = {}): JobDetailSource {
     publishedAt: winter('2027-03-02T09:00:00'),
     department: { nameEn: 'Science', nameAr: 'العلوم' },
     stage: { nameEn: 'Primary', nameAr: 'ابتدائي', isNoStage: false },
+    otherStages: [],
     status: JobStatus.OPEN,
     closedAt: null,
     descriptionEn: null,

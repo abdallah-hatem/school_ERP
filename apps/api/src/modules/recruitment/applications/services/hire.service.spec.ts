@@ -37,7 +37,7 @@ function row(over: Partial<ApplicationRow> = {}): ApplicationRow {
     employeeId: null,
     employee: null,
     deletedAt: null,
-    job: { id: 'job-1', publicId: 'ab12cd34', titleEn: 'Maths', titleAr: 'رياضيات', status: JobStatus.CLOSED, stage: { id: PRIMARY, isNoStage: false } },
+    job: { id: 'job-1', publicId: 'ab12cd34', titleEn: 'Maths', titleAr: 'رياضيات', status: JobStatus.CLOSED, stage: { id: PRIMARY, isNoStage: false }, otherStages: [] },
     ...over,
   } as ApplicationRow;
 }
@@ -45,6 +45,7 @@ function row(over: Partial<ApplicationRow> = {}): ApplicationRow {
 const JOB: JobForEmployeeDraft = {
   employmentType: 'PART_TIME_4',
   stage: { id: PRIMARY, isActive: true },
+  otherStages: [],
   department: { id: DEPT, isActive: true },
   jobTitle: { id: TITLE, isActive: true },
 };
@@ -296,6 +297,7 @@ describe('employeeDraftOf', () => {
     const d = employeeDraftOf(row({ fullName: 'Nour Hassan' }), {
       employmentType: 'FULL_TIME',
       stage: { id: PRIMARY, isActive: false },
+      otherStages: [],
       department: { id: DEPT, isActive: true },
       jobTitle: null,
     });
@@ -310,7 +312,26 @@ describe('employeeDraftOf', () => {
   });
 
   it('a draft job with no department or employment type → nulls', () => {
-    const d = employeeDraftOf(row(), { employmentType: null, stage: null, department: null, jobTitle: null });
+    const d = employeeDraftOf(row(), { employmentType: null, stage: null, otherStages: [], department: null, jobTitle: null });
     expect([d.stageId, d.departmentId, d.jobTitleId, d.workSystem]).toEqual([null, null, null, null]);
+    expect(d.otherStages).toEqual([]);
+  });
+
+  it('E13 — the job\'s other stages pre-fill "Also teaches in" (owner, 2026-12-05): visible ones only, by name, even when the main stage is hidden', () => {
+    const kg = { id: 'kg', nameEn: 'KG', nameAr: 'رياض الأطفال', isActive: true };
+    const prep = { id: 'prep', nameEn: 'Preparatory', nameAr: 'الإعدادية', isActive: true };
+    const old = { id: 'old', nameEn: 'Old', nameAr: 'قديمة', isActive: false };
+    const d = employeeDraftOf(row(), {
+      employmentType: 'FULL_TIME',
+      stage: { id: PRIMARY, isActive: false },
+      otherStages: [{ stage: kg }, { stage: old }, { stage: prep }],
+      department: { id: DEPT, isActive: true },
+      jobTitle: null,
+    });
+    expect(d.stageId).toBeNull();
+    expect(d.otherStages).toEqual([
+      { id: 'kg', nameEn: 'KG', nameAr: 'رياض الأطفال' },
+      { id: 'prep', nameEn: 'Preparatory', nameAr: 'الإعدادية' },
+    ]);
   });
 });

@@ -73,6 +73,9 @@ export function JobDetails({ job }: { job: Job }) {
           </Fact>
           <Fact label={t('recruitment.jobs.form.fields.department')}>{job.department ? localName(job.department, locale) : none}</Fact>
           <Fact label={t('recruitment.jobs.form.fields.stage')}>{job.stage ? localName(job.stage, locale) : t('recruitment.jobs.wholeSchool')}</Fact>
+          <Fact label={t('recruitment.jobs.form.fields.otherStages')}>
+            {job.otherStages.length > 0 ? job.otherStages.map((s) => localName(s, locale)).join(' · ') : none}
+          </Fact>
           <Fact label={t('recruitment.jobs.form.fields.jobTitle')}>{job.jobTitle ? localName(job.jobTitle, locale) : none}</Fact>
           <Fact label={t('recruitment.jobs.form.fields.employmentType')}>
             {job.employmentType ? t(`common.enums.workSystem.${job.employmentType}`) : none}

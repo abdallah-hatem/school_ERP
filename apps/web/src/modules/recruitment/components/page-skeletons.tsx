@@ -57,7 +57,7 @@ function JobDetailsBody() {
   );
   return (
     <div aria-busy="true" className="flex flex-col gap-5">
-      {block(t('recruitment.jobPage.details.job'), 8)}
+      {block(t('recruitment.jobPage.details.job'), 10)}
       {block(t('recruitment.jobPage.details.texts'), 2)}
       {block(t('recruitment.jobPage.details.questions'), 2)}
       {block(t('recruitment.jobPage.details.record'), 4)}

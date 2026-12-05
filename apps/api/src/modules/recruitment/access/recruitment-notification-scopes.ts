@@ -9,7 +9,8 @@ import { jobInScope, toJobScope } from '../jobs/jobs.pure';
  * Tells core's notifications whether a scoped recipient covers a recruitment subject (§11, N5, N11)
  * — the same rule when sending and when the bell re-checks on read. Recruitment's notifications are
  * about a job (`recruitment_job`: "new application for …", "closed at its deadline"): a stage scope
- * covers the jobs of its stages (never a job with no stage); `own_team` and `self` reach no job.
+ * covers the jobs whose main or other stage is one of its stages (owner, 2026-12-05; never a job with
+ * no stage); `own_team` and `self` reach no job.
  * An unknown job is covered by nobody.
  */
 @Injectable()
@@ -28,6 +29,9 @@ export class RecruitmentNotificationScopes implements OnModuleInit {
   private async coverJobs(scope: UserScope, subjects: readonly NotificationSubject[]): Promise<boolean[]> {
     const jobScope = toJobScope(scope);
     const stages = await this.records.jobStages(subjects.map((s) => s.entityId));
-    return subjects.map((s) => stages.has(s.entityId) && jobInScope(jobScope, stages.get(s.entityId) ?? null));
+    return subjects.map((s) => {
+      const job = stages.get(s.entityId);
+      return job !== undefined && jobInScope(jobScope, job);
+    });
   }
 }

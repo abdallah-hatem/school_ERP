@@ -25,7 +25,7 @@ import { Combobox } from '@/shared/components/ui/combobox';
 import { Dialog, DialogClose, DialogContent } from '@/shared/components/ui/dialog';
 import { StatusPill } from '@/shared/components/ui/status-pill';
 import { PICKER_PAGE, useServerOptions } from '@/shared/hooks/use-server-options';
-import { localName } from '@/shared/lib/i18n';
+import { localName, type Locale } from '@/shared/lib/i18n';
 import { useTranslation } from '@/shared/providers/i18n-provider';
 import { CREATE_EMPLOYEE_FROM_APPLICATION, LINK_APPLICATION_EMPLOYEE } from '../apis';
 import {
@@ -374,8 +374,12 @@ function backTo(router: ReturnType<typeof useRouter>, href: string) {
   router.refresh();
 }
 
-/** The draft's choices as the Add employee form's values: the name in its script's field, a missing item left for HR (G-3). */
-export function draftToFormValues(draft: EmployeeDraft) {
+/**
+ * The draft's choices as the Add employee form's values: the name in its script's field, a missing
+ * item left for HR (G-3), and the job's other stages in "Also teaches in" (owner, 2026-12-05),
+ * named in `locale` — HR may change them before saving.
+ */
+export function draftToFormValues(draft: EmployeeDraft, locale: Locale) {
   return {
     nameEn: draft.nameEn,
     nameAr: draft.nameAr,
@@ -383,6 +387,7 @@ export function draftToFormValues(draft: EmployeeDraft) {
     email: draft.email ?? '',
     nationalId: draft.nationalId ?? '',
     stageId: draft.stageId ?? '',
+    otherStages: draft.otherStages.map((s) => ({ id: s.id, label: localName(s, locale) })),
     departmentId: draft.departmentId ?? '',
     jobTitleId: draft.jobTitleId ?? '',
     workSystem: draft.workSystem ?? '',
@@ -439,7 +444,7 @@ export function EmployeeFromApplication({
   const applicationHref = `${recruitmentHref}/applications/${app.id}`;
   const source = useMemo<EmployeeFormSource>(
     () => ({
-      values: draftToFormValues(draft),
+      values: draftToFormValues(draft, locale),
       selected,
       doneHref: applicationHref,
       cancelHref: applicationHref,
