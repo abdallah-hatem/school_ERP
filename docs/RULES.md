@@ -66,7 +66,7 @@ Where the checks run:
 | Docs | 3 | 2 | 1 | 2 | 0 | 8 |
 | Deploy and hosting | 0 | 1 | 4 | 3 | 0 | 8 |
 | Agent and Claude process | 0 | 0 | 0 | 0 | 18 | 18 |
-| **All** | **99** | **29** | **25** | **33** | **18** | **204** |
+| **All** | **100** | **29** | **24** | **33** | **18** | **204** |
 
 Compared with the first audit this morning (156 rules on `dev` @ `00fd4697`: 63 enforced, 27 partly,
 42 none, 24 review only): #412, #414, #417, #421, #428 and the GitHub settings change moved 26 of those rules to Enforced.
