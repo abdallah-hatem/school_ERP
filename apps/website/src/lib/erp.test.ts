@@ -42,6 +42,7 @@ const JOB_SUMMARY = {
   title: { en: 'Math teacher', ar: 'معلم رياضيات' },
   department: { en: 'Teaching', ar: 'تدريس' },
   stage: null,
+  otherStages: [],
   employmentType: 'FULL_TIME',
   openings: 2,
   deadline: '2026-12-31',
