@@ -47,7 +47,7 @@ Where the checks run:
   | `production` | all 7 | yes | 1 CODEOWNERS | no |
 
   All three: no force pushes, no deletion. Repository: merge commits only (squash and rebase off);
-  "delete branch on merge" off. `.github/CODEOWNERS` gives every path to the owner.
+  "delete branch on merge" on (2026-12-05). `.github/CODEOWNERS` gives every path to the owner.
 
 ## Summary
 
@@ -61,11 +61,11 @@ Where the checks run:
 | Audit log | 8 | 1 | 0 | 2 | 0 | 11 |
 | Database and migrations | 4 | 1 | 4 | 0 | 0 | 9 |
 | Tests | 4 | 1 | 1 | 7 | 0 | 13 |
-| PRs, branches and releases | 12 | 2 | 8 | 4 | 0 | 26 |
+| PRs, branches and releases | 13 | 2 | 7 | 4 | 0 | 26 |
 | Docs | 3 | 2 | 1 | 2 | 0 | 8 |
 | Deploy and hosting | 0 | 1 | 4 | 3 | 0 | 8 |
 | Agent and Claude process | 0 | 0 | 0 | 0 | 18 | 18 |
-| **All** | **98** | **29** | **26** | **33** | **18** | **204** |
+| **All** | **99** | **29** | **25** | **33** | **18** | **204** |
 
 Compared with the first audit this morning (156 rules on `dev` @ `00fd4697`: 63 enforced, 27 partly,
 42 none, 24 review only): #412, #414, #417, #421, #428 and the GitHub settings change moved 26 of those rules to Enforced.
@@ -282,7 +282,7 @@ P22 and the cold review now sit there), so it is longer.
 | R1 | Into `dev`: green CI and one CODEOWNERS approval | CL, CV | Enforced | branch protection on `dev` (the admin bypass is C3's gap) | — |
 | R2 | `testing` and `production` take only up-to-date branches | CV | Enforced | "require branches to be up to date" on all three | — |
 | R3 | A release needs the owner's approval and the operations QA sign-off | CV | Partly | the owner's approval (CODEOWNERS) | The QA sign-off isn't recorded anywhere a check can read. — |
-| R4 | The branch is deleted after a merge | CV, OW | Not enforced | — | Turn on "Automatically delete head branches". S |
+| R4 | The branch is deleted after a merge | CV, OW | Enforced | GitHub "Automatically delete head branches" (protected `dev`, `testing`, `production` are never deleted) | — |
 | R6 | When the post-merge run on `dev` fails, fixing `dev` comes before anything else | CV | Not enforced | — | A check that fails other PRs while `dev`'s latest run is red. S |
 | R7 | A release PR contains exactly what passed on `testing` | CV | Enforced | P11 (only from `testing`) plus up-to-date branches (R2) | — |
 | M8 | A dry run checks money by hand before a demo or release | CL, CV | Review only | a person walking the script | The record is checkable (P14). — |
@@ -362,7 +362,7 @@ The not-enforced rules most worth a guard next, roughly in order of risk:
     `transition-all`, unmirrored slides: a few `local/*` rules. S.
 
 Next after these: W2 (a v1 contract snapshot), M5 (scenario ids in test titles), D23 (foreign-key
-indexes), D20 and D33 and M2 (cheap schema and repository scans), R4 (auto-delete branches) and U16 /
+indexes), D20, D33 and M2 (cheap schema and repository scans), and U16 /
 U17 (tap targets and sideways scroll on every phone screen).
 
 ## CONVENTIONS sections covered here
