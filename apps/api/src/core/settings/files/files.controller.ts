@@ -45,6 +45,7 @@ export class FilesController {
   @Header('X-Content-Type-Options', 'nosniff')
   @Header('Cache-Control', 'public, max-age=86400')
   logo(@Param('name') name: string): Promise<StreamableFile> {
+    // An early 404 for a name no stored file can have; `pathFor` refuses it too, this just answers first.
     if (!isSafeFileName(name)) throw new NotFoundException();
     // A logo stored as SVG before uploads were converted is answered as its PNG (`svg-logo.ts`).
     if (/\.svg$/i.test(name)) return this.legacySvgLogos.png(LOGO_FOLDER, name);

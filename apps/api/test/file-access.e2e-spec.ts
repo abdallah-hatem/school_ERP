@@ -205,6 +205,7 @@ describe('file access follows the record (e2e)', () => {
     const cv = { pdf: none, docx: none, mine: none };
     let job: Job;
     let notice: number;
+    let hrUserId = '';
     let phoneSeq = 0;
     /** A distinct Egyptian mobile number per person (11 digits). */
     const nextPhone = () => `0106${String(Date.now() % 100_000).padStart(5, '0')}${String(phoneSeq++ % 100).padStart(2, '0')}`;
@@ -228,6 +229,8 @@ describe('file access follows the record (e2e)', () => {
     const leaks = (body: Buffer) => body.includes(PDF) || body.includes(DOCX) || body.includes(PNG);
     const opens = (applicationId: string) =>
       db.auditEntry.count({ where: { entityId: applicationId, action: 'recruitment.application.cv_open' } });
+    /** Every audit entry the HR reader has made — whatever any folder's `onOpen` records, not only `cv_open`. */
+    const hrEntries = () => db.auditEntry.count({ where: { actorId: hrUserId } });
     const roleId = async (key: string) => (await db.role.findUniqueOrThrow({ where: { key }, select: { id: true } })).id;
     const employee = async (stageId: string, phone: string) => {
       const body: CreateEmployeeRequest = {
@@ -301,6 +304,7 @@ describe('file access follows the record (e2e)', () => {
       cv.mine = await apply(PDF, minePhone);
 
       cvReader.hr = await reader(null, [await roleId('hr_manager')]);
+      hrUserId = made.users[made.users.length - 1] ?? '';
       cvReader.headA = await reader(await employee(stageA, nextPhone()), [await roleId('stage_head')]);
       cvReader.headB = await reader(await employee(stageB, nextPhone()), [await roleId('stage_head')]);
       cvReader.mine = await reader(await employee(stageA, minePhone), [await roleId('hr_officer')]);
@@ -377,6 +381,7 @@ describe('file access follows the record (e2e)', () => {
       expect((await raw(cvReader.hr, cv.pdf.url)).status).toBe(200);
       expect((await raw(cvReader.hr, photo.inA)).status).toBe(200);
       const before = await opens(cv.pdf.id);
+      const entriesBefore = await hrEntries();
       const tricks = [
         `/files/recruitment-cvs/..%2Femployee-photos%2F${photoName}`,
         `/files/recruitment-cvs/..%2F..%2F..%2Fpackage.json`,
@@ -396,6 +401,8 @@ describe('file access follows the record (e2e)', () => {
         expect(leaks(res.body)).toBe(false);
       }
       expect(await opens(cv.pdf.id)).toBe(before);
+      // No folder recorded an opening (employee photos included): not one new entry by this reader.
+      expect(await hrEntries()).toBe(entriesBefore);
     });
 
     it('a NUL, other control characters or an overlong name, in the name or the folder, of every registered folder and the public ones → 404 (never 500), no bytes, no entry', async () => {
@@ -405,6 +412,7 @@ describe('file access follows the record (e2e)', () => {
       // The registry is read at run time, so a folder added later is covered without touching this test.
       expect(folders).toEqual(expect.arrayContaining(['recruitment-cvs', 'employee-photos']));
       const before = await opens(cv.pdf.id);
+      const entriesBefore = await hrEntries();
       const names = (folder: string) => [
         `${cvName}%00.png`,
         `${stem}%00.pdf`,
@@ -435,6 +443,8 @@ describe('file access follows the record (e2e)', () => {
       // Signed out: 401 first (who you are), never a 500 either.
       for (const folder of folders) expect((await raw(null, `/files/${folder}/${cvName}%00.png`)).status).toBe(401);
       expect(await opens(cv.pdf.id)).toBe(before);
+      // Whatever a folder's onOpen records, nothing was recorded for any of these.
+      expect(await hrEntries()).toBe(entriesBefore);
     });
 
     it('a deleted (purged) application’s CV → 404 for everyone, HR included; no entry', async () => {
@@ -443,12 +453,14 @@ describe('file access follows the record (e2e)', () => {
       await http(app).post(`/recruitment/applications/${gone.id}/reject`).send({ fromStage: 'NEW', reason: 'NOT_A_FIT' }).expect(200);
       await http(app).post(`/recruitment/applications/${gone.id}/delete-now`).send({ reason: 'ENTERED_BY_MISTAKE' }).expect(200);
       const before = await opens(gone.id);
+      const entriesBefore = await hrEntries();
       for (const cookie of [cvReader.hr, cvReader.headA, session.all]) {
         const res = await raw(cookie, gone.url);
         expect(res.status).toBe(404);
         expect(leaks(res.body)).toBe(false);
       }
       expect(await opens(gone.id)).toBe(before);
+      expect(await hrEntries()).toBe(entriesBefore);
     });
   });
 });

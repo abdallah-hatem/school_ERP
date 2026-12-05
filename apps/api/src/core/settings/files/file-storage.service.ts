@@ -6,9 +6,6 @@ import { ConfigService } from '@nestjs/config';
 import { FileFolders } from './file-folders';
 import { isSafeFileName, isSafeFolder } from './file-names';
 
-export { isSafeFileName, isSafeFolder } from './file-names';
-
-
 const CONTENT_TYPES: Record<string, string> = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
