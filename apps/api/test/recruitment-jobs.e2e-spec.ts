@@ -996,6 +996,45 @@ describe('Recruitment jobs (e2e)', () => {
       }
     });
 
+    // isolation: GET /recruitment/jobs/:id, PATCH /recruitment/jobs/:id, DELETE /recruitment/jobs/:id, POST /recruitment/jobs/:id/copy, POST /recruitment/jobs/:id/publish, POST /recruitment/jobs/:id/close, POST /recruitment/jobs/:id/reopen, POST /recruitment/jobs/:id/archive
+    it('S17 — a Primary-scoped manager reaches none of KG’s job by its id: every job endpoint refuses, nothing changes', async () => {
+      const role = await db.role.create({
+        data: {
+          key: unique('primary_job_manager'),
+          nameEn: unique('Primary job manager'),
+          nameAr: unique('مدير وظائف'),
+          permissions: {
+            create: [
+              { permissionKey: 'recruitment.jobs.view', scope: 'own_stage' },
+              { permissionKey: 'recruitment.jobs.manage', scope: 'own_stage' },
+            ],
+          },
+        },
+      });
+      try {
+        const manager = await newUser('Job manager', [], await employee(primary));
+        await db.userRoleAssignment.create({ data: { userId: manager, roleId: role.id } });
+        const before = await getJob(kgJob.id);
+        const refused = (res: { status: number }) => expect([403, 404]).toContain(res.status);
+        await as(manager, async () => {
+          refused(await http(app).get(`/recruitment/jobs/${kgJob.id}`));
+          refused(await http(app).patch(`/recruitment/jobs/${kgJob.id}`).send({ openings: 3 }));
+          refused(await http(app).delete(`/recruitment/jobs/${kgJob.id}`));
+          refused(await act(kgJob.id, 'copy'));
+          refused(await act(kgJob.id, 'publish'));
+          refused(await act(kgJob.id, 'close'));
+          refused(await act(kgJob.id, 'reopen', { deadline: null }));
+          refused(await act(kgJob.id, 'archive'));
+          // The same manager does reach their own stage's job.
+          await http(app).get(`/recruitment/jobs/${primaryJob.id}`).expect(200);
+        });
+        expect(await getJob(kgJob.id)).toEqual(before);
+      } finally {
+        await db.userRoleAssignment.deleteMany({ where: { roleId: role.id } });
+        await db.role.delete({ where: { id: role.id } });
+      }
+    });
+
     it('G-19 — no recruitment permission at all: the guard’s 403 on every endpoint', async () => {
       await as(nobody, async () => {
         await http(app).get('/recruitment/jobs').expect(403);

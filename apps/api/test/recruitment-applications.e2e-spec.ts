@@ -851,6 +851,54 @@ describe('Recruitment applications — the pipeline (e2e)', () => {
       await as(who.sami, () => get(k).expect(404));
     });
 
+    // isolation: GET /recruitment/applications/:id, POST /recruitment/applications/:id/move, POST /recruitment/applications/:id/reject, POST /recruitment/applications/:id/withdraw, POST /recruitment/applications/:id/reopen, POST /recruitment/applications/:id/notes, PUT /recruitment/applications/:id/rating, POST /recruitment/applications/:id/delete-now, GET /recruitment/jobs/:id/applications, POST /recruitment/jobs/:id/applications/reject, GET /recruitment/jobs/:id/applications/selectable, POST /recruitment/jobs/:id/applications/reject-remaining
+    it('S17 — a Primary-scoped recruiter (view, manage, review) reaches none of a KG application by its id or its job’s: every endpoint refuses, nothing changes', async () => {
+      const role = await db.role.create({
+        data: {
+          key: unique('custom_e2e_primary_recruiter'),
+          nameEn: unique('Primary recruiter'),
+          nameAr: unique('موظف توظيف ابتدائي'),
+          permissions: {
+            create: [
+              { permissionKey: 'recruitment.jobs.view', scope: 'own_stage' },
+              { permissionKey: 'recruitment.applications.view', scope: 'own_stage' },
+              { permissionKey: 'recruitment.applications.manage', scope: 'own_stage' },
+              { permissionKey: 'recruitment.applications.review', scope: 'own_stage' },
+              { permissionKey: 'recruitment.settings.edit', scope: 'all' },
+            ],
+          },
+        },
+        select: { id: true, key: true },
+      });
+      roles.push(role.id);
+      const recruiter = await newUser('Primary recruiter', [role.key], await employee(primary, nextPhone()));
+      const kJob = await openJob(kg);
+      const k = await apply(kJob);
+      const pJob = await openJob(primary);
+      const p = await apply(pJob);
+      const refused = (res: { status: number }) => expect([403, 404]).toContain(res.status);
+      await as(recruiter, async () => {
+        refused(await get(k));
+        refused(await move(k, 'NEW', 'SHORTLISTED'));
+        refused(await reject(k, 'NEW'));
+        refused(await withdraw(k, 'NEW'));
+        refused(await reopen(k, 'REJECTED'));
+        refused(await http(app).post(`/recruitment/applications/${k}/notes`).send({ text: 'x' }));
+        refused(await http(app).put(`/recruitment/applications/${k}/rating`).send({ stars: 3 }));
+        refused(await http(app).post(`/recruitment/applications/${k}/delete-now`).send({ reason: 'APPLICANT_REQUEST' }));
+        refused(await http(app).get(`/recruitment/jobs/${kJob.id}/applications`));
+        refused(await bulk(kJob.id, [{ id: k, fromStage: 'NEW' }]));
+        refused(await selectable(kJob.id));
+        refused(await remaining(kJob.id, 1));
+        // The same recruiter does reach their own stage's application.
+        await get(p).expect(200);
+      });
+      expect(await stageOf(k)).toMatchObject({ stage: 'NEW', decidedAt: null });
+      expect(await db.recruitmentApplicationNote.count({ where: { applicationId: k } })).toBe(0);
+      expect(await db.recruitmentApplicationRating.count({ where: { applicationId: k } })).toBe(0);
+      expect(await db.recruitmentApplication.count({ where: { id: k } })).toBe(1);
+    });
+
     it('list: server paging, search by name, reference and the phone in another form; stage filter with counts per stage', async () => {
       const job = await openJob();
       const phone = nextPhone();

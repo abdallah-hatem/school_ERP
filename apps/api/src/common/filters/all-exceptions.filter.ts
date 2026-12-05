@@ -92,10 +92,11 @@ export function trackError(exception: unknown, status: number, error: string, re
     const lookUpRoles = !databaseUnreachable(exception);
     const payload = reportable(exception);
     setImmediate(() => {
+      // not reported: this is the report; error tracking never affects the request.
       reportRequestError(payload, tags, userId, lookUpRoles).catch(() => undefined);
     });
   } catch {
-    // Error tracking never affects the request.
+    // not reported: error tracking never affects the request.
   }
 }
 

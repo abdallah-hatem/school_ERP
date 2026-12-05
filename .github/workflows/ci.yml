@@ -137,7 +137,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      # Two commits: the PR's merge into its base and that base (its first parent), which
+      # `pnpm pr:check` (scripts/check-pr-rules.mjs) compares — applied migrations, the build log,
+      # recent changes, the promotion source.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
 
       - uses: pnpm/action-setup@v4
 
@@ -224,6 +229,20 @@ jobs:
       - name: Create and migrate school_erp_e2e_ci
         if: needs.changes.outputs.docs_only != 'true'
         run: scripts/e2e-db.sh ci
+
+      # D25 (CONVENTIONS → Before opening a PR): a schema change comes with its migration. Replays
+      # every migration into a scratch database and compares the result with schema.prisma;
+      # --exit-code fails the job on any difference (it prints what the missing migration would do).
+      - name: Schema matches the migrations
+        if: needs.changes.outputs.docs_only != 'true' && matrix.glitchtip == 'off'
+        working-directory: apps/api
+        run: |
+          psql "$E2E_PG_URL/postgres" -c 'CREATE DATABASE school_erp_shadow' >/dev/null
+          pnpm exec prisma migrate diff \
+            --from-migrations prisma/migrations \
+            --to-schema-datamodel prisma/schema.prisma \
+            --shadow-database-url "$E2E_PG_URL/school_erp_shadow" \
+            --exit-code
 
       # Contract PDFs are made with headless Chromium (playwright-core); the API e2e renders real ones.
       - name: Playwright browser cache (API)

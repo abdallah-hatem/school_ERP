@@ -1,7 +1,8 @@
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { RequestMethod } from '@nestjs/common';
 import { CONTROLLER_WATERMARK, METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
+import ts from 'typescript';
 
 /*
  * Test support for the controller scans in CI (audit D6, permissions R4): find every controller
@@ -14,6 +15,10 @@ export type ControllerClass = { new (...args: never[]): unknown; name: string; p
 
 export interface RouteHandler {
   method: RequestMethod;
+  /** `/hr/penalties/:id/approve` — the path alone. */
+  path: string;
+  /** The handler's method name on its controller. */
+  name: string;
   /** `POST /hr/penalties/:id/approve (PenaltiesController.approve)` — for failure messages. */
   route: string;
   controller: ControllerClass;
@@ -32,14 +37,40 @@ export function controllerFiles(dir: string): string[] {
 
 /** Every class decorated with `@Controller()` exported by a `*.controller.ts` under `srcDir`. */
 export function appControllers(srcDir: string): ControllerClass[] {
-  return controllerFiles(srcDir).flatMap((file) => {
+  return [...controllerSources(srcDir).keys()];
+}
+
+/** Every controller class under `srcDir` → the file that declares it. */
+export function controllerSources(srcDir: string): Map<ControllerClass, string> {
+  const out = new Map<ControllerClass, string>();
+  for (const file of controllerFiles(srcDir)) {
     // eslint-disable-next-line @typescript-eslint/no-require-imports -- load each controller file
     const exported = require(file) as Record<string, unknown>;
-    return Object.values(exported).filter(
-      (value): value is ControllerClass =>
-        typeof value === 'function' && Reflect.getMetadata(CONTROLLER_WATERMARK, value) === true,
-    );
-  });
+    for (const value of Object.values(exported)) {
+      if (typeof value === 'function' && Reflect.getMetadata(CONTROLLER_WATERMARK, value) === true) {
+        out.set(value as ControllerClass, file);
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * A handler's source as written: its declared return type and its body (empty when the class or
+ * method isn't found in `file`). For scans that judge a handler by what it does (an export answers a
+ * file).
+ */
+export function handlerSource(file: string, className: string, methodName: string): { returnType: string; body: string } {
+  const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
+  for (const node of source.statements) {
+    if (!ts.isClassDeclaration(node) || node.name?.text !== className) continue;
+    for (const member of node.members) {
+      if (ts.isMethodDeclaration(member) && ts.isIdentifier(member.name) && member.name.text === methodName) {
+        return { returnType: member.type?.getText(source) ?? '', body: member.body?.getText(source) ?? '' };
+      }
+    }
+  }
+  return { returnType: '', body: '' };
 }
 
 /** Every route handler (any HTTP method) of the given controllers. */
@@ -57,6 +88,8 @@ export function routeHandlers(controllers: ControllerClass[]): RouteHandler[] {
       const url = [base, path].filter((p) => p && p !== '/').join('/');
       out.push({
         method,
+        path: `/${url}`,
+        name,
         route: `${RequestMethod[method]} /${url} (${controller.name}.${name})`,
         controller,
         handler,

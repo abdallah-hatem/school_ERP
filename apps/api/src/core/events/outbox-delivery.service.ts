@@ -97,6 +97,7 @@ export class OutboxDelivery implements OnModuleDestroy {
       });
     } catch (e) {
       this.logger.error('Could not claim outbox deliveries', outboxErrorText(e));
+      reportError(e, { tags: { error_code: 'OUTBOX_CLAIM_FAILED' } });
       return result;
     }
     for (const delivery of claimed) {
@@ -137,6 +138,7 @@ export class OutboxDelivery implements OnModuleDestroy {
       );
       return ran ? 'delivered' : 'already_handled';
     } catch (e) {
+      // not reported: here — `fail` records it on the delivery for a retry, and reports it once dead.
       return this.fail(delivery, e, claimedAt);
     }
   }
@@ -167,6 +169,9 @@ export class OutboxDelivery implements OnModuleDestroy {
       }
     } catch (recordError) {
       this.logger.error(`Could not record an outbox failure: ${where}`, outboxErrorText(recordError));
+      reportError(recordError, {
+        tags: { error_code: 'OUTBOX_RECORD_FAILED', event_name: delivery.eventName, listener: delivery.listener, delivery_id: delivery.id },
+      });
     }
     this.logger.warn(`Outbox delivery failed (failure ${failures}), retried at ${next.nextAttemptAt.toISOString()}: ${where}: ${error}`);
     return 'failed';

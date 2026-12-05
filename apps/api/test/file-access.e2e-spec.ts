@@ -127,6 +127,7 @@ describe('file access follows the record (e2e)', () => {
     await app.close();
   });
 
+  // isolation: GET /files/:folder/:name
   it('a stage head opens the photos of their stage’s employees; another stage’s → 404, like the employee', async () => {
     expect(await status(session.stageHead, photo.inA)).toBe(200);
     expect(await status(session.stageHead, photo.inA2)).toBe(200);

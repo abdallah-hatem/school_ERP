@@ -4,6 +4,7 @@ import { ClsPluginTransactional, TransactionHost } from '@nestjs-cls/transaction
 import { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-prisma';
 import type { Request } from 'express';
 import { ClsModule, ClsService } from 'nestjs-cls';
+import { reportError } from '../common/error-tracking';
 import { DatabaseModule } from './database.module';
 import { DatabaseService } from './database.service';
 
@@ -159,8 +160,9 @@ export class AfterCommit {
       try {
         await fn();
       } catch (e) {
-        // The outcome stands; a failing side effect is logged, never thrown at the caller.
+        // The outcome stands; a failing side effect is logged and reported, never thrown at the caller.
         this.logger.error(message, e instanceof Error ? e.stack : String(e));
+        reportError(e, { tags: { error_code: 'AFTER_COMMIT_FAILED' } });
       }
     }
   }

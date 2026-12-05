@@ -229,7 +229,7 @@ class PartReader {
       try {
         out = inflateRawSync(data, { maxOutputLength: DOCX_LIMITS.maxPartBytes });
       } catch {
-        // Damaged, or more than it declared: past the cap.
+        // not reported: damaged, or more than it declared — past the cap; the upload is refused.
         return refuse('too_large');
       }
     } else {

@@ -82,6 +82,7 @@ export class LegacySvgLogos {
     if (!png) {
       const svg = await this.files.read(folder, svgName);
       if (!svg) throw new NotFoundException();
+      // not reported: an SVG that can't be drawn (a broken upload) answers 404, like a missing logo.
       png = await svgToPng(svg).catch(() => null);
       if (!png) throw new NotFoundException();
       await this.files.save(folder, pngName, png);

@@ -457,6 +457,7 @@ describe('Recruitment — hired → employee (e2e)', () => {
   });
 
   describe('scope (§2, G-21)', () => {
+    // isolation: GET /recruitment/applications/:id/employee-draft, POST /recruitment/applications/:id/employee, POST /recruitment/applications/:id/employee-link
     it('a role scoped to another stage (view + manage own_stage, with hr.employees.create and …view): 404 on the pre-fill, the save and the link; nothing created', async () => {
       const kg = (await db.stage.create({ data: { nameEn: unique('KG'), nameAr: unique('رياض') } })).id;
       const scoped = await db.role.create({

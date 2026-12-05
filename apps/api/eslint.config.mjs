@@ -7,6 +7,10 @@ import boundaries from 'eslint-plugin-boundaries';
 import prettier from 'eslint-config-prettier';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
+import noSwallowedErrors from './eslint-rules/no-swallowed-errors.js';
+
+/** The API's own rules (eslint-rules/). */
+const localPlugin = { meta: { name: 'local' }, rules: { 'no-swallowed-errors': noSwallowedErrors } };
 
 /*
  * Several core rules (no-restricted-imports, no-restricted-properties,
@@ -23,6 +27,9 @@ const MSG_CONTROLLER_PRISMA =
 
 const MSG_CONTROLLER_DB =
   'Controllers must not import DatabaseService or anything under database/. Controllers delegate to services; services use repositories for data access.';
+
+const MSG_SERVICE_DB =
+  'Only repositories query the database (docs/ARCHITECTURE.md §3): no DatabaseService and no `txHost.tx` here. Add a repository method and call it; a service may still open a transaction (txHost.withTransaction) or use AfterCommit.';
 
 const MSG_PROCESS_ENV =
   'Do not read process.env outside src/config. Inject ConfigService (backed by src/config/configuration.ts) instead.';
@@ -118,6 +125,38 @@ export default tseslint.config(
     },
   },
 
+  // ------------------- 1b. Data access only in repositories (D9; docs/ARCHITECTURE.md §3)
+  // Outside repositories, database/ and controllers (which have their own, stricter zone): no
+  // DatabaseService, and no queries through the transaction host's client (`txHost.tx.<model>`).
+  // A service may still open a transaction (`txHost.withTransaction`) or use `AfterCommit`.
+  {
+    files: ['src/**/*.ts'],
+    ignores: [
+      'src/database/**',
+      'src/**/repositories/**',
+      'src/**/*.repository.ts',
+      'src/**/*.controller.ts',
+      'src/**/*.spec.ts',
+      'src/common/testing/**',
+    ],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          paths: [prismaValueImportBan, ...processEnvImportBans],
+          patterns: [{ group: ['**/database/database.service', '**/database.service'], message: MSG_SERVICE_DB }],
+        },
+      ],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "MemberExpression[property.name='tx'][object.type='MemberExpression'][object.property.name='txHost']",
+          message: MSG_SERVICE_DB,
+        },
+      ],
+    },
+  },
+
   // Plain JS (this config file etc.) — no type info.
   {
     files: ['**/*.{js,mjs,cjs}'],
@@ -192,6 +231,15 @@ export default tseslint.config(
   {
     files: ['test/**', 'scripts/**', 'prisma/**'],
     rules: { 'no-console': 'off' },
+  },
+
+  // ------------------------------------------- 6b. Errors are never swallowed (D30)
+  // A catch re-throws, reports (reportError) or says `// not reported: <reason>` (CONVENTIONS → Errors).
+  {
+    files: ['src/**/*.ts'],
+    ignores: ['src/**/*.spec.ts', 'src/common/testing/**'],
+    plugins: { local: localPlugin },
+    rules: { 'local/no-swallowed-errors': 'error' },
   },
 
   // ------------------------ 7. Module walls (repositories, front doors, order)
