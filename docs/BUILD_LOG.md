@@ -1056,6 +1056,19 @@ phase live in `docs/build-log/`.
   recorded order, so a penalty recorded during the demo is never touched. Don't demo on the 1st–3rd
   (or 1–3 June) with data seeded then. Cold review: one fix (re-run could approve the presenter's
   penalty) plus four small ones, all in; CI green. Any database seeded in November must be re-created.
+- 2026-12-05 — **Local test stack** re-created for the owner (fresh December demo data; the careers
+  site linked to the API with a local service key). Owner found the careers site's Send button and
+  consent checkbox without a hand cursor although the skill requires it: **every checkable rule gets
+  a guard that fails CI** (owner: "all my rules should be forced and checked by script"). Audit of 156
+  written rules: 63 enforced, 27 partly, 42 not, 24 review-only. Started: `fix/pointer-cursor` (both
+  apps, static guard + smoke check of every clickable element), `chore/frontend-rule-guards`
+  (missing translation keys, hard-coded text in attributes, wider client-side list guard, 12-hour
+  times, light-only, shared blocks, loose guards tightened), `chore/backend-rule-guards`
+  (migrations, audit coverage, rate limits, swallowed errors, cross-user isolation, module walls,
+  BUILD_LOG/recent-changes, promotion source branch). GitHub settings (squash allowed, admin bypass
+  into testing/production, GlitchTip-down legs not required there) wait for the owner.
+- 2026-12-05 — Owner: a job edit took up to a minute to show on the careers site (the site's 60 s
+  cache, as designed). Offered: the ERP tells the site to drop a job's copy on save; waiting for his go.
 
 ## Next up
 - The dashboard opens on "12 months" on a phone, but the demo script says a phone opens on 6 (seen 2026-12-04, predates #410): fix the default or the script.
