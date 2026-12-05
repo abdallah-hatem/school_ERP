@@ -1,6 +1,6 @@
 import { test, type Page } from '@playwright/test';
 
-import { expectPointerCursors } from './cursor';
+import { expectPointerCursors, takeCursorFindings, watchCursors } from './cursor';
 
 /*
  * A page streams in: the server sends the shell with a fallback, then each finished Suspense
@@ -49,25 +49,45 @@ export async function streamSettled(page: Page): Promise<number> {
 }
 
 type Goto = Page['goto'];
-const PATCHED = Symbol.for('school-erp.stream-settled');
 
 /**
- * Every `page.goto` in this spec file (any page it opens) waits for `streamSettled` after the
- * navigation, then checks that every clickable element shows the right cursor (`./cursor.ts`); the
- * file's longest wait is logged at the end (`[stream-settled]`).
+ * Every `page.goto` in this spec file (any page a test opens, in any of its contexts) waits for
+ * `streamSettled` after the navigation, then checks that every clickable element shows the right
+ * cursor (`./cursor.ts`). Each context also gets the in-page cursor watcher (client navigations,
+ * dialogs and menus opening, rows arriving later), whose findings fail the test at its end. The
+ * `goto` wrapper is installed for each test and removed after it. The file's longest stream wait is
+ * logged at the end (`[stream-settled]`).
  */
 export function settleStreams(): void {
-  test.beforeEach(({ page }) => {
-    const proto = Object.getPrototypeOf(page) as { goto: Goto; [PATCHED]?: boolean };
-    if (proto[PATCHED]) return;
+  let restore: (() => void) | undefined;
+  test.beforeEach(async ({ page, context }) => {
+    takeCursorFindings();
+    await watchCursors(context);
+    const proto = Object.getPrototypeOf(page) as { goto: Goto };
     const original = proto.goto;
     proto.goto = async function (this: Page, ...args: Parameters<Goto>) {
+      await watchCursors(this.context());
       const response = await original.apply(this, args);
       await streamSettled(this);
       await expectPointerCursors(this);
       return response;
     } as Goto;
-    proto[PATCHED] = true;
+    restore = () => {
+      proto.goto = original;
+    };
+  });
+  test.afterEach(async ({ page }) => {
+    restore?.();
+    restore = undefined;
+    // Let a pending in-page scan (debounced after the last change) report before judging.
+    if (!page.isClosed()) await page.waitForTimeout(600).catch(() => undefined);
+    const found = [...new Set(takeCursorFindings())];
+    if (found.length > 0) {
+      throw new Error(
+        `${found.length} element(s) showed the wrong cursor during this test (building-frontends: every clickable thing ` +
+          `gets cursor-pointer, a disabled one cursor-not-allowed, nothing else either):\n  ${found.join('\n  ')}`,
+      );
+    }
   });
   test.afterAll(({ browserName }, info) => {
     void browserName;
