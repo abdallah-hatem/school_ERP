@@ -552,10 +552,11 @@ describe('erp: the submission', () => {
     });
   });
 
-  it('a 201 that isn’t `{ received: true }` is ERP_UNAVAILABLE', async () => {
-    await expect(setup(() => ok({ received: true, id: 'x' }, 201)).client.submitApplication(input)).rejects.toMatchObject({
-      code: 'ERP_UNAVAILABLE',
-    });
+  it('a 201 that isn’t `{ received: true }` is ERP_UNAVAILABLE; one with a field added later is still received', async () => {
+    for (const data of [{ received: false }, {}, { ok: true }]) {
+      await expect(setup(() => ok(data, 201)).client.submitApplication(input)).rejects.toMatchObject({ code: 'ERP_UNAVAILABLE' });
+    }
+    await expect(setup(() => ok({ received: true, id: 'x' }, 201)).client.submitApplication(input)).resolves.toEqual({ received: true });
   });
 
   it('a body over 5 MB + 64 KB or a bad public id never leaves the website', async () => {

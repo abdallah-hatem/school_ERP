@@ -766,7 +766,7 @@ describe('JobsService — other stages ("Also teaches in", owner 2026-12-05)', (
 
   it('E9 — the "no stage" entry among a job’s stages gives a scoped manager no reach (as jobInScope)', async () => {
     const { service, repository } = setup({ scope: { kind: 'stages', stageIds: ['no-stage'] } });
-    const input = jobInputSchema.parse({ stageId: PRIMARY, otherStageIds: ['no-stage'] });
+    const input = { ...jobInputSchema.parse({ stageId: PRIMARY }), otherStageIds: ['no-stage'] };
     expect((await refusal(service.create(input))).code).toBe(ErrorCode.JOB_NOT_FOUND);
     expect(repository.create).not.toHaveBeenCalled();
   });
