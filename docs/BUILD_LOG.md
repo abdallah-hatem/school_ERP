@@ -1092,6 +1092,12 @@ phase live in `docs/build-log/`.
 - 2026-12-05 — **Business model decided** (owner: "ok i like this business model"): setup fee +
   recurring fee, one product configured per school, each school on its own server; PROJECT.md →
   What we are building.
+- 2026-12-05 — **#419 merged (stored files over real HTTP):** new e2e tests request CVs and every
+  registered file folder the way a browser does (signed out 401; no permission, another stage, own
+  application, deleted application, path tricks → 404, no bytes, no History entry). They found a
+  bug: a NUL byte (`%00`) in a file name gave a 500 before any check. Fixed: one shared safe-name
+  check (`file-names.ts`) runs first for every folder and the logo. Cold review: nothing blocking;
+  the "no History entry" check now counts every entry. CI green.
 ## Next up
 - **Price research (owner: later, 2026-12-05):** before setting the setup and recurring fees,
   check what school systems sold in Egypt charge and how (live listings and vendor pages, Arabic and
