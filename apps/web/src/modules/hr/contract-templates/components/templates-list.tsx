@@ -425,7 +425,7 @@ function MakeDefaultDialog({
         size="sm"
         title={t('contractTemplates.list.makeDefault.title', { name: localName(template, locale) })}
         description={t('contractTemplates.list.makeDefault.body')}
-        closeLabel={t('common.actions.close')}
+        closeLabel={t('ui.dialog.close')}
         footer={
           <>
             <Button variant="ghost" onClick={onClose}>

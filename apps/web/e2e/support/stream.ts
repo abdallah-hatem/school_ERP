@@ -1,5 +1,7 @@
 import { test, type Page } from '@playwright/test';
 
+import { expectNoRawKeys } from './raw-keys';
+
 /*
  * A page streams in: the server sends the shell with a fallback, then each finished Suspense
  * boundary as a hidden `<div hidden id="S:n">`, and React's inline reveal (`$RC` → `$RV`, on the
@@ -51,7 +53,8 @@ const PATCHED = Symbol.for('school-erp.stream-settled');
 
 /**
  * Every `page.goto` in this spec file (any page it opens) waits for `streamSettled` after the
- * navigation; the file's longest wait is logged at the end (`[stream-settled]`).
+ * navigation, then checks that no raw translation key shows (`./raw-keys.ts`); the file's longest
+ * wait is logged at the end (`[stream-settled]`).
  */
 export function settleStreams(): void {
   test.beforeEach(({ page }) => {
@@ -61,6 +64,7 @@ export function settleStreams(): void {
     proto.goto = async function (this: Page, ...args: Parameters<Goto>) {
       const response = await original.apply(this, args);
       await streamSettled(this);
+      await expectNoRawKeys(this);
       return response;
     } as Goto;
     proto[PATCHED] = true;

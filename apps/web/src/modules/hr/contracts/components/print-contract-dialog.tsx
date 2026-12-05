@@ -577,7 +577,7 @@ export function PrintContractDialog({
         size="xl"
         title={editing && !wide ? t('contractTemplates.print.editCopy.title') : t('contractTemplates.print.title')}
         description={subtitle}
-        closeLabel={t('common.actions.close')}
+        closeLabel={t('ui.dialog.close')}
         footer={footer}
         className={cn(
           'sm:max-w-6xl md:h-[calc(100dvh-2rem)]',
