@@ -6,6 +6,8 @@ interface CallApiOptions {
   showErrorToast?: boolean;
   /** Translated success toast text (the API's envelope message is generic English). */
   successMessage?: string;
+  /** Translated error toast text, in place of the API's message. */
+  errorMessage?: string;
 }
 
 /**

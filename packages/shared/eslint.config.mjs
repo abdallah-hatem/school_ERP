@@ -12,6 +12,36 @@ import tseslint from 'typescript-eslint';
 const FRAMEWORK_BAN =
   'packages/shared imports no framework (NestJS, React, Next.js, Prisma). Keep it plain TypeScript.';
 
+/*
+ * Every eslint-disable says why (rules audit P21, 2026-12-05):
+ * `// eslint-disable-next-line <rule> -- <reason>`. The same rule as apps/web's `local/require-disable-reason`.
+ */
+const disableReasonPlugin = {
+  meta: { name: 'local' },
+  rules: {
+    'require-disable-reason': {
+      meta: {
+        type: 'problem',
+        docs: { description: 'Every eslint-disable comment says why.' },
+        messages: { bare: "This eslint-disable has no reason. Add one after ' -- ' (e.g. `// eslint-disable-next-line rule -- why`)." },
+        schema: [],
+      },
+      create(context) {
+        return {
+          Program() {
+            for (const comment of context.sourceCode.getAllComments()) {
+              const text = comment.value.trim();
+              if (/^eslint-disable(?:-next-line|-line)?(?:\s|$)/.test(text) && !/\s--\s*\S/.test(text)) {
+                context.report({ loc: comment.loc, messageId: 'bare' });
+              }
+            }
+          },
+        };
+      },
+    },
+  },
+};
+
 export default tseslint.config(
   { ignores: ['dist/**', 'coverage/**', 'node_modules/**'] },
   js.configs.recommended,
@@ -45,5 +75,12 @@ export default tseslint.config(
     },
   },
   { files: ['**/*.{js,mjs,cjs}'], languageOptions: { globals: { ...globals.node } } },
+  // Every eslint-disable says why (P21).
+  {
+    files: ['**/*.{ts,js,mjs,cjs}'],
+    plugins: { local: disableReasonPlugin },
+    rules: { 'local/require-disable-reason': 'error' },
+  },
+
   prettier,
 );

@@ -14,6 +14,7 @@ import {
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+// eslint-disable-next-line no-restricted-imports -- the arrival notice reports the draft's 409, refused on the server before a redirect: no response reaches the browser for handleResponse to toast
 import { toast } from 'sonner';
 import { useCan } from '@/core/auth';
 import { EmployeeForm, EmployeesI18n, GET_EMPLOYEES, type EmployeeFormSource, type EmployeeSaveRefusal } from '@/modules/hr';

@@ -104,8 +104,7 @@ export function ContractTemplatesList({ editorHref }: { editorHref: string }) {
       if (res.success) setState({ key, rows: res.data ?? [], total: res.meta?.total ?? 0, failed: false });
       else setState((s) => ({ ...s, key, failed: true }));
     });
-    // `key` names the query; the effect runs when it changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` names the query; the effect runs when it changes.
   }, [key]);
 
   useEffect(

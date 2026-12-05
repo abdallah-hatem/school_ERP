@@ -37,7 +37,7 @@ test('once per day: the same violation twice on one day for one employee → the
 
   try {
     await signIn(page, 'en');
-    await page.goto('/en/penalties');
+    await page.goto(`/en/penalties?month=${today.slice(0, 7)}`);
     const fill = async () => {
       await page.getByRole('button', { name: t('en', 'penalties.record') }).first().click();
       const dialog = page.getByRole('dialog', { name: t('en', 'penalties.form.title') });

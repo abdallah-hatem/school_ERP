@@ -591,7 +591,7 @@ export function ApplicationForm(props: ApplicationFormProps) {
             <section
               data-testid="apply-notice"
               aria-labelledby={id('notice-title')}
-              className="border-line bg-surface-2 mb-3 max-h-72 overflow-y-auto rounded-sm border p-4 text-[14.5px]"
+              className="scrollbar-clean border-line bg-surface-2 mb-3 max-h-72 overflow-y-auto rounded-sm border p-4 text-[14.5px]"
             >
               <h3 id={id('notice-title')} className="m-0 mb-2 text-base font-semibold">
                 {t('careers.apply.noticeTitle')}

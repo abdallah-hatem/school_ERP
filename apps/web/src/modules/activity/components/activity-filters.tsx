@@ -13,12 +13,11 @@ import {
   FailedSignInIcon,
   FilterIcon,
   ApproveIcon,
-  SearchIcon,
   SignInIcon,
   type AppIcon,
 } from '@/shared/components/ui/icons';
+import { PickerSearch } from '@/shared/components/ui/picker-search';
 import { ClearFilters } from '@/shared/components/form/filter-controls';
-import { controlClasses } from '@/shared/components/ui/input';
 import { PersonAvatar } from '@/shared/components/ui/person-avatar';
 import { SkeletonText } from '@/shared/components/ui/skeleton';
 import { formatCount } from '@/shared/lib/format';
@@ -197,22 +196,17 @@ function PersonPicker({
   );
   return (
     <div className="overflow-hidden rounded-2xl border border-input bg-card">
-      <div className="relative border-b border-border">
-        <SearchIcon className="pointer-events-none absolute inset-y-0 start-3 my-auto size-4 text-muted-foreground" />
-        <input
-          type="search"
-          dir="auto"
-          autoComplete="off"
-          aria-label={t('audit.filters.searchPeople')}
-          placeholder={t('audit.filters.searchPeople')}
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            load(e.target.value, PICKER_DEBOUNCE_MS);
-          }}
-          className={cn(controlClasses, 'h-11 rounded-none border-0 ps-9 shadow-none md:h-10')}
-        />
-      </div>
+      <PickerSearch
+        wrapperClassName="border-b border-border"
+        aria-label={t('audit.filters.searchPeople')}
+        placeholder={t('audit.filters.searchPeople')}
+        value={search}
+        onChange={(e) => {
+          setSearch(e.target.value);
+          load(e.target.value, PICKER_DEBOUNCE_MS);
+        }}
+        className="rounded-none border-0 shadow-none md:h-10"
+      />
       <ul className="scrollbar-clean flex max-h-56 flex-col gap-0.5 overflow-y-auto overscroll-contain p-1">
         {search
           ? null

@@ -39,6 +39,13 @@ describe('handleResponse (client)', () => {
     expect(toast.success).toHaveBeenCalledWith('Lateness saved');
   });
 
+  it("uses the caller's translated error text over the API's message", async () => {
+    await callApi(Promise.resolve({ success: false as const, status: 500, message: 'Internal server error' }), {
+      errorMessage: 'Couldn’t select them all. Try again.',
+    });
+    expect(toast.error).toHaveBeenCalledWith('Couldn’t select them all. Try again.');
+  });
+
   it('callApi returns the response unchanged after handling it', async () => {
     const response = { success: true as const, status: 200, data: { id: 'a' } };
     await expect(callApi(Promise.resolve(response))).resolves.toBe(response);

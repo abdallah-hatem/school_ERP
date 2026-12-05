@@ -106,7 +106,7 @@ test('penalties: a repeat is previewed as level 2 → saved → approved → lis
     `/en/penalties?status=${status}&search=${encodeURIComponent(employee.code)}`;
 
   await signIn(page, 'en');
-  await page.goto('/en/penalties');
+  await page.goto(`/en/penalties?month=${today.slice(0, 7)}`);
   await shoot(page, info, 'penalties-list');
 
   await page

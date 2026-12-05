@@ -24,8 +24,7 @@ export function SiteHeader({ locale, school }: { locale: Locale; school: SchoolP
           className="flex min-w-0 items-center gap-2.5 text-primary no-underline"
         >
           {school?.logoUrl && name ? (
-            // The school's logo, served from this origin at a versioned address (T16); no optimiser.
-            // eslint-disable-next-line @next/next/no-img-element
+            // eslint-disable-next-line @next/next/no-img-element -- The school's logo, served from this origin at a versioned address (T16); no optimiser.
             <img src={school.logoUrl} alt={t('site.logoAlt', { school: name })} width={38} height={38} className="size-[38px] object-contain" />
           ) : (
             <SchoolMark className="shrink-0" />

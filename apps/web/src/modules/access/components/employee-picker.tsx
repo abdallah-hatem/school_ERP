@@ -4,7 +4,8 @@ import type { EmployeeOption, UserAccount } from '@school-erp/shared';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { callApi } from '@/lib/callApi';
 import { controlClasses } from '@/shared/components/ui/input';
-import { CheckIcon, ChevronDownIcon, LinkedEmployeeIcon, SearchIcon } from '@/shared/components/ui/icons';
+import { CheckIcon, ChevronDownIcon, LinkedEmployeeIcon } from '@/shared/components/ui/icons';
+import { PickerSearch } from '@/shared/components/ui/picker-search';
 import { PersonAvatar } from '@/shared/components/ui/person-avatar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/components/ui/popover';
 import { Skeleton } from '@/shared/components/ui/skeleton';
@@ -175,27 +176,20 @@ export function EmployeePicker({
           searchRef.current?.focus();
         }}
       >
-        <div className="relative shrink-0">
-          <SearchIcon className="pointer-events-none absolute inset-y-0 start-3 my-auto size-4 text-muted-foreground" />
-          <input
-            ref={searchRef}
-            type="search"
-            dir="auto"
-            autoComplete="off"
-            aria-label={t('access.userForm.searchEmployees')}
-            aria-controls={listId}
-            aria-activedescendant={activeChoice !== undefined ? optionId(activeChoice) : undefined}
-            placeholder={t('access.userForm.searchEmployees')}
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setActiveKey(null);
-              load(e.target.value, DEBOUNCE_MS);
-            }}
-            onKeyDown={onKeyDown}
-            className={cn(controlClasses, 'h-11 ps-9 text-start [&::-webkit-search-cancel-button]:appearance-none')}
-          />
-        </div>
+        <PickerSearch
+          ref={searchRef}
+          aria-label={t('access.userForm.searchEmployees')}
+          aria-controls={listId}
+          aria-activedescendant={activeChoice !== undefined ? optionId(activeChoice) : undefined}
+          placeholder={t('access.userForm.searchEmployees')}
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setActiveKey(null);
+            load(e.target.value, DEBOUNCE_MS);
+          }}
+          onKeyDown={onKeyDown}
+        />
         <ul
           ref={listRef}
           id={listId}

@@ -191,3 +191,39 @@
     box-shadow: inset 0 3px 0 var(--accent);
   }
 }
+
+/*
+ * Every scroll container carries `scrollbar-clean` (building-frontends → scrollbars; the
+ * `local/scrollbar-clean` lint rule): a thin, quiet thumb on a clear track. The same utility as
+ * apps/web, its colour taken from the ink.
+ */
+@utility scrollbar-clean {
+  scrollbar-gutter: stable;
+  &::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  &::-webkit-scrollbar-button {
+    display: none;
+  }
+  &::-webkit-scrollbar-track,
+  &::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  &::-webkit-scrollbar-thumb {
+    background-color: color-mix(in srgb, var(--foreground) 18%, transparent);
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+  &:hover::-webkit-scrollbar-thumb {
+    background-color: color-mix(in srgb, var(--foreground) 32%, transparent);
+  }
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .scrollbar-clean {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--foreground) 18%, transparent) transparent;
+  }
+}

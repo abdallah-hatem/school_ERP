@@ -190,6 +190,7 @@ export function PayslipView({ payslip, backHref }: { payslip: Payslip; backHref:
                 ))}
               </ul>
               <div className="scrollbar-clean hidden overflow-x-auto sm:block print:block">
+                {/* eslint-disable-next-line local/no-raw-table -- one payslip's own penalty lines in a printable document, not a list */}
                 <table className="w-full border-separate border-spacing-0" aria-label={t('payroll.payslip.penalties')}>
                   <thead>
                     <tr className="text-muted-foreground text-xs">
@@ -298,6 +299,9 @@ export function PayslipView({ payslip, backHref }: { payslip: Payslip; backHref:
   );
 }
 
+/** The facts the payslip's skeleton shows, by their keys under `payroll.payslip`. */
+const SKELETON_FACTS = ['code', 'nationalId', 'department', 'workSystem', 'basicSalary', 'dayValue', 'paidBy'] as const;
+
 /**
  * The payslip while it loads: the same buttons, A4 card, header, employee fields, sections and net
  * band (the usual case — no penalties, no adjustments), with bars in place of the figures.
@@ -352,7 +356,7 @@ export function PayslipSkeleton() {
         <section data-skeleton-block="payslip-employee" className="flex flex-col gap-2">
           <SkeletonText className="font-display text-xl leading-tight font-extrabold" width="w-56" />
           <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {(['code', 'nationalId', 'department', 'workSystem', 'basicSalary', 'dayValue', 'paidBy'] as const).map((key) => (
+            {SKELETON_FACTS.map((key) => (
               <Field key={key} label={t(`payroll.payslip.${key}`)}>
                 <SkeletonText width="w-24" />
               </Field>

@@ -56,8 +56,7 @@ function warnOnce(what: string, e: unknown): void {
 }
 
 function loadSdk(): SentrySdk {
-  // Loaded only when a DSN is set, so a server without error tracking never loads the SDK.
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- loaded only when a DSN is set, so a server without error tracking never loads the SDK
   return require('@sentry/node') as SentrySdk;
 }
 

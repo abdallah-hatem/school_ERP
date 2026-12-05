@@ -119,6 +119,9 @@ function ErrorPanel({ onRetry, retrying }: { onRetry: () => void; retrying: bool
   );
 }
 
+/** How long notifications are kept: the three settings, in order. */
+const KEEP_FIELDS = ['readDays', 'resolvedDays', 'maxDays'] as const;
+
 function NotificationSettingsForm({
   initial,
   hr,
@@ -281,7 +284,7 @@ function NotificationSettingsForm({
       >
         {readOnlyNote}
         <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-          {(['readDays', 'resolvedDays', 'maxDays'] as const).map((key) => (
+          {KEEP_FIELDS.map((key) => (
             <NumberField
               key={key}
               control={form.control}

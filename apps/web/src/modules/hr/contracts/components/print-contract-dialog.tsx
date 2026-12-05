@@ -168,8 +168,7 @@ export function PrintContractDialog({
       if (res.error === 'NO_ENGLISH_TEXT') setLanguage('AR');
       setLoad({ key, code: typeof res.error === 'string' ? res.error : undefined, error: templateErrorText(res, { t, has, locale }, t('contractTemplates.print.loadFailed')) });
     });
-    // `key` names the request.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` names the request.
   }, [open, key]);
 
   const preview = load?.preview ?? null;

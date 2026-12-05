@@ -8,6 +8,8 @@ interface HandleResponseProps<R> {
   showSuccessToast?: boolean;
   /** Translated text for the success toast, in place of the API's generic envelope message. */
   successMessage?: string;
+  /** Translated text for the error toast, in place of the API's message (when the screen knows better). */
+  errorMessage?: string;
 }
 
 function errorMessageOf(response: { message?: unknown; error?: unknown }): string {
@@ -26,6 +28,7 @@ export async function handleResponse<R extends ApiResult>({
   showErrorToast = true,
   showSuccessToast = false,
   successMessage,
+  errorMessage,
 }: HandleResponseProps<R>): Promise<R> {
   // 401 — apiFetch has already cleared the auth cookies; send the user to sign in.
   if (response.unauthorized) {
@@ -46,7 +49,7 @@ export async function handleResponse<R extends ApiResult>({
       if (text) toast.success(text);
     }
     if (response.success === false && showErrorToast) {
-      toast.error(errorMessageOf(response));
+      toast.error(errorMessage ?? errorMessageOf(response));
     }
   }
 

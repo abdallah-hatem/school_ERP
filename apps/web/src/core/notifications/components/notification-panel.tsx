@@ -45,6 +45,9 @@ export interface NotificationPanelProps {
   settingsHref: string;
 }
 
+/** One line of a grouped notification's items, linked or not. */
+const ITEM_CLASS = 'flex min-h-7 items-center gap-2 rounded-lg px-1.5 text-[0.78125rem]';
+
 /**
  * The notification list (option A of design/mockups/notifications.html): a header with "Mark all as
  * read", All / Unread, the latest notifications and a footer linking to the notification settings.
@@ -324,19 +327,18 @@ function NotificationRow({
                 {line.detail ? <bdi className="min-w-0 flex-1 truncate text-end text-muted-foreground">{line.detail}</bdi> : null}
               </>
             );
-            const itemClass = 'flex min-h-7 items-center gap-2 rounded-lg px-1.5 text-[0.78125rem]';
             return (
               <li key={item.id}>
                 {itemHref ? (
                   <Link
                     href={itemHref}
                     onClick={onNavigate}
-                    className={cn(itemClass, 'hover:bg-card/70 focus-visible:outline-3 focus-visible:outline-ring/55')}
+                    className={cn(ITEM_CLASS, 'hover:bg-card/70 focus-visible:outline-3 focus-visible:outline-ring/55')}
                   >
                     {inner}
                   </Link>
                 ) : (
-                  <span className={itemClass}>{inner}</span>
+                  <span className={ITEM_CLASS}>{inner}</span>
                 )}
               </li>
             );

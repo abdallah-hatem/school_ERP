@@ -15,6 +15,36 @@ import tseslint from 'typescript-eslint';
  * list from these shared pieces instead of relying on inheritance.
  */
 
+/*
+ * Every eslint-disable says why (rules audit P21, 2026-12-05):
+ * `// eslint-disable-next-line <rule> -- <reason>`. The same rule as apps/web's `local/require-disable-reason`.
+ */
+const disableReasonPlugin = {
+  meta: { name: 'local' },
+  rules: {
+    'require-disable-reason': {
+      meta: {
+        type: 'problem',
+        docs: { description: 'Every eslint-disable comment says why.' },
+        messages: { bare: "This eslint-disable has no reason. Add one after ' -- ' (e.g. `// eslint-disable-next-line rule -- why`)." },
+        schema: [],
+      },
+      create(context) {
+        return {
+          Program() {
+            for (const comment of context.sourceCode.getAllComments()) {
+              const text = comment.value.trim();
+              if (/^eslint-disable(?:-next-line|-line)?(?:\s|$)/.test(text) && !/\s--\s*\S/.test(text)) {
+                context.report({ loc: comment.loc, messageId: 'bare' });
+              }
+            }
+          },
+        };
+      },
+    },
+  },
+};
+
 const MSG_PRISMA_VALUE =
   "Value imports from @prisma/client belong only in repositories (src/modules/**/repositories, src/core/**/repositories, src/common/repositories) or src/database. Use `import type { ... } from '@prisma/client'` elsewhere and go through a repository for data access.";
 
@@ -271,6 +301,13 @@ export default tseslint.config(
         },
       ],
     },
+  },
+
+  // Every eslint-disable says why (P21).
+  {
+    files: ['**/*.{ts,js,mjs,cjs}'],
+    plugins: { local: disableReasonPlugin },
+    rules: { 'local/require-disable-reason': 'error' },
   },
 
   // 8. Must be last: turns off stylistic rules that fight Prettier.

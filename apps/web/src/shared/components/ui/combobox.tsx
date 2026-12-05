@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useId, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent } from 'react';
-import { CheckIcon, ChevronDownIcon, SearchIcon } from '@/shared/components/ui/icons';
+import { CheckIcon, ChevronDownIcon } from '@/shared/components/ui/icons';
+import { PickerSearch } from '@/shared/components/ui/picker-search';
 import { controlClasses } from '@/shared/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/components/ui/popover';
 import { matchesSearch } from '@/shared/lib/search';
@@ -304,32 +305,25 @@ export function Combobox({
           searchRef.current?.focus();
         }}
       >
-        <div className="relative shrink-0">
-          <SearchIcon className="text-muted-foreground pointer-events-none absolute inset-y-0 start-3 my-auto size-4" />
-          <input
-            ref={searchRef}
-            type="search"
-            dir="auto"
-            autoComplete="off"
-            enterKeyHint="go"
-            aria-label={searchPlaceholder}
-            aria-controls={listId}
-            aria-autocomplete="list"
-            aria-activedescendant={activeOption ? optionId(activeOption.value) : undefined}
-            placeholder={searchPlaceholder}
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              server?.onQueryChange(e.target.value);
-              // A search highlights its first match.
-              setActiveValue(null);
-              revealChosen.current = false;
-              listRef.current?.scrollTo?.({ top: 0 });
-            }}
-            onKeyDown={onKeyDown}
-            className={cn(controlClasses, 'h-11 ps-9 text-start [&::-webkit-search-cancel-button]:appearance-none')}
-          />
-        </div>
+        <PickerSearch
+          ref={searchRef}
+          enterKeyHint="go"
+          aria-label={searchPlaceholder}
+          aria-controls={listId}
+          aria-autocomplete="list"
+          aria-activedescendant={activeOption ? optionId(activeOption.value) : undefined}
+          placeholder={searchPlaceholder}
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            server?.onQueryChange(e.target.value);
+            // A search highlights its first match.
+            setActiveValue(null);
+            revealChosen.current = false;
+            listRef.current?.scrollTo?.({ top: 0 });
+          }}
+          onKeyDown={onKeyDown}
+        />
         <ul
           ref={listRef}
           id={listId}

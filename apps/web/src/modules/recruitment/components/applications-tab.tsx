@@ -12,7 +12,6 @@ import {
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
-import { toast } from 'sonner';
 import { callApi } from '@/lib/callApi';
 import { useCan } from '@/core/auth';
 import { DataTable, type DataTableColumn } from '@/shared/components/data-table/data-table';
@@ -174,12 +173,10 @@ export function ApplicationsTab({ jobHref, applicationsHref, jobId, query, rows,
     if (selectingAll) return;
     setSelectingAll(true);
     try {
-      const res = await callApi(GET_SELECTABLE_APPLICATIONS(jobId, { stage: query.stage, search: query.search }), { showErrorToast: false });
-      if (res.unauthorized) return;
-      if (!res.success || !res.data) {
-        toast.error(t('recruitment.applications.bulk.selectAllFailed'));
-        return;
-      }
+      const res = await callApi(GET_SELECTABLE_APPLICATIONS(jobId, { stage: query.stage, search: query.search }), {
+        errorMessage: t('recruitment.applications.bulk.selectAllFailed'),
+      });
+      if (res.unauthorized || !res.success || !res.data) return;
       const { total, items } = res.data;
       setSelection({
         scope,
