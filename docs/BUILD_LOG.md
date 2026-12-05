@@ -1162,6 +1162,12 @@ phase live in `docs/build-log/`.
   test fails any `domain/` folder in another module. Rules D35 and M4 now enforced (101 of 204).
   Server-pickers guard (#441): review found `useMemo` with a block body slipped past the rule; sent
   back with small fixes.
+- 2026-12-06 — **#440 merged (no background work outside the job runner):** lint fails timers,
+  `process.nextTick`, schedulers and job-queue libraries outside `core/jobs`, and any promise left
+  running unawaited (even with `.catch`). It found three such spots: the PDF browser launch now
+  folds its crash watch into the promise callers await (same result); the error report and an
+  upload stream callback stay detached on purpose, with the reason written. D17 enforced; rules now
+  102 of 204 enforced. Open: where the error report's detached send should eventually live.
 ## Next up
 - **Price research (owner: later, 2026-12-05):** before setting the setup and recurring fees,
   check what school systems sold in Egypt charge and how (live listings and vendor pages, Arabic and
