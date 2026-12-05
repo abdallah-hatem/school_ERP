@@ -22,6 +22,7 @@ import { JobsService } from '../src/modules/recruitment/jobs/services/jobs.servi
 import { http, unique } from './helpers';
 import { createAppAsTestUser, giveRoles } from './helpers/as-test-user';
 import { deleteEmployees } from './helpers/employees';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /*
  * Interview rounds (owner, 2026-12-05; plan docs/plans/2026-12-05-interview-rounds.md) through the real
@@ -43,6 +44,9 @@ const TECHNICAL = SEEDED_INTERVIEW_TYPES[1].id;
 
 let phoneSeq = 0;
 const nextPhone = () => `0103${String(Date.now() % 10_000).padStart(4, '0')}${String(phoneSeq++ % 1000).padStart(3, '0')}`;
+
+// Outbox events, notifications, job runs and numbering counters the requests leave (row guard).
+cleanUpSideEffects();
 
 describe('Recruitment — interview rounds (e2e)', () => {
   let app: INestApplication;
@@ -256,6 +260,10 @@ describe('Recruitment — interview rounds (e2e)', () => {
     await db.user.deleteMany({ where: { id: { in: users } } });
     await db.role.deleteMany({ where: { id: { in: roles } } });
     await deleteEmployees(db, { where: { id: { in: employees } } });
+    // The structure this file made, once nothing points at it.
+    await db.jobTitle.deleteMany({ where: { id: jobTitleId } });
+    await db.department.deleteMany({ where: { id: departmentId } });
+    await db.stage.deleteMany({ where: { id: { in: [primary, kg] } } });
     await app.close();
   });
 

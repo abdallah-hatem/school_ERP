@@ -409,6 +409,8 @@ describe('Application page — ratings', () => {
     expect(rate).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: '5 stars' }));
     await waitFor(() => expect(rate).toHaveBeenCalledWith(application().id, 5));
+    // Clear is disabled while that save is in flight: wait for it to finish (a click before is ignored).
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Clear my rating' }) as HTMLButtonElement).disabled).toBe(false));
     await user.click(screen.getByRole('button', { name: 'Clear my rating' }));
     await waitFor(() => expect(rate).toHaveBeenLastCalledWith(application().id, null));
   });
