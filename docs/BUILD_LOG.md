@@ -1077,6 +1077,15 @@ phase live in `docs/build-log/`.
   `feature/job-other-stages`: "Also teaches in" on a job like on employees; stage heads of any of the
   job's stages see it and its applications; the careers site shows every stage; the employee made at
   hire gets them pre-filled; History records them.
+- 2026-12-05 — Owner asked to drop application ratings, then cancelled ("leave it dont remove it"):
+  the builder was stopped before committing anything; ratings stay.
+- 2026-12-05 — **Started: interview rounds** (owner: "start it"). Builder on `feature/interview-rounds`:
+  any number of rounds in the Interview stage, each with a type from a Settings list (HR, Technical,
+  Demo lesson, Principal…), date and time, place, interviewers, result and note; the old single
+  interview becomes one round. Also started: real HTTP tests for CV file access
+  (`test/cv-file-access-http`) — the access rule was only tested below the web layer.
+- 2026-12-05 — #412 (pointer cursor) green, in cold review; #414 (backend guards) back with the
+  builder to tighten loose checks after its cold review.
 ## Next up
 - The dashboard opens on "12 months" on a phone, but the demo script says a phone opens on 6 (seen 2026-12-04, predates #410): fix the default or the script.
 - Later (dry run 2026-12-04): quick stage moves stack toasts over the heading (worst on phone); a hired application's stage card still lists five greyed buttons; the careers form shows "KB" in Latin on Arabic; an applicant's email breaks mid-word on the phone card; the seed's lists step re-adds a seeded item the school renamed.
