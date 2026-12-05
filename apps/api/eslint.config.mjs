@@ -37,6 +37,21 @@ const MSG_PROCESS_ENV =
 const MSG_RAW_UNSAFE =
   'Unsafe raw SQL is banned: string-built queries are an injection risk. Use $queryRaw / $executeRaw with a tagged template (Prisma.sql) so values are parameterised.';
 
+/** D9: DatabaseService is a repository's (and database/'s) dependency only. */
+const serviceDbPattern = { group: ['**/database/database.service', '**/database.service'], message: MSG_SERVICE_DB };
+
+/** D9: the transaction host's client is the repositories' — every way of reaching it outside one. */
+const serviceDbSyntax = [
+  // this.txHost.tx / txHost.tx
+  "MemberExpression[property.name='tx'][object.property.name='txHost']",
+  "MemberExpression[property.name='tx'][object.name='txHost']",
+  // const { tx } = this.txHost / = txHost
+  "VariableDeclarator[init.property.name='txHost'] > ObjectPattern > Property[key.name='tx']",
+  "VariableDeclarator[init.name='txHost'] > ObjectPattern > Property[key.name='tx']",
+  // A repository's `get db()` (the client of the current transaction), copied into a service.
+  "MethodDefinition[kind='get'][key.name='db']",
+].map((selector) => ({ selector, message: MSG_SERVICE_DB }));
+
 const prismaValueImportBan = {
   name: '@prisma/client',
   allowTypeImports: true,
@@ -144,16 +159,10 @@ export default tseslint.config(
         'error',
         {
           paths: [prismaValueImportBan, ...processEnvImportBans],
-          patterns: [{ group: ['**/database/database.service', '**/database.service'], message: MSG_SERVICE_DB }],
+          patterns: [serviceDbPattern],
         },
       ],
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector: "MemberExpression[property.name='tx'][object.type='MemberExpression'][object.property.name='txHost']",
-          message: MSG_SERVICE_DB,
-        },
-      ],
+      'no-restricted-syntax': ['error', ...serviceDbSyntax],
     },
   },
 
@@ -177,6 +186,21 @@ export default tseslint.config(
     rules: {
       '@typescript-eslint/no-restricted-imports': ['error', { paths: [prismaValueImportBan] }],
       'no-restricted-properties': ['error', ...rawUnsafeBans],
+    },
+  },
+  // 3./4. replace the import rule's options, so the zones outside repositories and database/ get
+  // D9's DatabaseService ban back: the exception filter may import Prisma's error classes, config
+  // may read process.env — neither may query.
+  {
+    files: ['src/common/filters/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': ['error', { paths: [...processEnvImportBans], patterns: [serviceDbPattern] }],
+    },
+  },
+  {
+    files: ['src/config/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': ['error', { paths: [prismaValueImportBan], patterns: [serviceDbPattern] }],
     },
   },
   // prisma/ (seed scripts) may do both.

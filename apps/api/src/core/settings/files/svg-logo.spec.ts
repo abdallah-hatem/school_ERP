@@ -133,6 +133,15 @@ describe('LegacySvgLogos (a logo stored as SVG before conversion)', () => {
     await expect(logos.png('logo', 'bad.svg')).rejects.toMatchObject({ status: 404 });
   });
 
+  it('an undrawable SVG is drawn once: later requests answer 404 without reading or drawing it again', async () => {
+    const { logos, files } = make({ 'bad.svg': Buffer.from('<svg/>') });
+    await expect(logos.png('logo', 'bad.svg')).rejects.toMatchObject({ status: 404 });
+    const reads = files.read.mock.calls.filter(([, name]) => name === 'bad.svg').length;
+    await expect(logos.png('logo', 'bad.svg')).rejects.toMatchObject({ status: 404 });
+    expect(files.read.mock.calls.filter(([, name]) => name === 'bad.svg')).toHaveLength(reads);
+    expect(files.save).not.toHaveBeenCalled();
+  });
+
   it('names the kept PNG after the SVG', () => {
     expect(legacySvgPngName('logo-6f1c.svg')).toBe('logo-6f1c-svg.png');
   });

@@ -73,6 +73,66 @@ export function handlerSource(file: string, className: string, methodName: strin
   return { returnType: '', body: '' };
 }
 
+/** What the type checker knows about one handler. */
+export interface HandlerTypes {
+  /** What it really returns (Promise unwrapped): the declared type, else the inferred one. */
+  returns: string;
+  /** The entity ids it takes in its body or query: `body.employeeId`, `query.contractIds`. */
+  idInputs: string[];
+}
+
+const ID_NAME = /^\w*Ids?$/;
+
+/**
+ * Each handler of `files`, by `Class.method`, as the type checker sees it — what it returns (a
+ * service call's `StreamableFile` included, declared or not) and the ids its `@Body` / `@Query`
+ * carry (a DTO's `…Id` / `…Ids` properties, or a named `@Query('employeeId')`). One program over the
+ * files and what they import.
+ */
+export function handlerTypes(files: string[], tsconfig: string): Map<string, HandlerTypes> {
+  const config = ts.readConfigFile(tsconfig, (path) => ts.sys.readFile(path));
+  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, join(tsconfig, '..'));
+  const program = ts.createProgram(files, { ...parsed.options, noEmit: true, incremental: false });
+  const checker = program.getTypeChecker();
+  const out = new Map<string, HandlerTypes>();
+  for (const file of files) {
+    const source = program.getSourceFile(file);
+    if (!source) continue;
+    for (const node of source.statements) {
+      if (!ts.isClassDeclaration(node) || !node.name) continue;
+      for (const member of node.members) {
+        if (!ts.isMethodDeclaration(member) || !ts.isIdentifier(member.name)) continue;
+        const signature = checker.getSignatureFromDeclaration(member);
+        if (!signature) continue;
+        const returned = checker.getReturnTypeOfSignature(signature);
+        const awaited = checker.getAwaitedType(returned) ?? returned;
+        const idInputs: string[] = [];
+        for (const param of member.parameters) {
+          for (const decorator of ts.getDecorators(param) ?? []) {
+            const call = decorator.expression;
+            if (!ts.isCallExpression(call) || !ts.isIdentifier(call.expression)) continue;
+            const where = call.expression.text === 'Body' ? 'body' : call.expression.text === 'Query' ? 'query' : null;
+            if (!where) continue;
+            const named = call.arguments[0];
+            if (named && ts.isStringLiteral(named)) {
+              if (ID_NAME.test(named.text)) idInputs.push(`${where}.${named.text}`);
+              continue;
+            }
+            for (const prop of checker.getTypeAtLocation(param).getProperties()) {
+              if (ID_NAME.test(prop.name)) idInputs.push(`${where}.${prop.name}`);
+            }
+          }
+        }
+        out.set(`${node.name.text}.${member.name.text}`, {
+          returns: checker.typeToString(awaited, undefined, ts.TypeFormatFlags.NoTruncation),
+          idInputs,
+        });
+      }
+    }
+  }
+  return out;
+}
+
 /** Every route handler (any HTTP method) of the given controllers. */
 export function routeHandlers(controllers: ControllerClass[]): RouteHandler[] {
   const out: RouteHandler[] = [];

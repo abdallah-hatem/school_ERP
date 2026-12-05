@@ -56,9 +56,12 @@ function repo({ base = {}, change = {} } = {}) {
   return root;
 }
 
-function check(root, { head = 'feature/x', into = 'dev' } = {}) {
-  const env = { ...process.env, PR_RULES_ROOT: root, PR_RULES_BASE: 'base', PR_RULES_HEAD_REF: head, PR_RULES_BASE_REF: into };
-  for (const name of ['GITHUB_ACTIONS', 'GITHUB_HEAD_REF', 'GITHUB_BASE_REF', 'GITHUB_EVENT_NAME']) delete env[name];
+function check(root, { head = 'feature/x', into = 'dev', headRepo, base = 'base', ci = false } = {}) {
+  const env = { ...process.env, PR_RULES_ROOT: root, PR_RULES_HEAD_REF: head, PR_RULES_BASE_REF: into };
+  for (const name of ['GITHUB_ACTIONS', 'GITHUB_HEAD_REF', 'GITHUB_BASE_REF', 'GITHUB_EVENT_NAME', 'GITHUB_EVENT_PATH', 'GITHUB_REPOSITORY']) delete env[name];
+  if (base) env.PR_RULES_BASE = base;
+  if (headRepo !== undefined) Object.assign(env, { PR_RULES_HEAD_REPO: headRepo, PR_RULES_REPO: 'school/erp' });
+  if (ci) env.GITHUB_ACTIONS = 'true';
   const run = spawnSync('node', [script], { env, encoding: 'utf8' });
   rmSync(root, { recursive: true, force: true });
   return { code: run.status, out: run.stdout + run.stderr };
@@ -181,4 +184,17 @@ test('P11 — into testing only from dev, into production only from testing', ()
   const hotfix = check(repo(), { head: 'fix/urgent', into: 'testing' });
   assert.equal(hotfix.code, 1, hotfix.out);
   assert.match(hotfix.out, /P11: a PR into testing comes only from dev/);
+});
+
+test('P11 — a promotion PR from another repository’s dev fails, from ours passes', () => {
+  assert.equal(check(repo(), { head: 'dev', into: 'testing', headRepo: 'school/erp' }).code, 0);
+  const fork = check(repo(), { head: 'dev', into: 'testing', headRepo: 'someone/erp' });
+  assert.equal(fork.code, 1, fork.out);
+  assert.match(fork.out, /P11: a PR into testing comes only from this repository's dev — this one is from "someone\/erp"/);
+});
+
+test('no base on CI (HEAD is not a merge commit) fails loudly instead of skipping the diff checks', () => {
+  const r = check(repo({ change: { 'docs/BUILD_LOG.md': '# Build log\n- x\n' } }), { base: null, ci: true });
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /no base to compare with for dev: on CI HEAD must be a merge commit/);
 });

@@ -25,7 +25,11 @@
 //   PR_RULES_BASE      the base commit, used as-is (default: as above)
 //   PR_RULES_HEAD_REF  the PR's branch (default: GITHUB_HEAD_REF, else the current branch)
 //   PR_RULES_BASE_REF  the branch the PR goes into (default: GITHUB_BASE_REF, else dev)
+//   PR_RULES_HEAD_REPO the PR's head repository, owner/name (default: the event's
+//                      pull_request.head.repo.full_name); PR_RULES_REPO this repository (default:
+//                      GITHUB_REPOSITORY). P11 needs both equal: a fork's `dev` isn't ours.
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -49,12 +53,24 @@ const headRef = process.env.PR_RULES_HEAD_REF ?? (process.env.GITHUB_HEAD_REF ||
 const baseRef = process.env.PR_RULES_BASE_REF ?? (process.env.GITHUB_BASE_REF || 'dev');
 const isPr = process.env.PR_RULES_HEAD_REF !== undefined || Boolean(process.env.GITHUB_HEAD_REF) || !onCi;
 
+function eventHeadRepo() {
+  try {
+    return JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH ?? '', 'utf8'))?.pull_request?.head?.repo?.full_name ?? null;
+  } catch {
+    return null; // not reported: no event file (a local run) — the head repo is then unknown
+  }
+}
+const headRepo = process.env.PR_RULES_HEAD_REPO ?? (onCi ? eventHeadRepo() : null);
+const thisRepo = process.env.PR_RULES_REPO ?? process.env.GITHUB_REPOSITORY ?? null;
+
 function findBase() {
   if (process.env.PR_RULES_BASE) return git('rev-parse', '--verify', `${process.env.PR_RULES_BASE}^{commit}`);
   if (onCi) {
+    // A PR's checkout and a push to dev (only ever a PR's merge) are both merge commits: the first
+    // parent is the base. Anything else on CI is a push nobody should make — refuse it, don't guess.
     const parents = lines(git('rev-list', '--parents', '-n', '1', 'HEAD')?.replace(/ /g, '\n'));
     if (parents.length === 3) return parents[1];
-    git('fetch', '-q', '--depth=50', 'origin', baseRef);
+    return null;
   } else {
     git('fetch', '-q', 'origin', baseRef);
   }
@@ -68,7 +84,12 @@ const notes = [];
 // ── P11: promotion source ─────────────────────────────────────────────────────────────────────────
 if (isPr && baseRef in PROMOTION_FROM) {
   const from = PROMOTION_FROM[baseRef];
-  if (headRef !== from) {
+  if ((onCi || process.env.PR_RULES_HEAD_REPO !== undefined) && headRepo !== thisRepo) {
+    fail(
+      `P11: a PR into ${baseRef} comes only from this repository's ${from} — this one is from "${headRepo ?? 'an unknown repository'}"`,
+      'promotion is one way inside this repository: dev → testing → production',
+    );
+  } else if (headRef !== from) {
     fail(
       `P11: a PR into ${baseRef} comes only from ${from} — this one is from "${headRef}"`,
       `promotion is one way: dev → testing → production; a fix goes through dev (CONVENTIONS → Branches, Hotfixes)`,
@@ -97,7 +118,10 @@ for (const [ts, dirs] of byStamp) {
 // ── against the base ──────────────────────────────────────────────────────────────────────────────
 const base = findBase();
 if (!base) {
-  notes.push(`no base found for ${baseRef} — the diff checks (D24, D26 order, P8, P9) were skipped`);
+  fail(
+    `no base to compare with for ${baseRef}: on CI HEAD must be a merge commit (a PR's checkout or dev's merge of one); locally origin/${baseRef} must be fetchable`,
+    'the diff checks (D24, D26 order, P8, P9) can’t run without it — a direct push to dev is not allowed (CONVENTIONS → Branches)',
+  );
 } else {
   const changes = lines(git('diff', '--name-status', '--no-renames', base, 'HEAD')).map((line) => {
     const [status, path] = line.split('\t');

@@ -74,17 +74,25 @@ export async function logoForStorage(upload: {
  */
 @Injectable()
 export class LegacySvgLogos {
+  /** SVGs that couldn't be drawn, so a public request doesn't redraw them each time (names are per upload). */
+  private readonly undrawable = new Set<string>();
+
   constructor(private readonly files: FileStorageService) {}
 
   async png(folder: string, svgName: string): Promise<StreamableFile> {
     const pngName = legacySvgPngName(svgName);
     let png = await this.files.read(folder, pngName);
     if (!png) {
+      const key = `${folder}/${svgName}`;
+      if (this.undrawable.has(key)) throw new NotFoundException();
       const svg = await this.files.read(folder, svgName);
       if (!svg) throw new NotFoundException();
       // not reported: an SVG that can't be drawn (a broken upload) answers 404, like a missing logo.
       png = await svgToPng(svg).catch(() => null);
-      if (!png) throw new NotFoundException();
+      if (!png) {
+        this.undrawable.add(key);
+        throw new NotFoundException();
+      }
       await this.files.save(folder, pngName, png);
     }
     return new StreamableFile(png, { type: 'image/png', length: png.length });

@@ -669,6 +669,63 @@ describe('Contracts (e2e)', () => {
       await as(stageHead, () => http(app).post(`/hr/contracts/${c.id}/end`).send({ reason: 'OTHER', endsOn: `${YEAR}-12-31`, note: 'x' }).expect(403));
     });
 
+    // isolation: GET /hr/contracts, POST /hr/contracts/renew, POST /hr/contracts/deactivate, POST /hr/employees/:id/contracts, POST /hr/contracts/:id/not-renewed, POST /hr/contracts/:id/not-renewed/undo, POST /hr/contracts/:id/cancel, POST /hr/contracts/:id/notice/withdraw, POST /hr/contracts/:id/early-termination, POST /hr/contracts/:id/early-termination/approve, POST /hr/contracts/:id/early-termination/reject, POST /hr/contracts/:id/end, POST /hr/contracts/:id/files, POST /hr/contracts/:id/signed-copy, POST /hr/contracts/:id/signed-copy/:fileId/remove
+    it('S17 — manage for the whole school but view for one stage: every write on another stage’s contract is 404 (like a missing one); nothing changes', async () => {
+      const role = await db.role.create({
+        data: {
+          key: unique('stage_contract_manager'),
+          nameEn: unique('Stage contracts'),
+          nameAr: unique('عقود المرحلة'),
+          permissions: {
+            create: [
+              { permissionKey: 'hr.contracts.view', scope: 'own_stage' },
+              { permissionKey: 'hr.contracts.manage', scope: 'all' },
+              { permissionKey: 'hr.employees.view', scope: 'own_stage' },
+              { permissionKey: 'hr.employees.change_status', scope: 'own_stage' },
+            ],
+          },
+        },
+        select: { id: true, key: true },
+      });
+      const head = await employee({ stageId: stageA });
+      const inA = await employee({ stageId: stageA });
+      const inB = await employee({ stageId: stageB });
+      const cA = await currentOf(inA);
+      const cB = await currentOf(inB);
+      const manager = await newUser('Stage contracts', [role.key], head);
+      const before = await db.employeeContract.findUniqueOrThrow({ where: { id: cB.id } });
+      try {
+        await as(manager, async () => {
+          // Positive control: the same manager reaches their own stage's contract through the same
+          // check, so each 404 below is the row hidden, not a role that never got past the guard.
+          await http(app).get(`/hr/contracts/${cA.id}/print-templates`).expect(200);
+          await http(app).get(`/hr/employees/${inA}/contracts`).expect(200);
+          await http(app).post('/hr/contracts/renew').send({ contractIds: [cB.id] }).expect(404);
+          await http(app).post('/hr/contracts/deactivate').send({ contractIds: [cB.id] }).expect(404);
+          await http(app).post(`/hr/employees/${inB}/contracts`).send({ startsOn: `${YEAR + 1}-06-01` }).expect(404);
+          await http(app).post(`/hr/contracts/${cB.id}/not-renewed`).send({ by: 'SCHOOL' }).expect(404);
+          await http(app).post(`/hr/contracts/${cB.id}/not-renewed/undo`).send({ reason: 'x' }).expect(404);
+          await http(app).post(`/hr/contracts/${cB.id}/cancel`).send({ reason: 'x' }).expect(404);
+          await http(app).post(`/hr/contracts/${cB.id}/notice/withdraw`).send({ reason: 'x' }).expect(404);
+          await http(app).post(`/hr/contracts/${cB.id}/early-termination`).send({ requestedOn: `${YEAR}-06-01` }).expect(404);
+          await http(app).post(`/hr/contracts/${cB.id}/early-termination/approve`).expect(404);
+          await http(app).post(`/hr/contracts/${cB.id}/early-termination/reject`).send({ reason: 'x' }).expect(404);
+          await http(app).post(`/hr/contracts/${cB.id}/end`).send({ reason: 'OTHER', endsOn: `${YEAR}-12-31`, note: 'x' }).expect(404);
+          await http(app).post(`/hr/contracts/${cB.id}/files`).attach('file', PDF, { filename: 'letter.pdf', contentType: 'application/pdf' }).expect(404);
+          await http(app).post(`/hr/contracts/${cB.id}/signed-copy`).attach('file', PDF, { filename: 'page.pdf', contentType: 'application/pdf' }).expect(404);
+          await http(app).post(`/hr/contracts/${cB.id}/signed-copy/${cB.id}/remove`).send({ reason: 'x' }).expect(404);
+          // The year's list filtered to stage B: none of it.
+          const page = (await http(app).get('/hr/contracts').query({ year: YEAR, stageId: stageB, limit: 100 }).expect(200)).body.data as ContractsPage;
+          expect(page.items.map((i) => i.employee.id)).not.toContain(inB);
+        });
+        expect(await db.employeeContract.findUniqueOrThrow({ where: { id: cB.id } })).toEqual(before);
+        expect(await contractsOf(inB)).toHaveLength(1);
+      } finally {
+        await db.userRoleAssignment.deleteMany({ where: { roleId: role.id } });
+        await db.role.delete({ where: { id: role.id } });
+      }
+    });
+
     it('the HR officer views but doesn’t manage; the accountant sees nothing', async () => {
       const officer = await newUser('Officer', ['hr_officer']);
       const accountant = await newUser('Accountant', ['accountant']);

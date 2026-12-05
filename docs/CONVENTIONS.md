@@ -66,7 +66,10 @@ Code moves one way: **`dev` → `testing` → `production`**. Each branch deploy
   Nobody pushes straight to `dev`, `testing` or `production`, and they can't be force-pushed or
   deleted.
 - **Guard (P11):** `pnpm pr:check` (`scripts/check-pr-rules.mjs`, in the required CI checks job)
-  fails a PR into `testing` that isn't from `dev`, and one into `production` that isn't from `testing`.
+  fails a PR into `testing` that isn't from this repository's `dev` (a fork's `dev` fails too), and
+  one into `production` that isn't from this repository's `testing`. It also fails, rather than
+  skipping, when it has nothing to compare with: on CI the checkout must be a merge commit (a PR's,
+  or `dev`'s merge of one).
 
 ## Before opening a PR
 
@@ -233,8 +236,9 @@ Transactions and the audit log). For a new write endpoint:
    Call it on the no-change path too (it writes nothing then).
 4. Tests: the entry exists with the right action, record, actor and changed fields; a rolled-back
    change leaves none. **Guard (A5):** `audit-coverage.spec.ts` (`apps/api/src/core/audit/`) fails
-   CI when an action an `@Audited` handler names appears quoted in no API e2e spec — so every
-   endpoint's entry is exercised before production does it.
+   CI when no API e2e spec asserts an action an `@Audited` handler names was recorded — the action
+   string inside an `expect(…)` chain, an `…OrThrow` lookup, or a variable such a chain uses
+   (`common/testing/audit-assertions.ts`); a mention elsewhere doesn't count.
 
 A write that is deliberately not recorded (e.g. a token refresh) gets `@NotAudited('<why>')`. A
 handler with neither fails the controller scan in CI.
@@ -295,10 +299,12 @@ The API refuses anything undeclared (403) and CI fails on it (`docs/ARCHITECTURE
   account or user, with only a high per-IP ceiling. New limits are env values with their defaults
   in `env.validation.ts`, `.env.example` and the Security table. **Guard (S11):**
   `rate-limit-coverage.spec.ts` (`apps/api/src/common/rate-limit/`) fails CI on a route without
-  `@RateLimit` whose path names a sign-in or password, that takes a file (a file interceptor or
-  `@UploadedFile`), or that answers with a file (`StreamableFile`, `xlsxFile`); sign-in and password
-  routes must use the `auth` bucket. Its `NOT_EXPORTS` list (file reads that aren't exports) gives a
-  reason per entry.
+  `@RateLimit` whose path names a sign-in or password, that is `@Public` in an auth controller (an
+  OTP, a reset or a magic link added later included), that takes a file (a file interceptor or
+  `@UploadedFile`), or that answers with a file — what it really returns, per the type checker (a
+  service's `StreamableFile` too), a body building one, or a `Content-Disposition` header; sign-in and
+  password routes must use the `auth` bucket. Its `NOT_EXPORTS` list (file reads that aren't
+  exports) gives a reason per entry.
 
 ## Errors: bugs reach error tracking (owner, 2026-12-01)
 
@@ -310,9 +316,12 @@ Every new feature and module follows these; the how is in `docs/ERROR_TRACKING.m
 - **Don't swallow errors.** A `catch` that logs and carries on calls `reportError`
   (`common/error-tracking`) or re-throws. A catch-all that hides failures is a review finding.
   **Guard (D30):** the lint rule `local/no-swallowed-errors` (`apps/api/eslint-rules/`) fails a
-  `catch` or `.catch(…)` that neither throws nor calls `report…Error` / `rethrow…`, unless it says
-  why with a `// not reported: <reason>` comment inside it or on the line above (an expected miss, a
-  best-effort cleanup, a failure collected and thrown later).
+  `catch`, `.catch(…)` or `.then(…, onRejected)` unless **every path** through it throws (or returns
+  `Promise.reject`), or calls `reportError` / `reportRequestError` imported from
+  `common/error-tracking` (or a function of the same file whose every path throws) — or it says why
+  with a `// not reported: <reason>` comment inside it or on the line above (an expected miss, a
+  best-effort cleanup, a failure collected and thrown later). `if (expected) return x; throw e;` needs
+  that comment: it carries on for the expected case.
 - **Background work runs through the job runner (`core/jobs`) or the outbox**, never a bare
   `setInterval`, a timer or a fire-and-forget promise, so its failures are recorded and reported.
 - **Error messages carry ids and codes, never names or values:** "employee <id>", not their name.
@@ -463,20 +472,28 @@ What reviewers check — **the plan first** (Plans above), then the code:
    another module's repository. **Guards (D9–D11, module order):** `pnpm deps:check`
    (`.dependency-cruiser.cjs`) fails an import that goes up the module order — core ← hr ← academics
    ← students ← the rest ← accounting — in the API and the web app; the API lint fails a service (or
-   anything outside `database/`, repositories and controllers) that imports `DatabaseService` or uses
-   `txHost.tx`; `module-rules.spec.ts` (`apps/api/src/`) fails a module that exports a repository
-   (from its `@Module` or `index.ts`), and a Prisma write (`.<model>.create/update/upsert/delete…`, or
-   raw `INSERT INTO` / `UPDATE` / `DELETE FROM`) on a table another module owns (owners: the
-   `// ── <owner>` sections of `schema.prisma`). Shared counters go through
-   `common/repositories/counters.ts`.
+   anything outside `database/`, repositories and controllers, the exception filter and config
+   included) that imports `DatabaseService` or reaches the transaction client (`txHost.tx`,
+   `const { tx } = this.txHost`, a `get db()`); `module-rules.spec.ts` (`apps/api/src/`) fails a
+   module that exports a repository (from its `@Module` or `index.ts`), and a Prisma write
+   (`.<model>.create/update/upsert/delete…`, a nested `<relation>: { create|update|delete… }`, a
+   `BaseRepository` of the model, or raw `INSERT INTO` / `UPDATE` / `DELETE FROM`) on a table another
+   module owns (owners: the `// ── <owner>` sections of `schema.prisma`). Code outside every module
+   writes nothing, except the helpers its `SHARED_WRITERS` names with a reason — today only
+   `common/repositories/counters.ts`, the shared counters.
 3. Reuse: nothing written twice.
 4. Permissions enforced on the backend, not just hidden in the UI.
 5. Edge cases tested, including a cross-user/permission test for id endpoints. **Guard (S17):**
-   `id-isolation.spec.ts` (`apps/api/src/core/permissions/`) lists every route with an id in its path
-   whose permission is row-scoped (own_stage / own_team / self) or that is `@SignedIn`, and fails CI
-   unless an API e2e spec that calls it carries `// isolation: <METHOD /path>` above the test proving
-   another user or stage can't reach it. Whole-school permissions (the guard decides), `@Public` and
-   `@ServiceKey` routes are out of it.
+   `id-isolation.spec.ts` (`apps/api/src/core/permissions/`) lists every route that takes an id — in
+   its path, or an employee, manager, contract, job, application or stage id in its body or query —
+   whose permission is row-scoped (own_stage / own_team / self), whose service narrows a whole-school
+   key to a scoped one (`SCOPED_IN_SERVICE`: `hr.contracts.manage`, `core.audit.view`), or that is
+   `@SignedIn`. Each needs `// isolation: <METHOD /path>` above a test in an API e2e spec that makes
+   that request — the whole path — and asserts `.expect(404)` for an id in the path (a 403 may be the
+   guard refusing a mistyped role, never reaching the row; add a positive control: the same user
+   reaching their own row) or the answer's status for an id in the body or query, then checks the
+   rows. `OPEN_CONTAINERS` names the rare path-id route whose row is the whole school's, with a
+   reason. Whole-school permissions (the guard decides), `@Public` and `@ServiceKey` routes are out.
 6. i18n and RTL: both languages, logical classes, nothing hardcoded.
 7. Shared building blocks, not hand-rolled copies: money and number inputs go through `MoneyField` /
    `MoneyInput` / `GroupedNumberInput`, tables through `DataTable`, search through `SearchInput`.

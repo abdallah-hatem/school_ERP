@@ -1,5 +1,6 @@
 import { HrEvent } from '@school-erp/shared';
 import type { ClsService } from 'nestjs-cls';
+import { reportError } from '../../common/error-tracking';
 import type { AfterCommit } from '../../database/transactions';
 import { EventListeners } from './event-listeners';
 import { OutboxDelivery } from './outbox-delivery.service';
@@ -12,6 +13,12 @@ import {
   RETRY_DELAYS_MS,
 } from './outbox.pure';
 import type { ClaimedDelivery, OutboxRepository } from './repositories/outbox.repository';
+
+jest.mock('../../common/error-tracking', () => ({
+  ...jest.requireActual<object>('../../common/error-tracking'),
+  reportError: jest.fn(),
+}));
+const reported = jest.mocked(reportError);
 
 const NOW = new Date('2026-11-18T10:00:00.000Z');
 const SECOND = 1000;
@@ -258,5 +265,28 @@ describe('OutboxDelivery passes', () => {
     const { service, repository } = makeDelivery();
     repository.claim.mockRejectedValueOnce(new Error('connection refused'));
     await expect(service.deliverDue(() => NOW)).resolves.toEqual({ delivered: 0, failed: 0 });
+  });
+
+  it('an outage is reported once (OUTBOX_CLAIM_FAILED), not on every pass; after a claim works, the next outage is reported again', async () => {
+    const { service, repository } = makeDelivery();
+    reported.mockClear();
+    const claimFailed = () => reported.mock.calls.filter(([, r]) => r.tags.error_code === 'OUTBOX_CLAIM_FAILED').length;
+    repository.claim.mockRejectedValueOnce(new Error('down')).mockRejectedValueOnce(new Error('down'));
+    await service.deliverDue(() => NOW);
+    await service.nudge('e1', () => NOW);
+    expect(claimFailed()).toBe(1);
+    await service.deliverDue(() => NOW); // the database is back
+    repository.claim.mockRejectedValueOnce(new Error('down again'));
+    await service.deliverDue(() => NOW);
+    expect(claimFailed()).toBe(2);
+  });
+
+  it('a nudge started after the commit that fails anyway (a bug: nudge never throws) is reported', async () => {
+    const { service } = makeDelivery();
+    reported.mockClear();
+    jest.spyOn(service, 'nudge').mockRejectedValueOnce(new Error('boom'));
+    service.nudgeSoon('e9');
+    await service.idle();
+    expect(reported).toHaveBeenCalledWith(expect.any(Error), { tags: { error_code: 'OUTBOX_NUDGE_FAILED', event_id: 'e9' } });
   });
 });

@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { assertedActions } from '../../common/testing/audit-assertions';
 import { appControllers, routeHandlers } from '../../common/testing/controller-scan';
 import { auditDeclarationOf } from './decorators/audited.decorator';
 
@@ -8,8 +9,10 @@ import { auditDeclarationOf } from './decorators/audited.decorator';
  * `audit.record()` for its action. `AuditedInterceptor` refuses one that doesn't
  * (`AUDIT_NOT_RECORDED`) — but only when something calls it, so an endpoint no test calls would
  * first fail in production. This scan fails CI when an action an `@Audited` handler names (and every
- * alternative it names) appears in no API e2e spec (`test/*.e2e-spec.ts`) as a quoted string — the
- * spec that calls the endpoint and checks its entry. No allow-list: write the test.
+ * alternative it names) is asserted as recorded by no API e2e spec (`test/*.e2e-spec.ts`): the action
+ * string must sit in an `expect(…)` chain, an `…OrThrow` lookup, or a variable such a chain uses
+ * (`common/testing/audit-assertions.ts`) — a mention elsewhere doesn't count. No allow-list: write
+ * the test.
  */
 
 const SRC = join(__dirname, '..', '..');
@@ -26,10 +29,11 @@ function auditedActions(): Map<string, string[]> {
   return out;
 }
 
-/** The actions of `actions` that no text of `specs` quotes. */
+/** The actions of `actions` that no spec of `specs` asserts were recorded. */
 export function untestedActions(actions: Iterable<string>, specs: string[]): string[] {
-  const text = specs.join('\n');
-  return [...actions].filter((a) => !["'", '"', '`'].some((q) => text.includes(`${q}${a}${q}`))).sort();
+  const all = new Set(actions);
+  const asserted = new Set(specs.flatMap((text) => [...assertedActions(text, all)]));
+  return [...all].filter((a) => !asserted.has(a)).sort();
 }
 
 describe('every @Audited action is exercised by an API e2e spec (A5)', () => {
@@ -48,15 +52,21 @@ describe('every @Audited action is exercised by an API e2e spec (A5)', () => {
     expect(missing).toEqual([]);
   });
 
-  it('the scan itself: a quoted action counts, a longer key or an unquoted mention does not', () => {
+  it('the scan itself: an asserted action counts; a mention, a request or an unchecked lookup does not', () => {
     const specsText = [
-      "expect(entry.action).toBe('hr.employee.update');",
-      'const a = "core.role.create";',
-      "await entries('hr.contract.end_early');",
-      '// hr.contract.cancel is checked elsewhere',
+      "expect(entry.action).toBe('a.asserted');",
+      "expect(await entries(id, 'a.counted')).toHaveLength(1);",
+      "await db.auditEntry.findFirstOrThrow({ where: { action: 'a.or_throw' } });",
+      "const [made] = await entries('a.destructured');\nexpect(made).toMatchObject({ actorId });",
+      "const expected = ['a.listed'];\nexpect(actions).toEqual(expected);",
+      // Not checks:
+      "const unused = 'a.unused';",
+      "await entries('a.unchecked');",
+      "await http(app).post('/x').send({ note: 'a.in_body' });",
+      '// a.commented is checked elsewhere',
+      "expect(entry.action).toBe('a.longer_key');",
     ];
-    expect(
-      untestedActions(['hr.employee.update', 'core.role.create', 'hr.contract.end', 'hr.contract.cancel'], specsText),
-    ).toEqual(['hr.contract.cancel', 'hr.contract.end']);
+    const all = ['a.asserted', 'a.counted', 'a.or_throw', 'a.destructured', 'a.listed', 'a.unused', 'a.unchecked', 'a.in_body', 'a.commented', 'a.longer'];
+    expect(untestedActions(all, specsText)).toEqual(['a.commented', 'a.in_body', 'a.longer', 'a.unchecked', 'a.unused']);
   });
 });

@@ -132,6 +132,9 @@ describe('file access follows the record (e2e)', () => {
     expect(await status(session.stageHead, photo.inA)).toBe(200);
     expect(await status(session.stageHead, photo.inA2)).toBe(200);
     expect(await status(session.stageHead, photo.inB)).toBe(404);
+    // The same, spelled out as the route (the S17 scan reads the request).
+    const [, , folder, name] = photo.inB.split('/');
+    await http(app).get(`/files/${folder}/${name}`).set(ANONYMOUS_HEADER, '1').set('Cookie', session.stageHead).expect(404);
     const res = await as(session.stageHead, photo.inA2);
     expect(res.headers).toMatchObject({ 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff', 'content-type': 'image/png' });
     expect(res.headers['content-security-policy']).toContain("default-src 'none'");

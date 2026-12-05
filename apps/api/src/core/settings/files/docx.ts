@@ -298,6 +298,7 @@ export function docxVerdict(buffer: Buffer): DocxVerdict {
   try {
     return verdictOf(buffer);
   } catch (e) {
+    // not reported: a refused or damaged file is the verdict, not a bug; anything else is re-thrown.
     if (e instanceof Refused) return e.verdict;
     // A read past the buffer's end: a damaged archive.
     if (e instanceof RangeError) return 'not_zip';

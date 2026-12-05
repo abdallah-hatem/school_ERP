@@ -851,8 +851,8 @@ describe('Recruitment applications — the pipeline (e2e)', () => {
       await as(who.sami, () => get(k).expect(404));
     });
 
-    // isolation: GET /recruitment/applications/:id, POST /recruitment/applications/:id/move, POST /recruitment/applications/:id/reject, POST /recruitment/applications/:id/withdraw, POST /recruitment/applications/:id/reopen, POST /recruitment/applications/:id/notes, PUT /recruitment/applications/:id/rating, POST /recruitment/applications/:id/delete-now, GET /recruitment/jobs/:id/applications, POST /recruitment/jobs/:id/applications/reject, GET /recruitment/jobs/:id/applications/selectable, POST /recruitment/jobs/:id/applications/reject-remaining
-    it('S17 — a Primary-scoped recruiter (view, manage, review) reaches none of a KG application by its id or its job’s: every endpoint refuses, nothing changes', async () => {
+    // isolation: GET /recruitment/applications, GET /recruitment/applications/:id, POST /recruitment/applications/:id/move, POST /recruitment/applications/:id/reject, POST /recruitment/applications/:id/withdraw, POST /recruitment/applications/:id/reopen, POST /recruitment/applications/:id/notes, PUT /recruitment/applications/:id/rating, POST /recruitment/applications/:id/delete-now, GET /recruitment/jobs/:id/applications, POST /recruitment/jobs/:id/applications/reject, GET /recruitment/jobs/:id/applications/selectable, POST /recruitment/jobs/:id/applications/reject-remaining
+    it('S17 — a Primary-scoped recruiter (view, manage, review) reaches none of a KG application by its id or its job’s (404, like a missing row); nothing changes', async () => {
       const role = await db.role.create({
         data: {
           key: unique('custom_e2e_primary_recruiter'),
@@ -876,22 +876,30 @@ describe('Recruitment applications — the pipeline (e2e)', () => {
       const k = await apply(kJob);
       const pJob = await openJob(primary);
       const p = await apply(pJob);
-      const refused = (res: { status: number }) => expect([403, 404]).toContain(res.status);
       await as(recruiter, async () => {
-        refused(await get(k));
-        refused(await move(k, 'NEW', 'SHORTLISTED'));
-        refused(await reject(k, 'NEW'));
-        refused(await withdraw(k, 'NEW'));
-        refused(await reopen(k, 'REJECTED'));
-        refused(await http(app).post(`/recruitment/applications/${k}/notes`).send({ text: 'x' }));
-        refused(await http(app).put(`/recruitment/applications/${k}/rating`).send({ stars: 3 }));
-        refused(await http(app).post(`/recruitment/applications/${k}/delete-now`).send({ reason: 'APPLICANT_REQUEST' }));
-        refused(await http(app).get(`/recruitment/jobs/${kJob.id}/applications`));
-        refused(await bulk(kJob.id, [{ id: k, fromStage: 'NEW' }]));
-        refused(await selectable(kJob.id));
-        refused(await remaining(kJob.id, 1));
-        // The same recruiter does reach their own stage's application.
-        await get(p).expect(200);
+        // Positive control: the same recruiter reaches their own stage's application and job, so each
+        // 404 below is the row hidden by the service, not a role that never got past the guard.
+        await http(app).get(`/recruitment/applications/${p}`).expect(200);
+        await http(app).get(`/recruitment/jobs/${pJob.id}/applications`).expect(200);
+        await http(app).get(`/recruitment/applications/${k}`).expect(404);
+        await http(app).post(`/recruitment/applications/${k}/move`).send({ fromStage: 'NEW', toStage: 'SHORTLISTED' }).expect(404);
+        await http(app).post(`/recruitment/applications/${k}/reject`).send({ fromStage: 'NEW', reason: 'NOT_A_FIT' }).expect(404);
+        await http(app).post(`/recruitment/applications/${k}/withdraw`).send({ fromStage: 'NEW' }).expect(404);
+        await http(app).post(`/recruitment/applications/${k}/reopen`).send({ fromStage: 'REJECTED' }).expect(404);
+        await http(app).post(`/recruitment/applications/${k}/notes`).send({ text: 'x' }).expect(404);
+        await http(app).put(`/recruitment/applications/${k}/rating`).send({ stars: 3 }).expect(404);
+        await http(app).post(`/recruitment/applications/${k}/delete-now`).send({ reason: 'APPLICANT_REQUEST' }).expect(404);
+        await http(app).get(`/recruitment/jobs/${kJob.id}/applications`).expect(404);
+        await http(app)
+          .post(`/recruitment/jobs/${kJob.id}/applications/reject`)
+          .send({ items: [{ id: k, fromStage: 'NEW' }], reason: 'POSITION_FILLED' })
+          .expect(404);
+        await http(app).get(`/recruitment/jobs/${kJob.id}/applications/selectable`).expect(404);
+        await http(app).post(`/recruitment/jobs/${kJob.id}/applications/reject-remaining`).send({ expectedCount: 1, reason: 'POSITION_FILLED' }).expect(404);
+        // Every application filtered to the KG job: 200, none of it.
+        const filtered = (await http(app).get('/recruitment/applications').query({ jobId: kJob.id, limit: 100 }).expect(200)).body
+          .data as ApplicationsPage;
+        expect(filtered.items.map((i) => i.id)).not.toContain(k);
       });
       expect(await stageOf(k)).toMatchObject({ stage: 'NEW', decidedAt: null });
       expect(await db.recruitmentApplicationNote.count({ where: { applicationId: k } })).toBe(0);

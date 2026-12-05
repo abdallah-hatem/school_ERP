@@ -28,7 +28,20 @@ const ORDER_TOP = 'accounting';
  * Settings screens — the API keeps those in src/core/).
  */
 function moduleOrderRules(app, root, coreLevel = []) {
-  return ORDER_BELOW_THE_REST.map((name, i) => {
+  const core = coreLevel.length
+    ? [
+        {
+          name: `${app}-module-order-core`,
+          severity: 'error',
+          comment:
+            `Module order: the core-level modules (${coreLevel.join(', ')}) depend on no module above core ` +
+            '(hr, recruitment, …). Emit an event or move the shared piece down (CLAUDE.md → Module order).',
+          from: { path: `${root}modules/(${coreLevel.join('|')})/` },
+          to: { path: `${root}modules/`, pathNot: `${root}modules/(${coreLevel.join('|')})/` },
+        },
+      ]
+    : [];
+  return [...core, ...ORDER_BELOW_THE_REST.map((name, i) => {
     const allowed = [...coreLevel, ...ORDER_BELOW_THE_REST.slice(0, i + 1)].join('|');
     const below = ORDER_BELOW_THE_REST.slice(0, i);
     return {
@@ -40,7 +53,7 @@ function moduleOrderRules(app, root, coreLevel = []) {
       from: { path: `${root}modules/${name}/` },
       to: { path: `${root}modules/`, pathNot: `${root}modules/(${allowed})/` },
     };
-  });
+  })];
 }
 
 /** @type {import('dependency-cruiser').IConfiguration} */
