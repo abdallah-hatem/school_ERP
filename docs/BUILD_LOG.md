@@ -1126,6 +1126,13 @@ phase live in `docs/build-log/`.
   state), disable comments need a reason. Payroll's adjustment lists now come from the API. Arabic
   picker searches put the placeholder beside the icon. #428 (e2e row guard) found 36 of 68 API e2e
   files leaving rows behind; all fixed, finishing CI.
+- 2026-12-05 — **#421 merged (job posts: "Also teaches in" other stages):** a job can sit in several
+  stages; each stage's head sees it and its applications, CVs and History; the careers site lists
+  every stage; hiring pre-fills the employee's other stages. Review fixes: a job with only other
+  stages reads "No main stage" (not "Whole school"); removing a stage revokes its head's access
+  (tested); the careers site now drops unknown fields from the ERP instead of refusing them, so the
+  site and ERP can ship apart — CONVENTIONS "Website contract: v1 only grows" (removing or
+  renaming a field needs /v2), with a guard test per endpoint.
 ## Next up
 - **Price research (owner: later, 2026-12-05):** before setting the setup and recurring fees,
   check what school systems sold in Egypt charge and how (live listings and vendor pages, Arabic and
