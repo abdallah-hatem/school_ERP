@@ -224,7 +224,8 @@ export default defineConfig([
     // test fixtures stand in for the API
     ignores: [...TESTS, "src/**/test/**"],
     plugins: { local: localPlugin },
-    rules: { "local/no-client-list-work": "error" },
+    // D38 pickers over records search on the server (a fixed `options` list of records fails)
+    rules: { "local/no-client-list-work": "error", "local/server-pickers": "error" },
   },
   // U27 12-hour times, through the shared formatter
   {

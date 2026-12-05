@@ -404,10 +404,25 @@ browser from a fully loaded list.
 
 - **Screens:** the search, filters and page live in the URL (`?q`/`?search`, `?page`, `?limit`,
   filters); typing is debounced; the list dims and the search box spins while the next page loads.
-- **Pickers:** a `SelectField` / `FilterSelect` / `Combobox` over records gets `server`
-  (`useServerOptions`): the API answers each typed search (one page of 20) and the chosen record's
-  name comes from the record or from the API (`?ids=` / `?id=`). Only short **code** lists (an enum)
-  may be filtered by the combobox itself.
+- **Pickers** (D38): a picker over records (employees, jobs, applicants, stages, users, people in
+  the log…) searches on the server — typing asks the API, the browser never loads every record and
+  filters it. Each shared picker (`SelectField` / `FilterSelect` / `Combobox`) states where its
+  options come from, one or the other (`PickerSource` in `ui/combobox.tsx`, a type error otherwise):
+  `server` (`useServerOptions`: the API answers each typed search, one page of 20, "Showing 20 of
+  85" when it holds more, and the chosen record's name comes from the record or the API — `?ids=` /
+  `?id=`), or a fixed `options` / `groups` list that the picker filters itself — only short **code**
+  lists (an enum, months, static config). A bespoke picker (`EmployeePicker`, the activity person
+  picker, `RoleChecklist`) asks the API the same way. **Guard:** lint `local/server-pickers`
+  (type-aware) fails a component's `options` / `groups` — or a hand-made `server={{ options }}` —
+  built from the API's record types (directly, through `const`s, `.map` / `.flatMap`, spreads,
+  `[...map.values()]`, `useMemo` or a helper's arguments). A list that is bounded and fully loaded
+  by design takes a reasoned `eslint-disable-next-line local/server-pickers -- <why>` on the line:
+  today an employee's own stages in Record penalty (at most 21: the main stage plus up to 20) and
+  the penalty actions in the violation editor (a regulation's short, admin-managed list, sent whole
+  by the API: each level's number is checked against its action's effect). A list of the school's
+  records never qualifies. **Known limits:** the rule needs type information (it is off where a
+  file is linted without it), and it doesn't see options kept in `useState`, built in a custom hook,
+  or mapped on a server page and passed down already typed as options — review checks those.
 - **Search** (owner, 2026-11-22): every table a list searches gets the two generated columns
   `search_text` / `search_compact` (`search_fold` of its searched columns) with their trigram
   indexes, in its migration and as read-only fields in the Prisma schema (and `SEARCH_OMIT`), and its
@@ -453,6 +468,7 @@ variable doesn't hide it.
 | Every scroll container has `scrollbar-clean` | lint `local/scrollbar-clean` (both apps have the utility) |
 | Times read 12-hour (AM/PM, ص/م) through `formatTime` / `formatTimeOfDay` | lint `local/no-24-hour-time` (`hour12: false`, `hourCycle: 'h23'`, `HH` / `kk` anywhere in a pattern, `toLocaleTimeString`, `toTimeString`, `toISOString().slice(11…)`, an hour or `timeStyle` in a locale that isn't 12-hour) outside `shared/lib/format.ts` |
 | No list paged, searched, filtered, sorted or totalled in the browser | lint `local/no-client-list-work`; guard `server-lists.guard.test.ts` (Lists above) |
+| Pickers over records search on the server (`server`), never a fixed list of loaded records | lint `local/server-pickers` (type-aware; Lists above); `PickerSource` makes `server` and `options` exclusive in the types |
 | Smoke specs open a fixed month with data | lint `local/e2e-explicit-month` (above) |
 | Every `eslint-disable`, `/* eslint rule: off */`, `@ts-ignore` / `@ts-expect-error` says why | lint `local/require-disable-reason` (web, website, api, shared): a reason of at least three words after `--` (or after the `@ts-` directive) |
 

@@ -410,6 +410,92 @@ const MONTH_SCREENS_RE = /^(?:\/(?:en|ar|\$\{\}))?\/(?:lateness|penalties)(?:[?#
 const NOW_CALLS = new Set(["currentMonth", "todayIso", "monthOf", "schoolDay"]);
 
 // ---------------------------------------------------------------------------
+// The API's record types (type-aware): local/no-client-list-work and local/server-pickers
+// ---------------------------------------------------------------------------
+
+/** Where the API's record types are declared (`packages/shared/src/types`, or its build). */
+const RECORD_FILE = /packages\/shared\/(?:src|dist)\/types\//;
+/** The log's records, declared beside the audit actions (`packages/shared/src/audit.ts`). */
+const AUDIT_FILE = /packages\/shared\/(?:src|dist)\/audit\.(?:d\.)?ts$/;
+const AUDIT_RECORDS = new Set(["AuditEntry", "AuditActor"]);
+/** Utility types that keep a record's fields (`Pick<Stage, 'id'>` is still a stage). */
+const RECORD_WRAPPERS = new Set(["Pick", "Omit", "Partial", "Readonly", "Required"]);
+/** Collections besides arrays whose last type argument is the element (`Map<K, V>` → V). */
+const COLLECTIONS = new Set(["Map", "ReadonlyMap", "Set", "ReadonlySet", "Iterable", "IterableIterator", "Iterator", "MapIterator", "SetIterator", "ArrayIterator"]);
+
+/**
+ * The type checker's view of the API's record types, or null when the file is linted without type
+ * information. `recordName(type)`: the record type's name (or "an API record's part" for an inline
+ * part of one), else null. `recordArray(node)`: the name when `node` is an array of records.
+ * `recordCollection(node)`: the same for any collection — an array, a `Map`'s values, a `Set`, an
+ * iterator — and for an element type that is an intersection with a record (`Ref & { isActive }`).
+ */
+function apiRecordTypes(context) {
+  const services = context.sourceCode.parserServices;
+  if (!services?.program || !services.esTreeNodeToTSNodeMap) return null;
+  const checker = services.program.getTypeChecker();
+  const recordName = (t, { intersections = false } = {}) => {
+    if (t.isUnion() || (intersections && t.isIntersection())) {
+      for (const m of t.types) {
+        const n = recordName(m, { intersections });
+        if (n) return n;
+      }
+      return null;
+    }
+    // `Pick<Stage, 'id'>`, `Readonly<Employee>`…: the record inside.
+    if (t.aliasSymbol && RECORD_WRAPPERS.has(t.aliasSymbol.getName()) && t.aliasTypeArguments?.[0]) {
+      return recordName(t.aliasTypeArguments[0], { intersections });
+    }
+    const sym = t.aliasSymbol ?? t.getSymbol();
+    const file = (sym?.declarations?.[0]?.getSourceFile().fileName ?? "").split("\\").join("/");
+    if (AUDIT_FILE.test(file) && AUDIT_RECORDS.has(sym.getName())) return sym.getName();
+    if (!RECORD_FILE.test(file)) return null;
+    return sym.getName() === "__type" ? "an API record's part" : sym.getName();
+  };
+  const typeOf = (node) => {
+    const tsNode = services.esTreeNodeToTSNodeMap.get(node);
+    return tsNode ? checker.getTypeAtLocation(tsNode) : null;
+  };
+  const recordArray = (node) => {
+    const type = typeOf(node);
+    if (!type) return null;
+    for (const p of type.isUnion() ? type.types : [type]) {
+      if (!checker.isArrayType(p) && !checker.isTupleType(p)) continue;
+      const [el] = checker.getTypeArguments(p);
+      const name = el ? recordName(el) : null;
+      if (name) return name;
+    }
+    return null;
+  };
+  const recordCollection = (node) => {
+    const type = typeOf(node);
+    if (!type) return null;
+    for (const p of type.isUnion() ? type.types : [type]) {
+      let el = null;
+      if (checker.isArrayType(p) || checker.isTupleType(p)) [el] = checker.getTypeArguments(p);
+      // (objectFlags & 4: a generic type's instance — only those have type arguments)
+      else if (p.objectFlags & 4 && COLLECTIONS.has(p.getSymbol()?.getName() ?? "")) el = checker.getTypeArguments(p).at(-1) ?? null;
+      const name = el ? recordName(el, { intersections: true }) : null;
+      if (name) return name;
+    }
+    return null;
+  };
+  /** The name when `node` is a dictionary of records (`Record<string, Employee>`, an index signature). */
+  const recordDictionary = (node) => {
+    const type = typeOf(node);
+    if (!type) return null;
+    for (const p of type.isUnion() ? type.types : [type]) {
+      for (const info of checker.getIndexInfosOfType(p)) {
+        const name = recordName(info.type, { intersections: true });
+        if (name) return name;
+      }
+    }
+    return null;
+  };
+  return { recordName, recordArray, recordCollection, recordDictionary };
+}
+
+// ---------------------------------------------------------------------------
 // Rules
 // ---------------------------------------------------------------------------
 
@@ -993,37 +1079,10 @@ const rules = {
       schema: [],
     },
     create(context) {
-      const services = context.sourceCode.parserServices;
-      if (!services?.program || !services.esTreeNodeToTSNodeMap) return {};
-      const checker = services.program.getTypeChecker();
-      const RECORD_FILE = /packages\/shared\/(?:src|dist)\/types\//;
-      const recordName = (t) => {
-        if (t.isUnion()) {
-          for (const m of t.types) {
-            const n = recordName(m);
-            if (n) return n;
-          }
-          return null;
-        }
-        const sym = t.aliasSymbol ?? t.getSymbol();
-        const file = sym?.declarations?.[0]?.getSourceFile().fileName ?? "";
-        if (!RECORD_FILE.test(file.split("\\").join("/"))) return null;
-        return sym.getName() === "__type" ? "an API record's part" : sym.getName();
-      };
+      const records = apiRecordTypes(context);
+      if (!records) return {};
       /** The record type name when `node` is an array of API records, else null. */
-      const recordArray = (node) => {
-        const tsNode = services.esTreeNodeToTSNodeMap.get(node);
-        if (!tsNode) return null;
-        let type = checker.getTypeAtLocation(tsNode);
-        const parts = type.isUnion() ? type.types : [type];
-        for (const p of parts) {
-          if (!checker.isArrayType(p) && !checker.isTupleType(p)) continue;
-          const [el] = checker.getTypeArguments(p);
-          const name = el ? recordName(el) : null;
-          if (name) return name;
-        }
-        return null;
-      };
+      const { recordArray } = records;
       const METHODS = new Set(["filter", "sort", "toSorted", "reduce", "reduceRight", "slice", "splice", "toSpliced"]);
       const accumulates = (body) => {
         let found = false;
@@ -1059,6 +1118,162 @@ const rules = {
           const len = test?.type === "BinaryExpression" && test.right.type === "MemberExpression" && test.right.property.name === "length" ? test.right.object : null;
           const type = len ? recordArray(len) : null;
           if (type && accumulates(node.body)) context.report({ node: len, messageId: "loop", data: { type } });
+        },
+      };
+    },
+  },
+  // D38: a picker over records searches on the server (CONVENTIONS → Lists). Type-aware: a fixed
+  // `options` / `groups` list built from the API's record types — directly, through `const`s and
+  // `let`s never reassigned, `.map` / `.flatMap`, spreads, `[...map.values()]`, `Object.entries` /
+  // `Object.values` of a dictionary, `useMemo` (any function form), a local no-argument helper's
+  // return or a helper's arguments — fails, and so does a hand-made `server={{ options: records… }}`.
+  // Static and config arrays pass. Not seen (review checks them): options kept in `useState`, built
+  // in a custom hook, or mapped elsewhere and passed down already typed as options.
+  "server-pickers": {
+    meta: {
+      type: "problem",
+      docs: { description: "A picker over records asks the API as the person types (`server`), never a fixed list of loaded records (D38)." },
+      messages: {
+        records:
+          "`{{prop}}` built from {{type}} — records from the API. A picker over records searches on the server: pass `server={useServerOptions({ load: (search) => GET_…({ search, limit: PICKER_PAGE }), toOption })}` instead of a fixed list (CONVENTIONS → Lists, D38). A short list fully loaded by design (one record's own parts) says why on the line above.",
+      },
+      schema: [],
+    },
+    create(context) {
+      const records = apiRecordTypes(context);
+      if (!records) return {};
+      const report = reportOnce(context);
+      const LIST_PROPS = new Set(["options", "groups"]);
+      /** Methods whose result is still the list (one option per record). */
+      const LIST_METHODS = new Set(["map", "flatMap", "filter", "slice", "concat", "toSorted", "sort", "toReversed", "reverse", "flat", "values", "entries"]);
+      /** A variable's initial value: a `const`, or a `let` never assigned again. */
+      const initOf = (id) => {
+        const v = findVariable(context, id, id.name);
+        const def = v?.defs[0];
+        if (def?.type !== "Variable" || def.node.id.type !== "Identifier" || !def.node.init) return null;
+        if (def.parent?.kind === "let" && v.references.some((r) => r.isWrite() && !r.init)) return null;
+        if (def.parent?.kind !== "const" && def.parent?.kind !== "let") return null;
+        return unwrap(def.node.init);
+      };
+      /** The function a local name stands for (`function build() {}` or `const build = () => …`). */
+      const localFunction = (id) => {
+        const def = findVariable(context, id, id.name)?.defs[0];
+        if (def?.type === "FunctionName") return def.node;
+        const init = def?.type === "Variable" ? initOf(id) : null;
+        return init?.type === "ArrowFunctionExpression" || init?.type === "FunctionExpression" ? init : null;
+      };
+      /** What a function returns: its expression body, or each `return`'s value (not nested functions'). */
+      const returnsOf = (fn) => {
+        if (!fn || !/Function/.test(fn.type)) return [];
+        if (fn.body.type !== "BlockStatement") return [fn.body];
+        const out = [];
+        const walk = (s) => {
+          if (!s || typeof s.type !== "string" || /Function/.test(s.type)) return;
+          if (s.type === "ReturnStatement") {
+            if (s.argument) out.push(s.argument);
+            return;
+          }
+          for (const [k, v] of Object.entries(s)) {
+            if (k === "parent") continue;
+            if (Array.isArray(v)) v.forEach(walk);
+            else if (v && typeof v === "object") walk(v);
+          }
+        };
+        fn.body.body.forEach(walk);
+        return out;
+      };
+      /** The first collection of records `node` is built from (following consts), else null. */
+      const source = (node, seen = new Set()) => {
+        const n = unwrap(node);
+        if (!n || seen.has(n) || seen.size > 60) return null;
+        seen.add(n);
+        const own = n.type === "Identifier" || n.type === "MemberExpression" || n.type === "CallExpression" ? records.recordCollection(n) : null;
+        if (own) return own;
+        const first = (list) => {
+          for (const x of list) {
+            const found = x ? source(x, seen) : null;
+            if (found) return found;
+          }
+          return null;
+        };
+        switch (n.type) {
+          case "Identifier": {
+            const init = initOf(n);
+            return init ? source(init, seen) : null;
+          }
+          case "CallExpression": {
+            const c0 = n.callee;
+            // `useMemo(() => records.map(…), deps)` (any function form): what the callback returns.
+            if (c0.type === "Identifier" && c0.name === "useMemo") return first(returnsOf(n.arguments[0]));
+            // `build()`: a local helper with no arguments — what it returns.
+            if (c0.type === "Identifier" && n.arguments.length === 0) {
+              const fn = localFunction(c0);
+              if (fn) return first(returnsOf(fn));
+            }
+            // `Object.entries(byId)` / `Object.values(byId)`: a dictionary of records.
+            if (
+              c0.type === "MemberExpression" && !c0.computed && c0.object.type === "Identifier" && c0.object.name === "Object" &&
+              (c0.property.name === "entries" || c0.property.name === "values") && n.arguments[0]
+            ) {
+              const dict = records.recordDictionary(n.arguments[0]);
+              if (dict) return dict;
+            }
+            // A callback's body is about one element; the collection is the receiver of a method that
+            // keeps the list (`records.map(…)`, not `records.find(…)`) or an argument.
+            const args = n.arguments.filter((a) => a.type !== "ArrowFunctionExpression" && a.type !== "FunctionExpression");
+            const c = n.callee;
+            const keepsList = c.type === "MemberExpression" && !c.computed && LIST_METHODS.has(c.property.name);
+            return first([keepsList ? c.object : null, ...args]);
+          }
+          case "ArrayExpression":
+            return first(n.elements);
+          case "SpreadElement":
+            return source(n.argument, seen);
+          case "ObjectExpression":
+            return first(n.properties.map((p) => (p.type === "Property" ? p.value : p)));
+          case "ConditionalExpression":
+            return first([n.consequent, n.alternate]);
+          case "LogicalExpression":
+            return first([n.left, n.right]);
+          default:
+            return null;
+        }
+      };
+      /** The object literals a `server={…}` value can be (a hand-made `ServerOptions`). */
+      const serverObjects = (node, seen = new Set()) => {
+        const n = unwrap(node);
+        if (!n || seen.has(n)) return [];
+        seen.add(n);
+        if (n.type === "ObjectExpression") return [n];
+        if (n.type === "Identifier") {
+          const init = initOf(n);
+          return init ? serverObjects(init, seen) : [];
+        }
+        if (n.type === "ConditionalExpression") return [...serverObjects(n.consequent, seen), ...serverObjects(n.alternate, seen)];
+        if (n.type === "LogicalExpression") return [...serverObjects(n.left, seen), ...serverObjects(n.right, seen)];
+        return [];
+      };
+      const check = (node, prop, value) => {
+        const type = source(value);
+        if (type) report({ node, messageId: "records", data: { prop, type: `${type}[]` } });
+      };
+      return {
+        JSXAttribute(node) {
+          const el = node.parent;
+          const tag = el?.name?.type === "JSXIdentifier" ? el.name.name : el?.name?.type === "JSXMemberExpression" ? el.name.property.name : "";
+          // Components only (a capital first letter); DOM elements take no options.
+          if (!/^[A-Z]/.test(tag) || node.name.type !== "JSXIdentifier") return;
+          const expr = node.value?.type === "JSXExpressionContainer" ? node.value.expression : null;
+          if (!expr || expr.type === "JSXEmptyExpression") return;
+          const prop = node.name.name;
+          if (LIST_PROPS.has(prop)) check(node, prop, expr);
+          else if (prop === "server") {
+            for (const obj of serverObjects(expr)) {
+              for (const p of obj.properties) {
+                if (p.type === "Property" && LIST_PROPS.has(propName(p) ?? "")) check(p, `server.${propName(p)}`, p.value);
+              }
+            }
+          }
         },
       };
     },

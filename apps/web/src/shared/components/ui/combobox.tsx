@@ -59,29 +59,43 @@ export interface ServerOptions {
   more?: string | null;
 }
 
-export interface ComboboxProps extends Omit<
-  ComponentProps<'button'>,
-  'value' | 'onChange' | 'children' | 'placeholder'
-> {
-  /** The options (a short code list the Combobox filters itself); ignored with `server`. */
-  options?: readonly ComboboxOption[];
-  /** Options under headings, after `options` (e.g. violations by catalogue group). */
-  groups?: readonly ComboboxGroup[];
-  value: string | null | undefined;
-  onValueChange: (value: string) => void;
-  /** Trigger text with nothing chosen. */
-  placeholder: string;
-  /** The search box's placeholder and accessible name, e.g. "Type a name or code". */
-  searchPlaceholder: string;
-  /** Shown when there are no options at all (and where the first one is made). */
-  emptyText: string;
-  /** Shown when the search matches nothing. */
-  noMatchesText: string;
-  /** Called when the list closes (react-hook-form's `onBlur`). */
-  onClose?: () => void;
-  /** The API searches the options (`useServerOptions`); `options` / `groups` are then ignored. */
-  server?: ServerOptions;
-}
+/**
+ * Where a picker's options come from (D38, CONVENTIONS → Lists): **either** the API searches them as
+ * the person types (`server`, from `useServerOptions` — records: employees, stages, jobs, people…)
+ * **or** a fixed list (`options` / `groups` — a short code list: an enum, months, static config) the
+ * picker filters itself. Never both, so a picker can't quietly hold every record and filter it in
+ * the browser. Lint `local/server-pickers` fails a fixed list built from the API's record types.
+ */
+export type PickerSource<O = ComboboxOption, G = ComboboxGroup> =
+  | {
+      /** The API searches the options (`useServerOptions`). */
+      server: ServerOptions;
+      options?: never;
+      groups?: never;
+    }
+  | {
+      server?: never;
+      /** A short fixed list (code, not data) the picker filters itself. */
+      options: readonly O[];
+      /** Options under headings, after `options`. */
+      groups?: readonly G[];
+    };
+
+export type ComboboxProps = Omit<ComponentProps<'button'>, 'value' | 'onChange' | 'children' | 'placeholder'> &
+  PickerSource & {
+    value: string | null | undefined;
+    onValueChange: (value: string) => void;
+    /** Trigger text with nothing chosen. */
+    placeholder: string;
+    /** The search box's placeholder and accessible name, e.g. "Type a name or code". */
+    searchPlaceholder: string;
+    /** Shown when there are no options at all (and where the first one is made). */
+    emptyText: string;
+    /** Shown when the search matches nothing. */
+    noMatchesText: string;
+    /** Called when the list closes (react-hook-form's `onBlur`). */
+    onClose?: () => void;
+  };
 
 /**
  * An option's text: the label, then its hint lighter (muted, normal weight) after " · ". Each part is
@@ -129,8 +143,8 @@ export function Combobox({
   server,
   ...triggerProps
 }: ComboboxProps) {
-  const options = server ? server.options : givenOptions;
-  const groups = server ? server.groups : givenGroups;
+  const options: readonly ComboboxOption[] = server ? server.options : givenOptions;
+  const groups: readonly ComboboxGroup[] | undefined = server ? server.groups : givenGroups;
   const listId = useId();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');

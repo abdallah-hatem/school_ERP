@@ -220,6 +220,7 @@ export function ViolationDialog({
                   <span className="grid size-9 shrink-0 place-items-center rounded-full bg-card text-sm font-bold sm:mt-7">
                     <bdi className="tabular">{i + 1}</bdi>
                   </span>
+                  {/* eslint-disable-next-line local/server-pickers -- a regulation's short, admin-managed list, sent whole by the API: each level's number is checked against its action's effect */}
                   <ActionSelect form={form} index={i} options={options} />
                   <LevelNumberField form={form} index={i} action={choices.get(rows?.[i]?.actionId ?? row.actionId)} />
                   <Button

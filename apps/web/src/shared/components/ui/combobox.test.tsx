@@ -294,3 +294,16 @@ describe('searchKey', () => {
     expect(searchKey('فاطمة')).toBe(searchKey('فاطمه'));
   });
 });
+
+describe('PickerSource (D38): a picker names one source of options', () => {
+  it('takes the server search or a fixed list, never both (a type error otherwise)', () => {
+    const server: ServerOptions = { options: [], onQueryChange: () => undefined, loading: false };
+    const props = { value: '', onValueChange: () => undefined, placeholder: 'p', searchPlaceholder: 's', emptyText: 'e', noMatchesText: 'n' };
+    const ok = [<Combobox key="a" {...props} server={server} />, <Combobox key="b" {...props} options={OPTIONS} />];
+    // @ts-expect-error -- both sources at once: records and a fixed list in the same picker
+    const both = <Combobox {...props} server={server} options={OPTIONS} />;
+    // @ts-expect-error -- neither source: a picker must say where its options come from
+    const none = <Combobox {...props} />;
+    expect([...ok, both, none]).toHaveLength(4);
+  });
+});
