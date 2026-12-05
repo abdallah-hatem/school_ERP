@@ -1086,11 +1086,17 @@ phase live in `docs/build-log/`.
   (`test/cv-file-access-http`) — the access rule was only tested below the web layer.
 - 2026-12-05 — #412 (pointer cursor) green, in cold review; #414 (backend guards) back with the
   builder to tighten loose checks after its cold review.
+- 2026-12-05 — Docs: **one image per app, released per app** (owner: "ok update docs"):
+  ARCHITECTURE → Deployment model and CONVENTIONS → release rule; Next up's T20 gets the per-app
+  release workflow.
 ## Next up
 - The dashboard opens on "12 months" on a phone, but the demo script says a phone opens on 6 (seen 2026-12-04, predates #410): fix the default or the script.
 - Later (dry run 2026-12-04): quick stage moves stack toasts over the heading (worst on phone); a hired application's stage card still lists five greyed buttons; the careers form shows "KB" in Latin on Arabic; an applicant's email breaks mid-word on the phone card; the seed's lists step re-adds a seeded item the school renamed.
 - **CAPTCHA switch does nothing (T21 set aside):** Settings → Recruitment still shows "Turn on a hidden anti-robot check". Hide it (or mark it "coming later") until T21 is built, so HR isn't misled.
 - **ERP image (T20):** `deploy/docker/Dockerfile.web` doesn't exist yet and `apps/web` isn't `output: 'standalone'`; ARCHITECTURE already lists it. Build it like `Dockerfile.website` (compiled output only, no source, tests or source maps).
+- **Release per app (T20, owner 2026-12-05):** the production workflow builds and rolls out only the
+  apps whose code or dependencies changed (API, ERP, website each with its own version tag), so a
+  small website fix doesn't rebuild or redeploy the ERP and API (ARCHITECTURE → Deployment model).
 - Move the careers plain-text rules (`apps/website` + `apps/web` `job-text.ts`) into `packages/shared` (from #394).
 
 - **Contracts round 3** (owner, 2026-11-24): fix the rest of the time-walk review's findings (B1 done in
