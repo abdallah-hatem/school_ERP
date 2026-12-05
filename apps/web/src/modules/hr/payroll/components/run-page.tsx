@@ -587,7 +587,7 @@ export function RunLinesToolbar({
             onChange={(paymentMethod) => onFilter({ ...query, paymentMethod: paymentMethod as PayrollRunQuery['paymentMethod'] })}
           />
         ) : null}
-        <label className="flex h-11 cursor-pointer items-center gap-2.5 rounded-lg px-1 text-sm font-semibold">
+        <label className="flex h-11 cursor-pointer items-center gap-2.5 rounded-lg px-1 text-sm font-semibold has-disabled:cursor-not-allowed">
           <Switch
             checked={Boolean(query.flagged)}
             disabled={disabled}
