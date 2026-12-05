@@ -15,6 +15,7 @@ import { JobsService } from '../src/modules/recruitment/jobs/services/jobs.servi
 import { http, unique } from './helpers';
 import { createAppAsTestUser, giveRoles } from './helpers/as-test-user';
 import { deleteEmployees } from './helpers/employees';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /*
  * Application intake (plan T4) through the real service, the database, the file storage, the audit
@@ -32,6 +33,9 @@ const DOCX = fixture('cv.docx');
 const cairo = (iso: string) => new Date(`${iso}+02:00`);
 
 type Failure = { status: number; code: string; params?: Record<string, string | number> };
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('Recruitment intake (e2e)', () => {
   let app: INestApplication;
