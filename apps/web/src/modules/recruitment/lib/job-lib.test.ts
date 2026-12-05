@@ -4,7 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { createTranslator, type MessageTree } from '@/shared/lib/i18n';
 import { counts, job, listItem, TODAY } from '../test/fixtures';
 import { emptyJobForm, formToEdit, jobToForm, publishIssues, serverFieldIssues } from './job-form';
-import { blockedReason, daysUntil, deadlineState, jobAbilities, jobErrorText, plainTextBlocks } from './job-text';
+import { blockedReason, daysUntil, deadlineState, jobAbilities, jobErrorText, jobStagesText, plainTextBlocks } from './job-text';
+
+const tr = createTranslator({ recruitment: en } as unknown as MessageTree, 'en');
 
 describe('plainTextBlocks — how the website shows a job’s text', () => {
   it('splits paragraphs on an empty line and groups “- ” lines into one list', () => {
@@ -128,6 +130,23 @@ describe('the job form’s rules', () => {
     expect(formToEdit({ ...saved, openings: 3, stageId: '__none__' }, saved)).toEqual({ openings: 3, stageId: null });
     const relabelled = { ...saved, questions: [{ ...saved.questions[0]!, labelEn: 'Licence?' }] };
     expect(Object.keys(formToEdit(relabelled, saved))).toEqual(['questions']);
+  });
+
+  it('other stages (owner, 2026-12-05): named in the page’s language, sent as ids only when changed; the API’s refusal lands on the field', () => {
+    const kg = { id: 's-kg', nameEn: 'KG', nameAr: 'رياض الأطفال', isActive: true };
+    const saved = jobToForm(job({ otherStages: [kg] }), 'ar');
+    expect(saved.otherStages).toEqual([{ id: 's-kg', label: 'رياض الأطفال' }]);
+    expect(formToEdit(saved, saved)).toEqual({});
+    expect(formToEdit({ ...saved, otherStages: [] }, saved)).toEqual({ otherStageIds: [] });
+    expect(formToEdit({ ...saved, otherStages: [...saved.otherStages, { id: 's-prep', label: 'Prep' }] }, saved)).toEqual({
+      otherStageIds: ['s-kg', 's-prep'],
+    });
+    expect(serverFieldIssues({ error: 'INVALID_OTHER_STAGES' })).toEqual([
+      { field: 'otherStages', message: 'recruitment.jobs.form.errors.invalidOtherStages' },
+    ]);
+    expect(jobStagesText(listItem({ otherStages: [kg] }), { t: tr, locale: 'en' })).toBe(`${listItem().stage!.nameEn} · KG`);
+    expect(jobStagesText(listItem({ stage: null, otherStages: [kg] }), { t: tr, locale: 'ar' })).toBe('رياض الأطفال');
+    expect(jobStagesText(listItem({ stage: null }), { t: tr, locale: 'en' })).toBe('Whole school');
   });
 
   it('the API’s field lines land on their fields; a past deadline on the deadline', () => {

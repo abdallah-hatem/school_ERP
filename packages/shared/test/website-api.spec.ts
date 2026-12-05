@@ -27,6 +27,7 @@ const summary = {
   title: { en: 'Maths teacher', ar: 'معلم رياضيات' },
   department: { en: 'Science', ar: 'العلوم' },
   stage: null,
+  otherStages: [{ en: 'Preparatory', ar: 'الإعدادية' }],
   employmentType: 'FULL_TIME',
   openings: 2,
   deadline: '2027-03-31',
@@ -75,6 +76,11 @@ describe('the website API contract (T9)', () => {
     expect(websiteSchoolProfileSchema.parse(profile)).toEqual(profile);
     expect(websiteSchoolProfileSchema.parse({ ...profile, logo: null }).logo).toBeNull();
     expect(websiteApplicationReceivedSchema.parse({ received: true })).toEqual({ received: true });
+  });
+
+  it('an answer from an ERP without other stages (before 2026-12-05) still parses, with none', () => {
+    const old = Object.fromEntries(Object.entries(summary).filter(([key]) => key !== 'otherStages'));
+    expect(websiteJobSummarySchema.parse(old).otherStages).toEqual([]);
   });
 
   it('refuses an answer carrying anything the contract doesn’t name (nothing internal slips through)', () => {

@@ -115,6 +115,8 @@ export const RECRUITMENT_LIMITS = {
   /** Descriptions and requirements, each language. */
   textMax: 5000,
   questionsMax: 10,
+  /** A job's other stages ("Also teaches in"), as for an employee (§3). */
+  otherStagesMax: 20,
   questionLabelMax: 200,
   shortAnswerMax: 200,
   longAnswerMax: 2000,

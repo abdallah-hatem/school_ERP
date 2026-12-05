@@ -12,7 +12,7 @@ import { SkeletonPill, SkeletonText } from '@/shared/components/ui/skeleton';
 import { StatusPill } from '@/shared/components/ui/status-pill';
 import { localName } from '@/shared/lib/i18n';
 import { useTranslation } from '@/shared/providers/i18n-provider';
-import { jobTitle } from '../lib/job-text';
+import { jobStagesText, jobTitle } from '../lib/job-text';
 import { JobActions } from './job-actions';
 import { ApplicationsCell, ApplicationsCellSkeleton, DeadlineCell, DeadlineCellSkeleton, JobStatusPill } from './job-bits';
 
@@ -90,10 +90,10 @@ export function JobsTable({
       header: t('recruitment.jobs.columns.stage'),
       className: 'w-40 whitespace-normal',
       skeleton: <SkeletonPill icon />,
-      // No stage: the whole school (only those who see every stage see the job).
+      // Its main stage then its other stages; none: the whole school (only those who see every stage see the job).
       cell: (job) => (
         <StatusPill tone="neutral" icon={StageIcon}>
-          {job.stage ? localName(job.stage, locale) : t('recruitment.jobs.wholeSchool')}
+          {jobStagesText(job, { t, locale })}
         </StatusPill>
       ),
     },

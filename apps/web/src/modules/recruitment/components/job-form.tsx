@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, type BaseSyntheticEvent, type ReactNode } from 'react';
 import { useForm, useWatch, type FieldPath } from 'react-hook-form';
 import { callApi } from '@/lib/callApi';
+import { OtherStagesPicker } from '@/modules/hr';
 import type { ApiResult } from '@/lib/types';
 import { DateField, NumberField, SelectField, TextareaField, TextField } from '@/shared/components/form/fields';
 import { Form } from '@/shared/components/form/form';
@@ -75,8 +76,8 @@ export function JobForm({ basePath, job, today, header, skeleton, publishFailed 
   const router = useRouter();
   const skeletonQuestions = skeleton?.questions ?? 0;
   const initial = useMemo(
-    () => (job ? jobToForm(job) : { ...emptyJobForm(), questions: Array.from({ length: skeletonQuestions }, emptyQuestion) }),
-    [job, skeletonQuestions],
+    () => (job ? jobToForm(job, locale) : { ...emptyJobForm(), questions: Array.from({ length: skeletonQuestions }, emptyQuestion) }),
+    [job, locale, skeletonQuestions],
   );
   const form = useForm<JobFormValues>({ resolver: zodResolver(jobFormSchema), defaultValues: initial });
   const { control, setError, clearErrors } = form;
@@ -101,11 +102,11 @@ export function JobForm({ basePath, job, today, header, skeleton, publishFailed 
     // Its fields marked as a publish would mark them, then the hand-over is cleared from the URL.
     const issues =
       publishFailed === ErrorCode.VALIDATION_FAILED
-        ? publishIssues(jobToForm(job), today)
+        ? publishIssues(jobToForm(job, locale), today)
         : serverFieldIssues({ error: publishFailed });
     issues.forEach((issue) => setError(issue.field as FieldPath<JobFormValues>, { message: issue.message }));
     router.replace(`${basePath}/${job.id}/edit`, { scroll: false });
-  }, [publishFailed, job, today, basePath, router, setError]);
+  }, [publishFailed, job, locale, today, basePath, router, setError]);
   const [stale, setStale] = useState<string | null>(null);
   const [preview, setPreview] = useState(false);
   const off = archived || busy !== null;
@@ -114,8 +115,14 @@ export function JobForm({ basePath, job, today, header, skeleton, publishFailed 
   const department = useListItemOptions(GET_DEPARTMENTS, locale, { selected: job?.department });
   const stageSearch = useListItemOptions(GET_STAGES, locale, { selected: job?.stage });
   const jobTitleSearch = useListItemOptions(GET_JOB_TITLES, locale, { selected: job?.jobTitle });
-  const [stageId, jobTitleId, departmentId] = useWatch({ control, name: ['stageId', 'jobTitleId', 'departmentId'] });
-  const stage = withNone(stageSearch, { value: NONE, label: t('recruitment.jobs.form.noStage') }, stageId);
+  const [stageId, jobTitleId, departmentId, otherStages] = useWatch({ control, name: ['stageId', 'jobTitleId', 'departmentId', 'otherStages'] });
+  // No main stage is "whole school" only while no other stage is picked (owner, 2026-12-05, E10).
+  const hasOtherStages = otherStages.length > 0;
+  const stage = withNone(
+    stageSearch,
+    { value: NONE, label: t(hasOtherStages ? 'recruitment.jobs.form.noMainStage' : 'recruitment.jobs.form.noStage') },
+    stageId,
+  );
   const jobTitlePicker = withNone(jobTitleSearch, { value: NONE, label: t('recruitment.jobs.form.noJobTitle') }, jobTitleId);
   const hiddenHint = t('recruitment.jobs.form.hints.hiddenItem');
   const keptHidden = {
@@ -314,8 +321,26 @@ export function JobForm({ basePath, job, today, header, skeleton, publishFailed 
             name="stageId"
             label={t('recruitment.jobs.form.fields.stage')}
             placeholder={t('recruitment.jobs.form.placeholders.stage')}
-            hint={keptHidden.stage ? hiddenHint : t('recruitment.jobs.form.hints.stage')}
+            hint={keptHidden.stage ? hiddenHint : t(hasOtherStages ? 'recruitment.jobs.form.hints.stageWithOthers' : 'recruitment.jobs.form.hints.stage')}
             disabled={off}
+          />
+          <OtherStagesPicker
+            control={control}
+            name="otherStages"
+            mainStageName="stageId"
+            noneValue={NONE}
+            loadStages={GET_STAGES}
+            disabled={off}
+            className=""
+            texts={{
+              label: t('recruitment.jobs.form.fields.otherStages'),
+              hint: t('recruitment.jobs.form.hints.otherStages'),
+              add: t('recruitment.jobs.form.otherStages.add'),
+              search: t('recruitment.jobs.form.otherStages.search'),
+              empty: t('recruitment.jobs.form.noOptions'),
+              noMatches: t('ui.form.noMatches'),
+              remove: (stage) => t('recruitment.jobs.form.otherStages.remove', { stage }),
+            }}
           />
           <SelectField
             server={jobTitlePicker}

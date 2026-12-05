@@ -11,6 +11,9 @@ import {
   jobActionOutcome,
   jobAuditLabel,
   jobInScope,
+  jobStageIds,
+  resolveOtherStages,
+  sameIds,
   nextDay,
   openingsFilled,
   publishProblems,
@@ -319,14 +322,33 @@ describe('scope (§2, G-21)', () => {
   const kg = { id: 'kg', isNoStage: false };
   const secondary = { id: 'secondary', isNoStage: false };
   const noStage = { id: 'none', isNoStage: true };
+  /** A job at `stage`, with `others` as its other stages. */
+  const at = (stage: { id: string; isNoStage: boolean } | null, ...others: { id: string; isNoStage: boolean }[]) => ({
+    stage,
+    otherStages: others.map((s) => ({ stage: s })),
+  });
 
   it('E10 / G-21 — a stage head sees their stages, "also teaches in" included; never a job with no stage', () => {
     const scope = toJobScope({ scope: PermissionScope.OWN_STAGE, ...link });
-    expect(jobInScope(scope, primary)).toBe(true);
-    expect(jobInScope(scope, kg)).toBe(true);
-    expect(jobInScope(scope, secondary)).toBe(false);
-    expect(jobInScope(scope, null)).toBe(false);
-    expect(jobInScope(scope, { ...noStage, id: 'primary' })).toBe(false);
+    expect(jobInScope(scope, at(primary))).toBe(true);
+    expect(jobInScope(scope, at(kg))).toBe(true);
+    expect(jobInScope(scope, at(secondary))).toBe(false);
+    expect(jobInScope(scope, at(null))).toBe(false);
+    expect(jobInScope(scope, at({ ...noStage, id: 'primary' }))).toBe(false);
+  });
+
+  it('a job\'s other stages (owner, 2026-12-05): main or any other stage of theirs; the "no stage" entry reaches nobody', () => {
+    const head = (stageIds: string[]) =>
+      toJobScope({ scope: PermissionScope.OWN_STAGE, employeeId: 'e-2', stageId: stageIds[0], stageIds });
+    // Secondary main, KG other: KG's head sees it, Primary-only's head doesn't.
+    expect(jobInScope(head(['kg']), at(secondary, kg))).toBe(true);
+    expect(jobInScope(head(['primary']), at(secondary, kg))).toBe(false);
+    // No main stage, other stages only: their heads see it.
+    expect(jobInScope(head(['kg']), at(null, kg))).toBe(true);
+    expect(jobInScope(head(['primary']), at(null, kg))).toBe(false);
+    // The "no stage" entry among the others gives no reach, even with its id in the scope.
+    expect(jobInScope(head(['none']), at(secondary, noStage))).toBe(false);
+    expect(jobStageIds(at(noStage, kg, noStage, primary))).toEqual(['kg', 'primary']);
   });
 
   it('S23 — stage_head_sees_only_own_stage: no linked employee (no stages) sees no job', () => {
@@ -342,8 +364,8 @@ describe('scope (§2, G-21)', () => {
 
   it('all covers every job, the no-stage ones too; own_team, self and not held reach none', () => {
     const all = toJobScope({ scope: PermissionScope.ALL, ...link });
-    expect(jobInScope(all, null)).toBe(true);
-    expect(jobInScope(all, noStage)).toBe(true);
+    expect(jobInScope(all, at(null))).toBe(true);
+    expect(jobInScope(all, at(noStage))).toBe(true);
     expect(toJobScope({ scope: PermissionScope.OWN_TEAM, ...link })).toEqual({ kind: 'none' });
     expect(toJobScope({ scope: PermissionScope.SELF, ...link })).toEqual({ kind: 'none' });
     expect(toJobScope(null)).toEqual({ kind: 'none' });
@@ -383,5 +405,45 @@ describe('audit', () => {
       en: 'ab12cd34',
       ar: 'ab12cd34',
     });
+  });
+});
+
+describe('resolveOtherStages (owner, 2026-12-05; the employee rule, §3)', () => {
+  const visible = { isActive: true };
+  const hidden = { isActive: false };
+  const stages = new Map([
+    ['kg', visible],
+    ['prep', visible],
+    ['old', hidden],
+  ]);
+  const resolve = (mainStageId: string | null, requested: string[] | undefined, current: string[] = []) =>
+    resolveOtherStages({ mainStageId, requested, current, stages });
+
+  it('picked ones are kept in the order sent', () => {
+    expect(resolve('primary', ['prep', 'kg'])).toEqual({ ok: true, ids: ['prep', 'kg'] });
+    expect(resolve(null, ['kg'])).toEqual({ ok: true, ids: ['kg'] });
+    expect(resolve('primary', [])).toEqual({ ok: true, ids: [] });
+  });
+
+  it('E1 — the main stage among them, or one twice: INVALID_OTHER_STAGES', () => {
+    expect(resolve('kg', ['kg'])).toEqual({ ok: false, code: ErrorCode.INVALID_OTHER_STAGES });
+    expect(resolve('primary', ['kg', 'kg'])).toEqual({ ok: false, code: ErrorCode.INVALID_OTHER_STAGES });
+  });
+
+  it('E2, E3 — an unknown one, or a newly picked hidden one: refused; a hidden one the job had stays', () => {
+    expect(resolve('primary', ['nope'])).toEqual({ ok: false, code: ErrorCode.INVALID_OTHER_STAGES });
+    expect(resolve('primary', ['old'])).toEqual({ ok: false, code: ErrorCode.INVALID_OTHER_STAGES });
+    expect(resolve('primary', ['old', 'kg'], ['old'])).toEqual({ ok: true, ids: ['old', 'kg'] });
+  });
+
+  it('E4, E5 — not sent: the current ones stay, less a main stage that just became one of them', () => {
+    expect(resolve('primary', undefined, ['kg', 'old'])).toEqual({ ok: true, ids: ['kg', 'old'] });
+    expect(resolve('kg', undefined, ['kg', 'old'])).toEqual({ ok: true, ids: ['old'] });
+  });
+
+  it('sameIds ignores the order', () => {
+    expect(sameIds(['a', 'b'], ['b', 'a'])).toBe(true);
+    expect(sameIds(['a'], ['a', 'b'])).toBe(false);
+    expect(sameIds([], [])).toBe(true);
   });
 });
