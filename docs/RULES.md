@@ -29,8 +29,9 @@ Where the checks run:
   CI's required **"Lint, typecheck, unit tests, module rules"** job runs the same script.
 - **Lint:** `apps/web/eslint.config.mjs`, `apps/website/eslint.config.mjs`, `apps/api/eslint.config.mjs`,
   `packages/shared/eslint.config.mjs`. The frontend rule plugin both frontends load is
-  `tooling/eslint/frontend-rules.mjs` (`local/*` rules); the API's own rule is
-  `apps/api/eslint-rules/no-swallowed-errors.js`.
+  `tooling/eslint/frontend-rules.mjs` (`local/*` rules); the API's own rules are
+  in `apps/api/eslint-rules/` (`no-swallowed-errors`, `no-stray-timers`, `no-stray-scheduling`,
+  `no-void-promise`, `no-detached-promise`).
 - **Guard tests:** `apps/web/src/test/*.guard.test.ts(x)`, `apps/website/src/test/*.guard.test.ts`, the
   API's scan specs (`apps/api/src/**/…-declarations.spec.ts`, `…-coverage.spec.ts`,
   `module-rules.spec.ts`, `id-isolation.spec.ts`), `packages/shared/test/*.spec.ts`,
@@ -56,7 +57,7 @@ Where the checks run:
 | UI and design | 18 | 13 | 3 | 5 | 0 | 39 |
 | i18n and RTL | 8 | 1 | 0 | 1 | 0 | 10 |
 | Frontend data and lists | 6 | 0 | 1 | 1 | 0 | 8 |
-| Backend and API | 20 | 4 | 3 | 6 | 0 | 33 |
+| Backend and API | 21 | 4 | 2 | 6 | 0 | 33 |
 | Security and permissions | 17 | 2 | 0 | 2 | 0 | 21 |
 | Audit log | 8 | 1 | 0 | 2 | 0 | 11 |
 | Database and migrations | 4 | 1 | 4 | 0 | 0 | 9 |
@@ -65,7 +66,7 @@ Where the checks run:
 | Docs | 3 | 2 | 1 | 2 | 0 | 8 |
 | Deploy and hosting | 0 | 1 | 4 | 3 | 0 | 8 |
 | Agent and Claude process | 0 | 0 | 0 | 0 | 18 | 18 |
-| **All** | **101** | **28** | **24** | **33** | **18** | **204** |
+| **All** | **102** | **28** | **23** | **33** | **18** | **204** |
 
 Compared with the first audit this morning (156 rules on `dev` @ `00fd4697`: 63 enforced, 27 partly,
 42 none, 24 review only): #412, #414, #417, #421, #428 and the GitHub settings change moved 26 of those rules to Enforced.
@@ -162,7 +163,7 @@ P22 and the cold review now sit there), so it is longer.
 | D14 | Must-deliver events go through the outbox | AR | Enforced | typecheck (`DomainEventMap`, `MUST_DELIVER_EVENTS`) | — |
 | D15 | Event listeners are idempotent | AR, CV | Review only | semantic; outbox listeners are protected by the delivery mark, plain ones aren't | A harness running each listener twice. M |
 | D16 | No separate-connection write inside a request's transaction | AR | Enforced | `database/connections.spec.ts` | — |
-| D17 | Background work only through the job runner or the outbox: no bare timers or fire-and-forget | CV | Not enforced | — | Scan `apps/api/src` for `setInterval`, `setTimeout`, `void …(`, with a reasoned allow-list. S |
+| D17 | Background work only through the job runner or the outbox: no bare timers or fire-and-forget | CV | Enforced | API lint, in `src/` outside `core/jobs`: `local/no-stray-timers` (timers, `process.nextTick`, timer modules; a timeout that only stops a wait carries a reasoned disable), `local/no-stray-scheduling` (`@nestjs/schedule`, `cron`, `node-cron`, `node-schedule`, `bullmq`, `agenda`), `local/no-detached-promise` (type-aware: a discarded promise statement, `.catch` or not); on every API `.ts`: `local/no-void-promise` (type-aware: `void promise` can't dodge `no-floating-promises`) — `apps/api/eslint-rules/`, tests in `src/core/jobs/no-stray-background-work.rule.spec.ts` | — |
 | D18 | Every body, query and param is a DTO class with every field validated | BB | Partly | the global `ValidationPipe` (`forbidNonWhitelisted`) refuses undecorated fields at run time | A test that every DTO property has class-validator metadata. S |
 | D19 | Every list endpoint is paginated (limit ≤ 100, payroll ≤ 500) | BB, AR | Partly | the caps in `common/dto/pagination-query.dto.ts` | "Every list is paginated" isn't checked: scan list `@Get`s for a pagination DTO. M |
 | D27 | `process.env` only in `src/config` | BB, AR | Enforced | API lint | — |
@@ -355,9 +356,8 @@ The not-enforced rules most worth a guard next, roughly in order of risk:
    `production`. S.
 5. **D34 / DOC1 — a client's name in code or docs.** Keep the names in a CI secret and search each PR.
    M.
-6. **D17 — background work outside the job runner.** A scan for timers and fire-and-forget calls. S.
-7. **D38 — pickers that load every record.** A scan for pickers over API data without `server`. M.
-8. **Small frontend bans (U12, U14, U26, U33, I5).** Page spinners, `vh` heights, other icon packages,
+6. **D38 — pickers that load every record.** A scan for pickers over API data without `server`. M.
+7. **Small frontend bans (U12, U14, U26, U33, I5).** Page spinners, `vh` heights, other icon packages,
    `transition-all`, unmirrored slides: a few `local/*` rules. S.
 
 Next after these: W2 (a v1 contract snapshot), M5 (scenario ids in test titles), D23 (foreign-key

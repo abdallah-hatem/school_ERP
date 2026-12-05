@@ -47,6 +47,7 @@ export class Semaphore {
     return new Promise<() => void>((resolve, reject) => {
       const waiter: Waiter = { resolve, reject, timer: undefined };
       if (this.waitMs > 0) {
+        // eslint-disable-next-line local/no-stray-timers -- a wait timeout: refuses a queued render, runs no work
         waiter.timer = setTimeout(() => {
           const at = this.waiting.indexOf(waiter);
           if (at >= 0) this.waiting.splice(at, 1);
@@ -89,13 +90,13 @@ export class Semaphore {
  */
 export async function withTimeout<T>(work: Promise<T>, ms: number, onTimeout: () => Promise<void> = () => Promise.resolve()): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      void onTimeout()
-        // not reported: the timeout below is the error; stopping the work is best effort.
-        .catch(() => undefined)
-        .then(() => reject(new Error(`timed out after ${ms} ms`)));
-    }, ms);
+  const timeout = new Promise<void>((resolve) => {
+    // eslint-disable-next-line local/no-stray-timers -- a render timeout: stops waiting and aborts the render, starts no work
+    timer = setTimeout(resolve, ms);
+  }).then(async (): Promise<never> => {
+    // not reported: the timeout below is the error; stopping the work is best effort.
+    await onTimeout().catch(() => undefined);
+    throw new Error(`timed out after ${ms} ms`);
   });
   try {
     return await Promise.race([work, timeout]);

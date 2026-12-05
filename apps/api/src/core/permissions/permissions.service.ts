@@ -112,13 +112,13 @@ export class PermissionsService implements OnModuleInit {
     this.cls.set(key, cache);
     const found = cache.get(userId);
     if (found) return found;
-    const loading = load();
-    cache.set(userId, loading);
-    // A failed read is not cached: the next call in the request tries again.
-    // not reported: the caller awaits `loading` itself and gets the error.
-    void loading.catch(() => {
+    // A failed read is not cached: the next call in the request tries again. The caller still gets
+    // the error: the handler re-throws it.
+    const loading = load().catch((error: unknown) => {
       cache.delete(userId);
+      throw error;
     });
+    cache.set(userId, loading);
     return loading;
   }
 }
