@@ -99,14 +99,16 @@ async function findTarget(api: Api, today: string): Promise<Target> {
 }
 
 test('penalties: a repeat is previewed as level 2 → saved → approved → listed as approved', async ({ page }, info) => {
+  // eslint-disable-next-line local/e2e-explicit-month -- the dialog records today (its default date), so the list opens today's month
   const today = todayIso();
+  const month = today.slice(0, 7);
   const api = await Api.asAdmin();
   const { employee, violation } = await findTarget(api, today);
   const filtered = (status: PenaltyStatus) =>
-    `/en/penalties?status=${status}&search=${encodeURIComponent(employee.code)}`;
+    `/en/penalties?month=${month}&status=${status}&search=${encodeURIComponent(employee.code)}`;
 
   await signIn(page, 'en');
-  await page.goto('/en/penalties');
+  await page.goto(`/en/penalties?month=${month}`);
   await shoot(page, info, 'penalties-list');
 
   await page

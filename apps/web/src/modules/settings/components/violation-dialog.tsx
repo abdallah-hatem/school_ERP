@@ -40,6 +40,7 @@ function toForm(v: Violation | null, firstActionId: string): ViolationFormValues
     nameAr: v.nameAr,
     note: v.note ?? '',
     oncePerDay: v.oncePerDay,
+    // eslint-disable-next-line local/no-client-list-work -- one violation's own levels in order (1, 2, 3), in its edit form
     levels: [...v.levels].sort((a, b) => a.level - b.level).map((l) => ({ actionId: l.action.id, value: valueOf(l) })),
   };
 }

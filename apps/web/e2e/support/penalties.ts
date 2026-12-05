@@ -42,6 +42,7 @@ export async function openDay(api: Api): Promise<IsoDate> {
 export async function penaltiesListPath(api: Api): Promise<string> {
   // Newest first (date, then created).
   const [newest] = await api.get<PenaltyRecord[]>('/hr/penalties', { limit: 1 });
+  // eslint-disable-next-line local/e2e-explicit-month -- no penalty recorded at all: no month has data, so the list's own month is as good as any
   return newest ? `/penalties?month=${newest.date.slice(0, 7)}` : '/penalties';
 }
 

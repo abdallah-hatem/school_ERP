@@ -397,7 +397,9 @@ describe('Seed (e2e)', () => {
     expect(lines.some((l) => l.latenessAmount! > 0 && l.latenessDays > 0)).toBe(true);
     expect(lines.some((l) => l.adjustmentAdditions! > 0)).toBe(true);
     expect(lines.some((l) => l.adjustmentDeductions! > 0)).toBe(true);
-    expect(recalculated.adjustments).toHaveLength(ADJUSTMENTS.length);
+    // Every seeded adjustment's employee has a line on this one page: each rides on its line.
+    expect(lines.flatMap((l) => l.adjustments)).toHaveLength(ADJUSTMENTS.length);
+    expect(recalculated.notAppliedAdjustments).toHaveLength(0);
 
     const pendingIds = new Set(
       (await db.penaltyRecord.findMany({ where: { status: { in: ['PENDING_REVIEW', 'WAITING_HR'] } } })).map((p) => p.employeeId),

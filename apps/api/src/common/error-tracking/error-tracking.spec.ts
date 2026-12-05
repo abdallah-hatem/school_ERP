@@ -59,7 +59,7 @@ describe('error tracking (API)', () => {
         loads += 1;
         throw new Error('@sentry/node was loaded');
       });
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      // eslint-disable-next-line @typescript-eslint/no-require-imports -- a fresh copy of the module after jest.doMock, which import can't give
       const fresh = require('./error-tracking') as typeof import('./error-tracking');
       expect(fresh.initErrorTracking({ dsn: null, environment: 'dev', release: undefined })).toBe(false);
       expect(loads).toBe(0);

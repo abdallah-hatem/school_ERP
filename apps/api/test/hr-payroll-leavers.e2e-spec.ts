@@ -370,7 +370,7 @@ describe('HR payroll — leavers and joiners in a month (B2, e2e)', () => {
 
     const after = await recalculate(run.id);
     expect(inRun(after, dina)).toBe(false);
-    expect(after.adjustments.find((a) => a.employeeId === dina)).toMatchObject({ applied: false, amount: 50_000 });
+    expect(after.notAppliedAdjustments.find((a) => a.employeeId === dina)).toMatchObject({ applied: false, amount: 50_000 });
     expect(after.totals.net).toBe(AMAL);
     expect(lineOf(after, amal)?.net).toBe(AMAL);
   });
@@ -454,9 +454,9 @@ describe('HR payroll — leavers and joiners in a month (B2, e2e)', () => {
     const amal = await employee();
     await deactivate(amal, day(may, 20));
     const run = await createRun(may);
-    const added = (await addAdjustment(run.id, { employeeId: amal, type: 'DEDUCTION', amount: 10_000, reason: 'Advance' }).expect(201))
-      .body.data as PayrollRun;
-    const adjustment = added.adjustments.find((a) => a.employeeId === amal)!;
+    await addAdjustment(run.id, { employeeId: amal, type: 'DEDUCTION', amount: 10_000, reason: 'Advance' }).expect(201);
+    // Read back with every line: the adjustment rides on the leaver's line.
+    const adjustment = lineOf(await getRun(run.id), amal)!.adjustments[0];
     expect(adjustment.applied).toBe(true);
     expect(lineOf(await getRun(run.id), amal)?.net).toBe(AMAL - 10_000);
     await http(app).delete(`/hr/payroll-runs/${run.id}/adjustments/${adjustment.id}`).expect(200);

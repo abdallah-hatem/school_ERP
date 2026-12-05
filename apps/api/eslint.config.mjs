@@ -7,10 +7,8 @@ import boundaries from 'eslint-plugin-boundaries';
 import prettier from 'eslint-config-prettier';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
+import { localPlugin as sharedRules } from '../../tooling/eslint/frontend-rules.mjs';
 import noSwallowedErrors from './eslint-rules/no-swallowed-errors.js';
-
-/** The API's own rules (eslint-rules/). */
-const localPlugin = { meta: { name: 'local' }, rules: { 'no-swallowed-errors': noSwallowedErrors } };
 
 /*
  * Several core rules (no-restricted-imports, no-restricted-properties,
@@ -18,6 +16,23 @@ const localPlugin = { meta: { name: 'local' }, rules: { 'no-swallowed-errors': n
  * same file — they do not merge. So each zone below composes its full option
  * list from these shared pieces instead of relying on inheritance.
  */
+
+/*
+ * Every eslint-disable, inline `eslint rule: off` override and `@ts-ignore` / `@ts-expect-error` says why
+ * (rules audit P21, 2026-12-05): `// eslint-disable-next-line <rule> -- <reason>`, a reason of at
+ * least three words. The one rule in tooling/eslint/frontend-rules.mjs, shared with both web apps.
+ */
+/**
+ * One `local` plugin for every block (ESLint refuses two different plugin objects under one name):
+ * the API's own rules (eslint-rules/) and the shared disable-reason rule.
+ */
+const localPlugin = {
+  meta: { name: 'local' },
+  rules: {
+    'no-swallowed-errors': noSwallowedErrors,
+    'require-disable-reason': sharedRules.rules['require-disable-reason'],
+  },
+};
 
 const MSG_PRISMA_VALUE =
   "Value imports from @prisma/client belong only in repositories (src/modules/**/repositories, src/core/**/repositories, src/common/repositories) or src/database. Use `import type { ... } from '@prisma/client'` elsewhere and go through a repository for data access.";
@@ -343,6 +358,13 @@ export default tseslint.config(
         },
       ],
     },
+  },
+
+  // Every eslint-disable says why (P21).
+  {
+    files: ['**/*.{ts,js,mjs,cjs}'],
+    plugins: { local: localPlugin },
+    rules: { 'local/require-disable-reason': 'error' },
   },
 
   // 8. Must be last: turns off stylistic rules that fight Prettier.

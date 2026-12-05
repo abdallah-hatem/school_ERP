@@ -1,5 +1,7 @@
 import { expect, type Page, type TestInfo } from '@playwright/test';
 import type { Language } from '@school-erp/shared';
+import { Api } from './api';
+import { penaltiesListPath } from './penalties';
 import { t } from './i18n';
 import { expectNoHorizontalScroll, expectTapTargets, searchField, shoot } from './ui';
 
@@ -51,7 +53,10 @@ export async function checkClearFilters(page: Page, info: TestInfo, locale: Lang
   );
 
   // ── Penalties: a search with no match + a status → "No results" offers it too ──
-  await page.goto(`/${locale}/penalties`);
+  const api = await Api.asAdmin();
+  const penaltiesPath = await penaltiesListPath(api);
+  await api.dispose();
+  await page.goto(`/${locale}${penaltiesPath}`);
   const penaltiesSearch = searchField(page, t(locale, 'penalties.filters.searchLabel'));
   await expect(penaltiesSearch).toBeEnabled();
   await pick(page, t(locale, 'penalties.filters.status'), t(locale, 'common.enums.penaltyStatus.APPROVED'));
@@ -65,7 +70,8 @@ export async function checkClearFilters(page: Page, info: TestInfo, locale: Lang
   await shoot(page, info, `clear-filters-penalties-${suffix}`);
 
   await clears.last().click();
-  await expect(page).toHaveURL(new RegExp(`/${locale}/penalties$`));
+  // Clearing keeps the month the list was opened at.
+  await expect(page).toHaveURL(new RegExp(`/${locale}/penalties(\\?month=\\d{4}-\\d{2})?$`));
   await expect(penaltiesSearch).toHaveValue('');
   await expect(page.getByText(t(locale, 'penalties.list.noResultsTitle'))).toHaveCount(0);
   await expect(page.getByRole('button', { name: /·/ }).filter({ hasText: t(locale, 'ui.filters.clear') })).toHaveCount(0);

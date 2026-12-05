@@ -12,6 +12,9 @@ const noChanges = () => () => undefined;
 /** What the install entry shows: the browser's offer, the iPhone steps, already installed, or nothing. */
 export type InstallState = 'checking' | 'prompt' | 'ios' | 'installed' | 'none';
 
+/** The three iPhone steps, by their keys under `common.pwa.ios`. */
+const IOS_STEPS = ['step1', 'step2', 'step3'] as const;
+
 /**
  * Safari on iPhone / iPad has no install button: the person adds the app from the Share menu.
  * Three short steps, the Share glyph drawn as Safari draws it.
@@ -20,7 +23,7 @@ export function IosInstallSteps() {
   const { t } = useTranslation();
   return (
     <ol data-testid="ios-install-steps" className="flex list-none flex-col gap-2 p-0 text-sm">
-      {(['step1', 'step2', 'step3'] as const).map((step, i) => (
+      {IOS_STEPS.map((step, i) => (
         <li key={step} className="flex items-start gap-2.5">
           <span
             aria-hidden="true"

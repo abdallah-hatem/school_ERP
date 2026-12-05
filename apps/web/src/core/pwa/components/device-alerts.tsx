@@ -86,8 +86,7 @@ export function DeviceAlerts({ initial, env }: { initial: PushDevices; env?: Bro
         }
       });
     }
-    // Once per page: the language is part of the URL, so a switch re-runs it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Once per page: the language is part of the URL, so a switch re-runs it.
   }, []);
 
   const on = thisHash !== null && server.devices.some((d) => d.endpointHash === thisHash);

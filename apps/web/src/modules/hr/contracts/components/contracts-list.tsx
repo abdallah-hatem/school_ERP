@@ -159,7 +159,9 @@ export function ContractsList({
 
   // ── Selection ("Renew selected") ────────────────────────────────────────────
   const selectable = (c: Contract) => abilitiesOf(c, { manage, changeStatus, today }).renew;
+  // eslint-disable-next-line local/no-client-list-work -- which rows of the page the API sent can be ticked for Renew selected; the list itself is not cut down
   const pageSelectable = (rows ?? []).filter(selectable);
+  // eslint-disable-next-line local/no-client-list-work -- how many of those ticked rows are on this page, for the selection bar
   const pickedCount = pageSelectable.filter((c) => selected.has(c.id)).length;
   const selection: ContractSelection | undefined = manage
     ? {

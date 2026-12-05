@@ -259,6 +259,7 @@ async function readPaths(): Promise<Record<SkeletonScreenName, string | null>> {
     // phone pass (no 05) approves the month before last here: this month stays open for later
     // specs, and last month's lateness board (checked below) stays unlocked.
     const runs = await ensureApprovedRun(api);
+    // eslint-disable-next-line local/e2e-explicit-month -- prefers this month's run when 05-payroll approved it, else any approved run; the URL takes that run's own month
     const thisMonth = monthOf(new Date());
     const approved =
       runs.find((r) => r.status === PayrollStatus.APPROVED && r.month === thisMonth) ??

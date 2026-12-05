@@ -98,7 +98,7 @@ function ChartTooltip({ content, x, slot, width, top, id }: { content: TooltipCo
     <div
       id={id}
       role="tooltip"
-      // Physical `left` on purpose: `x` is the SVG's own (LTR) coordinate.
+      // eslint-disable-next-line local/no-physical-direction -- physical `left` on purpose: `x` is the SVG's own (LTR) coordinate.
       style={{ left, top, width: boxWidth }}
       className="pointer-events-none absolute z-10 rounded-xl bg-popover px-3 py-2 text-xs shadow-raised ring-1 ring-border"
     >
@@ -444,6 +444,7 @@ export function ChartLegend({ items, className }: { items: { color: string; labe
 export function ChartTable({ caption, head, rows }: { caption: string; head: string[]; rows: ReactNode[][] }) {
   return (
     <div className="scrollbar-clean max-h-75 overflow-auto rounded-lg">
+      {/* eslint-disable-next-line local/no-raw-table -- a chart's numbers as an accessible table (its Table view), not a list: no paging, search or rows to open */}
       <table className="w-full border-collapse text-sm">
         <caption className="sr-only">{caption}</caption>
         <thead>

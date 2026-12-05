@@ -89,7 +89,7 @@ export function PreviewDialog({
         size="xl"
         title={t('contractTemplates.preview.title')}
         description={t('contractTemplates.preview.note')}
-        closeLabel={t('common.actions.close')}
+        closeLabel={t('ui.dialog.close')}
         className="sm:max-w-6xl"
       >
         <div className="flex flex-col gap-4">
