@@ -22,7 +22,8 @@ skills. **Where this file differs from a skill, this file wins.**
    and `demo`: only the owner** — Claude never merges there and never uses `--admin` there. Direct
    pushes are blocked. **Before opening any PR, merge the latest
    `origin/dev` into the branch** and resolve conflicts there (GitHub refuses branches that are
-   behind). Every agent brief says so.
+   behind). Every agent brief says so: builder agents read `docs/agents/BRIEF.md` first, then
+   their own task brief.
 6. **No Vercel. Our own Contabo VPS runs Coolify with three environments: dev, testing and prod.**
    Three branches, promoted one way: `dev` → `testing` → `production` (merge commits, never squash).
    `dev` and `testing` auto-deploy their environments. `production` builds a versioned Docker image
