@@ -4,7 +4,7 @@ name: Security
 # blocks a merge by itself: branch protection requires CI's checks by name, not these.
 on:
   pull_request:
-    branches: [dev, testing, production, demo]
+    branches: [dev, testing, production]
   push:
     branches: [dev]
   # Weekly, so a new advisory against what is already merged shows up without a PR.

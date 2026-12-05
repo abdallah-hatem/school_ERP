@@ -92,13 +92,13 @@ whose own changes are all docs (`docs/`, `design/mockups/`, any `*.md`) passes t
 without running them; lint, typecheck, unit tests and module rules still run in full.
 Into `dev`, a PR merges once its own four checks pass; it doesn't have to be up to date with `dev`
 (owner, 2026-11-18). The full suite then runs again on `dev` after every merge; if that run fails,
-fixing `dev` comes before anything else. `testing`, `production` and `demo` still require an
+fixing `dev` comes before anything else. `testing` and `production` still require an
 up-to-date branch.
 
 - [ ] **Your branch has the latest `dev` merged in** (owner, 2026-11-17): `git fetch origin && git
       merge origin/dev`, resolve conflicts, re-run the checks, then open the PR, so conflicts are
-      solved on your branch. Later merges into `dev` don't make you update it again; `testing`,
-      `production` and `demo` still refuse a branch that is behind. `pnpm ci:local` warns when it is.
+      solved on your branch. Later merges into `dev` don't make you update it again; `testing` and
+      `production` still refuse a branch that is behind. `pnpm ci:local` warns when it is.
 - [ ] A `feature/` branch? The PR body says `Plan: docs/plans/<file>.md` (every heading of
       `docs/plans/TEMPLATE.md`, merged or in this PR) or `Plan: not needed — <reason>`. A new module
       always has a plan (see Plans below).
@@ -473,8 +473,8 @@ variable doesn't hide it.
   full run. It is an early signal only: merging still needs every full check green.
 - **Merging (CLAUDE.md rule 5, 2026-11-20):** into `dev`, the owner or Claude on his behalf — green
   CI and a `CODEOWNERS` approval. Claude merges its own checked PRs with the admin bypass, and
-  reviews, approves and merges other contributors' PRs when clean. `testing`, `production` and
-  `demo`: the owner only.
+  reviews, approves and merges other contributors' PRs when clean. `testing` and `production`:
+  the owner only.
   GitHub enforces it (owner, 2026-12-05): only merge commits are allowed (squash and rebase are
   off); on `testing` and `production` admins can't bypass protection, and all seven checks are
   required, the three "(GlitchTip down)" legs included, as on `dev`.
