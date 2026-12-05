@@ -459,6 +459,23 @@ earlier run. CI starts from an empty database, but the deployed `dev` keeps its 
 record goes stale as days pass (a job created as "closed" is "not found" a month later) and the spec
 fails although nothing broke. The seeded demo accounts are the only shared records specs rely on.
 
+**Every API e2e spec file cleans up after itself** (2026-12-05). The spec files share one database
+and run one after another, so a row one file leaves behind changes what a later file sees — and
+only when CI's file order puts them that way round. #414: `recruitment-intake` left two employees,
+and `hr-visibility`'s "HR manager sees every employee" failed weeks later when the order changed.
+A spec file deletes everything it created in its `afterAll`, children before parents (employees
+through `deleteEmployees` in `test/helpers/employees.ts`), and puts back any setting or row it
+changed. **The row guard enforces it**: the e2e environment (`apps/api/test/row-guard/environment.ts`)
+counts the rows of every table in the schema (read from `information_schema`, so a new table is
+covered with no list to update) before a spec file runs and after its last `afterAll`, and fails the
+file with each table whose count changed and by how much. A table that can't be cleaned goes on
+`test/row-guard/allow-list.ts` with its reason (today only `audit_entries`, append-only by design);
+an entry for a table that doesn't exist fails every file, and one whose table no file changed in a
+full run fails the run (`global-teardown.ts`), so the list never keeps dead entries.
+`test/row-guard.e2e-spec.ts` tests the comparison both ways and runs a leaking and a clean fixture
+spec through the real environment. Never loosen another test's expectations to absorb a leak; fix
+the cleanup of the file the guard names.
+
 **Tests create data the way the app does** (2026-11-22): through the API, or a shared fixture that
 applies the same rules — not by writing rows straight to the database, unless the test is about the
 database itself. A row the API would refuse (a violation with no levels) breaks other screens in ways
