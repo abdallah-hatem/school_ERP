@@ -49,6 +49,7 @@ export function listItem(overrides: Partial<JobListItem> = {}): JobListItem {
     status: JobStatus.DRAFT,
     department: DEPARTMENT,
     stage: PRIMARY,
+    otherStages: [],
     employmentType: WorkSystem.FULL_TIME,
     openings: 1,
     deadline: '2027-01-31',

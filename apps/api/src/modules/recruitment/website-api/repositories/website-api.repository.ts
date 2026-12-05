@@ -21,6 +21,11 @@ export const WEBSITE_JOB_SELECT = {
   publishedAt: true,
   department: NAMES,
   stage: { select: { nameEn: true, nameAr: true, isNoStage: true } },
+  // Its other stages (owner, 2026-12-05), by name only, in stage order.
+  otherStages: {
+    select: { stage: { select: { nameEn: true, nameAr: true, isNoStage: true } } },
+    orderBy: [{ stage: { sortOrder: 'asc' } }, { stage: { nameEn: 'asc' } }],
+  },
 } satisfies Prisma.RecruitmentJobSelect;
 
 /** One job's page: the summary, plus its texts, questions and status. */

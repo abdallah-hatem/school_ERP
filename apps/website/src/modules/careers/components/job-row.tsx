@@ -3,15 +3,17 @@ import type { WebsiteJobSummary } from '@school-erp/shared';
 import type { Locale } from '@/shared/i18n';
 import { careersTranslator } from '../i18n';
 import { formatDay, formatInstantDay } from '../lib/dates';
-import { deadlineState, isNewJob, jobPath } from '../lib/jobs';
+import { deadlineState, isNewJob, jobPath, jobStageNames } from '../lib/jobs';
 import { ArrowIcon } from './icons';
 
-/** Department · stage (or "Whole school") · employment type, as the contract gives them. */
+/** Department · its stages, main first (or "Whole school") · employment type, as the contract gives them. */
 export function jobFacts(job: WebsiteJobSummary, locale: Locale): string[] {
   const t = careersTranslator(locale);
+  const stages = jobStageNames(job, locale);
   return [
     job.department[locale],
-    job.stage ? job.stage[locale] : t('careers.wholeSchool'),
+    // One fact for every stage ("Primary · Preparatory"), so the dots still part department, stages and type.
+    stages.length > 0 ? stages.join(' · ') : t('careers.wholeSchool'),
     t(`careers.employmentType.${job.employmentType}`),
   ];
 }

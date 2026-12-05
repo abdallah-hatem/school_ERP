@@ -28,6 +28,16 @@ will be built unless the owner or the school's HR changes them.
 - **DECIDED** (lead, 2026-12-03; enforced, plan T2) — A stage, department or job title hidden later stays on the jobs
   that have it; new jobs can't pick a hidden one. One in use by a job can't be deleted, only hidden
   (the rule for every list, §3).
+- **DECIDED** (owner, 2026-12-05) — A job post can have **other stages** besides its main stage
+  ("Also teaches in"), exactly like an employee's (§3): optional, never the main stage, each once, a
+  newly picked stage must be shown (a hidden one the job already has stays). Changing the main stage
+  to one of them removes it from the other stages. A copy gets the other stages still shown (one
+  hidden since is left out, as for the main stage). A stage head sees the job and its applications
+  when its main stage **or any of its other stages** is theirs (Who can do what), and filtering the
+  jobs list by a stage finds the jobs that have it as main or other stage. A job with no main stage
+  but other stages is at those stages; "Whole school" is a job with none. The "no stage" entry gives
+  nobody stage reach and isn't shown on the website. The job's History records the other stages by
+  name, like the main stage.
 - **GUESS** — Descriptions are **plain text**: paragraphs, and lines starting with "- " shown as
   bullets. No bold or links for now. A description in only one language is shown in that language on
   both language versions of the website.

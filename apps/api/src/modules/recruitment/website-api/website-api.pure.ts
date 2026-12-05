@@ -36,6 +36,7 @@ export interface JobSummarySource {
   publishedAt: Date | null;
   department: Names | null;
   stage: (Names & { isNoStage: boolean }) | null;
+  otherStages: { stage: Names & { isNoStage: boolean } }[];
 }
 
 /** A job row with its page's parts (`WEBSITE_JOB_DETAIL_SELECT`). */
@@ -66,6 +67,8 @@ export function jobSummary(row: JobSummarySource): WebsiteJobSummary | null {
     department: both(row.department),
     // "No stage" is the whole school, like an empty stage.
     stage: row.stage && !row.stage.isNoStage ? both(row.stage) : null,
+    // Its other stages (owner, 2026-12-05); the "no stage" entry names no place, so it is left out.
+    otherStages: row.otherStages.flatMap(({ stage }) => (stage.isNoStage ? [] : [both(stage)])),
     employmentType: row.employmentType,
     openings: row.openings,
     deadline: row.deadline ? toIsoDate(row.deadline) : null,

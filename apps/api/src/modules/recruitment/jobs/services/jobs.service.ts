@@ -42,6 +42,8 @@ import {
   publishProblems,
   questionsChange,
   refusalStatus,
+  resolveOtherStages,
+  sameIds,
   textMark,
   type JobAction,
   type JobScope,
@@ -100,6 +102,8 @@ function snapshot(row: JobRow) {
     // the job's History showed raw ids).
     departmentId: names(row.department),
     stageId: names(row.stage),
+    // "Also teaches in" (owner, 2026-12-05), by name like the main stage.
+    otherStageIds: row.otherStages.map((s) => names(s.stage)),
     jobTitleId: names(row.jobTitle),
     employmentType: row.employmentType,
     openings: row.openings,
@@ -191,7 +195,7 @@ export class JobsService {
   /** One job. 404 `JOB_NOT_FOUND` when unknown or outside the caller's `recruitment.jobs.view` scope. */
   async get(id: string): Promise<Job> {
     const row = await this.repository.findById(id);
-    if (!row || !jobInScope(await this.access.scope(VIEW), row.stage))
+    if (!row || !jobInScope(await this.access.scope(VIEW), row))
       throw refused(ErrorCode.JOB_NOT_FOUND);
     return this.present(row);
   }
@@ -202,7 +206,7 @@ export class JobsService {
    */
   async findInScope(id: string, ...keys: PermissionKey[]): Promise<JobRow> {
     const row = await this.repository.findById(id);
-    if (!row || !jobInScope(await this.access.scopeOfAll(...keys), row.stage))
+    if (!row || !jobInScope(await this.access.scopeOfAll(...keys), row))
       throw refused(ErrorCode.JOB_NOT_FOUND);
     return row;
   }
@@ -223,10 +227,9 @@ export class JobsService {
   async create(input: JobInputParsed): Promise<Job> {
     return this.afterCommit.inTransaction(async () => {
       const scope = await this.access.scopeOfAll(VIEW, MANAGE);
-      await this.assertPickable(
-        { departmentId: input.departmentId, stageId: input.stageId, jobTitleId: input.jobTitleId },
-        scope,
-      );
+      await this.assertPickable({ departmentId: input.departmentId, stageId: input.stageId, jobTitleId: input.jobTitleId });
+      const otherStageIds = await this.otherStages(input.stageId, input.otherStageIds, []);
+      await this.assertReach(scope, input.stageId, otherStageIds);
       const actorId = this.access.actorId();
       const row = await this.insert(
         {
@@ -251,6 +254,7 @@ export class JobsService {
           type: q.type,
           required: q.required,
         })),
+        otherStageIds,
       );
       await this.record('recruitment.job.create', row, undefined, snapshot(row));
       return this.present(row);
@@ -294,10 +298,12 @@ export class JobsService {
       }
 
       // A changed list item is a new choice: it must exist, be visible and stay within reach.
-      await this.assertPickable(
-        { departmentId: data.departmentId, stageId: data.stageId, jobTitleId: data.jobTitleId },
-        scope,
-      );
+      await this.assertPickable({ departmentId: data.departmentId, stageId: data.stageId, jobTitleId: data.jobTitleId });
+      const mainStageId = data.stageId !== undefined ? data.stageId : row.stageId;
+      const currentOthers = row.otherStages.map((s) => s.stage.id);
+      const otherStageIds = await this.otherStages(mainStageId ?? null, input.otherStageIds, currentOthers);
+      const othersChanged = !sameIds(otherStageIds, currentOthers);
+      if (data.stageId !== undefined || othersChanged) await this.assertReach(scope, mainStageId ?? null, otherStageIds);
 
       let questions: QuestionData[] | undefined;
       if (input.questions !== undefined) {
@@ -336,11 +342,12 @@ export class JobsService {
         if (code) throw refused(code);
       }
 
-      if (Object.keys(data).length === 0 && !questions) {
+      if (Object.keys(data).length === 0 && !questions && !othersChanged) {
         await this.record('recruitment.job.update', row, snapshot(row), snapshot(row));
         return this.present(row);
       }
       if (questions) await this.repository.replaceQuestions(id, questions);
+      if (othersChanged) await this.repository.replaceOtherStages(id, otherStageIds);
       const after = await this.repository.update(id, {
         ...data,
         updatedById: this.access.actorId(),
@@ -501,7 +508,8 @@ export class JobsService {
    * Copy as new draft (G-17): any job, whatever its status — a Draft with a new public id and
    * everything the job has except the deadline (cleared), the applications (never copied) and the
    * status dates. A stage, department or job title hidden since is left empty on the copy (lead,
-   * 2026-12-03, G-17 / G-20): a draft may be incomplete, and the form makes HR choose again. The
+   * 2026-12-03, G-17 / G-20): a draft may be incomplete, and the form makes HR choose again; an
+   * other stage hidden since is left out, the visible ones copied (owner, 2026-12-05). The
    * source is only read (no lock: nothing on it changes). The entry is on the new draft, naming the
    * job it came from.
    */
@@ -534,6 +542,7 @@ export class JobsService {
           type: q.type,
           required: q.required,
         })),
+        source.otherStages.flatMap((s) => (s.stage.isActive ? [s.stage.id] : [])),
       );
       await this.record('recruitment.job.copy', row, undefined, {
         ...snapshot(row),
@@ -553,7 +562,7 @@ export class JobsService {
     const scope = await this.access.scopeOfAll(VIEW, MANAGE);
     if (!(await this.repository.lock(id))) throw refused(ErrorCode.JOB_NOT_FOUND);
     const row = await this.repository.findById(id);
-    if (!row || !jobInScope(scope, row.stage)) throw refused(ErrorCode.JOB_NOT_FOUND);
+    if (!row || !jobInScope(scope, row)) throw refused(ErrorCode.JOB_NOT_FOUND);
     return { row, scope };
   }
 
@@ -597,25 +606,49 @@ export class JobsService {
 
   /**
    * A new choice of department, stage or job title (G-20): it must exist (400
-   * `FOREIGN_KEY_VIOLATION`) and be visible (400 `LIST_ITEM_HIDDEN`); the stage must stay within
-   * the caller's reach (a stage-scoped manager can't put a job where they couldn't see it: 404).
-   * `undefined` means "not changed" and isn't checked.
+   * `FOREIGN_KEY_VIOLATION`) and be visible (400 `LIST_ITEM_HIDDEN`). `undefined` means "not
+   * changed" and isn't checked.
    */
-  private async assertPickable(
-    ids: { departmentId?: string | null; stageId?: string | null; jobTitleId?: string | null },
-    scope: JobScope,
-  ): Promise<void> {
+  private async assertPickable(ids: {
+    departmentId?: string | null;
+    stageId?: string | null;
+    jobTitleId?: string | null;
+  }): Promise<void> {
     const states = await this.repository.listItems(ids);
     for (const state of [states.department, states.stage, states.jobTitle]) {
       if (!state) continue;
       if (!state.exists) throw refused(ErrorCode.FOREIGN_KEY_VIOLATION);
       if (!state.isActive) throw refused(ErrorCode.LIST_ITEM_HIDDEN);
     }
-    if (ids.stageId !== undefined && scope.kind !== 'all') {
-      const reachable =
-        ids.stageId !== null && scope.kind === 'stages' && scope.stageIds.includes(ids.stageId);
-      if (!reachable) throw refused(ErrorCode.JOB_NOT_FOUND);
-    }
+  }
+
+  /**
+   * The job's other stages after this write (`resolveOtherStages`, owner 2026-12-05): 400
+   * `INVALID_OTHER_STAGES` for the main stage among them, one twice, an unknown one or a newly picked
+   * hidden one. `requested` undefined = not sent.
+   */
+  private async otherStages(
+    mainStageId: string | null,
+    requested: readonly string[] | undefined,
+    current: readonly string[],
+  ): Promise<string[]> {
+    const stages = requested?.length ? await this.repository.stageStates(requested) : new Map<string, { isActive: boolean; isNoStage: boolean }>();
+    const outcome = resolveOtherStages({ mainStageId, requested, current, stages });
+    if (!outcome.ok) throw refused(outcome.code);
+    return outcome.ids;
+  }
+
+  /**
+   * A job's stages must stay within the caller's reach (a stage-scoped manager can't put a job where
+   * they couldn't see it: 404): its main stage **or** one of its other stages is theirs.
+   */
+  private async assertReach(scope: JobScope, mainStageId: string | null, otherStageIds: readonly string[]): Promise<void> {
+    if (scope.kind === 'all') return;
+    const ids = [...(mainStageId ? [mainStageId] : []), ...otherStageIds];
+    // The "no stage" entry gives nobody reach — as in `jobInScope` (E9).
+    const states = scope.kind === 'stages' ? await this.repository.stageStates(ids) : new Map<string, { isNoStage: boolean }>();
+    const reachable = scope.kind === 'stages' && ids.some((id) => scope.stageIds.includes(id) && states.get(id)?.isNoStage === false);
+    if (!reachable) throw refused(ErrorCode.JOB_NOT_FOUND);
   }
 
   /**
@@ -633,11 +666,11 @@ export class JobsService {
   }
 
   /** Inserts with a fresh public id (36^8 of them: a second draw is already unheard of). */
-  private async insert(data: JobData, questions: QuestionData[]): Promise<JobRow> {
+  private async insert(data: JobData, questions: QuestionData[], otherStageIds: readonly string[]): Promise<JobRow> {
     for (let attempt = 1; ; attempt++) {
       const publicId = randomPublicId();
       if (!(await this.repository.publicIdTaken(publicId))) {
-        return this.repository.create(publicId, data, questions);
+        return this.repository.create(publicId, data, questions, otherStageIds);
       }
       if (attempt >= PUBLIC_ID_ATTEMPTS)
         throw new Error('No free job public id after several draws');
@@ -686,6 +719,11 @@ export class JobsService {
       status: row.status,
       department: ref(row.department),
       stage: ref(row.stage),
+      // The "no stage" entry isn't a place the job is: not listed (as on the website).
+      otherStages: row.otherStages.flatMap((s) => {
+        const r = s.stage.isNoStage ? null : ref(s.stage);
+        return r ? [r] : [];
+      }),
       employmentType: row.employmentType,
       openings: row.openings,
       deadline,

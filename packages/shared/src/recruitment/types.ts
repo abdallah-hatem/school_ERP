@@ -1,5 +1,5 @@
 import type { EmployeeStatus, WorkSystem } from '../enums';
-import type { IsoDate, IsoDateTime, ListPage, Uuid } from '../types/common';
+import type { IsoDate, IsoDateTime, ListPage, NamedRef, Uuid } from '../types/common';
 import type {
   ApplicationDeletionReason,
   ApplicationStage,
@@ -59,6 +59,8 @@ export interface JobListItem {
   status: JobStatus;
   department: JobListRef | null;
   stage: JobListRef | null;
+  /** "Also teaches in" (owner, 2026-12-05): the job's other stages, in stage order (hidden ones kept). */
+  otherStages: JobListRef[];
   employmentType: WorkSystem | null;
   openings: number;
   /** The last day applications are accepted (school clock); null = until closed by hand. */
@@ -347,6 +349,8 @@ export interface EmployeeDraft {
   email: string | null;
   nationalId: string | null;
   stageId: Uuid | null;
+  /** The job's other stages still visible, for "Also teaches in" (owner, 2026-12-05); never the main stage. */
+  otherStages: NamedRef[];
   departmentId: Uuid | null;
   jobTitleId: Uuid | null;
   workSystem: WorkSystem | null;

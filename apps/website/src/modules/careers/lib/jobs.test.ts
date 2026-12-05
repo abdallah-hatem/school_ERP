@@ -7,6 +7,7 @@ import {
   isClosed,
   isNewJob,
   jobPath,
+  jobStageNames,
   listPath,
   pageCount,
   parseJobSegment,
@@ -123,5 +124,19 @@ describe('dates (the school’s format and clock)', () => {
   it('endOfSchoolDay carries Cairo’s offset for that day', () => {
     expect(endOfSchoolDay('2026-12-20')).toBe('2026-12-20T23:59:59+02:00');
     expect(endOfSchoolDay('2027-07-15')).toBe('2027-07-15T23:59:59+03:00');
+  });
+});
+
+describe('jobStageNames (owner, 2026-12-05)', () => {
+  const prep = { en: 'Preparatory', ar: 'الإعدادية' };
+
+  it('the main stage then the other stages, in the page’s language', () => {
+    expect(jobStageNames(aJob({ otherStages: [prep] }), 'en')).toEqual(['Primary', 'Preparatory']);
+    expect(jobStageNames(aJob({ otherStages: [prep] }), 'ar')).toEqual(['الابتدائية', 'الإعدادية']);
+  });
+
+  it('no main stage: the other stages only; none at all: empty (the whole school)', () => {
+    expect(jobStageNames(aJob({ stage: null, otherStages: [prep] }), 'en')).toEqual(['Preparatory']);
+    expect(jobStageNames(aJob({ stage: null }), 'en')).toEqual([]);
   });
 });

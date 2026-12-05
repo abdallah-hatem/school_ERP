@@ -32,6 +32,7 @@ function job(over: Partial<JobDetailSource> = {}): JobDetailSource {
     publishedAt: winter('2027-03-02T09:00:00'),
     department: { nameEn: 'Science', nameAr: 'العلوم' },
     stage: { nameEn: 'Primary', nameAr: 'ابتدائي', isNoStage: false },
+    otherStages: [],
     status: JobStatus.OPEN,
     closedAt: null,
     descriptionEn: null,
@@ -43,7 +44,7 @@ function job(over: Partial<JobDetailSource> = {}): JobDetailSource {
   };
 }
 
-const SUMMARY_KEYS = ['deadline', 'department', 'employmentType', 'openings', 'publicId', 'publishedAt', 'slug', 'stage', 'title'];
+const SUMMARY_KEYS = ['deadline', 'department', 'employmentType', 'openings', 'otherStages', 'publicId', 'publishedAt', 'slug', 'stage', 'title'];
 const DETAIL_KEYS = [...SUMMARY_KEYS, 'closedAt', 'description', 'questions', 'requirements', 'status'].sort();
 
 describe('a job in the website’s list (scenario 7, E50)', () => {
@@ -56,6 +57,7 @@ describe('a job in the website’s list (scenario 7, E50)', () => {
       title: { en: 'Maths teacher', ar: 'معلم رياضيات' },
       department: { en: 'Science', ar: 'العلوم' },
       stage: { en: 'Primary', ar: 'ابتدائي' },
+      otherStages: [],
       employmentType: 'FULL_TIME',
       openings: 2,
       deadline: '2027-03-31',

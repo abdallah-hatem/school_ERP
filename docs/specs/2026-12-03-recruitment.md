@@ -497,6 +497,7 @@ type JobSummary = {
   title: { en: string; ar: string };
   department: { en: string; ar: string };
   stage: { en: string; ar: string } | null;
+  otherStages: { en: string; ar: string }[];  // owner 2026-12-05: "also teaches in", in stage order (added to v1; absent reads as [])
   employmentType: 'FULL_TIME' | 'PART_TIME_4' | 'PART_TIME_3' | 'PART_TIME_2';
   openings: number;
   deadline: string | null;        // YYYY-MM-DD, the last day applications are accepted

@@ -18,6 +18,18 @@ import type { JobScope } from '../jobs.pure';
 
 const REF_SELECT = { id: true, nameEn: true, nameAr: true, isActive: true } as const;
 
+/** "Also teaches in" (owner, 2026-12-05): the job's other stages, in stage order, hidden ones too. */
+export const JOB_OTHER_STAGES_SELECT = {
+  select: { stage: { select: { ...REF_SELECT, isNoStage: true } } },
+  orderBy: [{ stage: { sortOrder: 'asc' } }, { stage: { nameEn: 'asc' } }],
+} as const satisfies Prisma.RecruitmentJob$otherStagesArgs;
+
+/** What the scope checks read of a job's stages (`JobStageRefs`): the main one and the others. */
+export const JOB_STAGES_SCOPE_SELECT = {
+  stage: { select: { id: true, isNoStage: true } },
+  otherStages: { select: { stage: { select: { id: true, isNoStage: true } } } },
+} as const satisfies Prisma.RecruitmentJobSelect;
+
 /** A job with what its page shows: its list items (hidden or not), questions and who changed it. */
 export const JOB_SELECT = {
   id: true,
@@ -44,6 +56,7 @@ export const JOB_SELECT = {
   updatedAt: true,
   department: { select: REF_SELECT },
   stage: { select: { ...REF_SELECT, isNoStage: true } },
+  otherStages: JOB_OTHER_STAGES_SELECT,
   jobTitle: { select: REF_SELECT },
   questions: {
     select: { id: true, labelEn: true, labelAr: true, type: true, required: true, sortOrder: true },
@@ -74,6 +87,7 @@ export const JOB_LIST_SELECT = {
   updatedAt: true,
   department: { select: REF_SELECT },
   stage: { select: { ...REF_SELECT, isNoStage: true } },
+  otherStages: JOB_OTHER_STAGES_SELECT,
 } satisfies Prisma.RecruitmentJobSelect;
 
 export type JobListRow = Prisma.RecruitmentJobGetPayload<{ select: typeof JOB_LIST_SELECT }>;
@@ -129,16 +143,31 @@ export interface ListItemState {
   isActive: boolean;
 }
 
-/** The rows a job scope covers, as a Prisma filter (a stage scope never reaches the "no stage" entry). */
+/**
+ * The rows a job scope covers, as a Prisma filter: a stage scope covers a job whose main stage **or**
+ * any other stage is one of its stages (owner, 2026-12-05) — never through the "no stage" entry.
+ */
 export function jobScopeWhere(scope: JobScope): Prisma.RecruitmentJobWhereInput {
   switch (scope.kind) {
     case 'all':
       return {};
     case 'none':
       return { id: { in: [] } };
-    case 'stages':
-      return { stageId: { in: [...scope.stageIds] }, stage: { isNoStage: false } };
+    case 'stages': {
+      const ids = [...scope.stageIds];
+      return {
+        OR: [
+          { stageId: { in: ids }, stage: { isNoStage: false } },
+          { otherStages: { some: { stageId: { in: ids }, stage: { isNoStage: false } } } },
+        ],
+      };
+    }
   }
+}
+
+/** The jobs list's stage filter: the main stage or one of the other stages (owner, 2026-12-05). */
+export function jobStageFilterWhere(stageId: string): Prisma.RecruitmentJobWhereInput {
+  return { OR: [{ stageId }, { otherStages: { some: { stageId } } }] };
 }
 
 const ORDER: Record<JobListSort, Prisma.RecruitmentJobOrderByWithRelationInput[]> = {
@@ -198,7 +227,7 @@ export class JobsRepository {
       AND: [
         jobScopeWhere(scope),
         filter.status ? { status: filter.status } : {},
-        filter.stageId ? { stageId: filter.stageId } : {},
+        filter.stageId ? jobStageFilterWhere(filter.stageId) : {},
         filter.departmentId ? { departmentId: filter.departmentId } : {},
         searchWhere(filter.search) ?? {},
       ],
@@ -331,21 +360,48 @@ export class JobsRepository {
     };
   }
 
+  /** Whether each stage exists (absent = unknown) and is visible now: a job's other stages (owner, 2026-12-05). */
+  async stageStates(ids: readonly string[]): Promise<Map<string, { isActive: boolean; isNoStage: boolean }>> {
+    if (ids.length === 0) return new Map();
+    const rows = await this.db.stage.findMany({
+      where: { id: { in: [...ids] } },
+      select: { id: true, isActive: true, isNoStage: true },
+    });
+    return new Map(rows.map((r) => [r.id, { isActive: r.isActive, isNoStage: r.isNoStage }]));
+  }
+
   /** Whether a public id is already taken (the service draws another; checked first, so the transaction never fails on it). */
   async publicIdTaken(publicId: string): Promise<boolean> {
     return (await this.db.recruitmentJob.count({ where: { publicId } })) > 0;
   }
 
-  /** A new job with its questions. */
-  create(publicId: string, data: JobData, questions: readonly QuestionData[]): Promise<JobRow> {
+  /** A new job with its questions and its other stages. */
+  create(
+    publicId: string,
+    data: JobData,
+    questions: readonly QuestionData[],
+    otherStageIds: readonly string[] = [],
+  ): Promise<JobRow> {
     return this.db.recruitmentJob.create({
       data: {
         ...data,
         publicId,
         questions: { create: questions.map((q, i) => ({ ...question(q), sortOrder: i })) },
+        otherStages: { create: otherStageIds.map((stageId) => ({ stageId })) },
       },
       select: JOB_SELECT,
     });
+  }
+
+  /** Makes the job's other stages exactly `stageIds` (owner, 2026-12-05), in the write's transaction. */
+  async replaceOtherStages(jobId: string, stageIds: readonly string[]): Promise<void> {
+    await this.db.recruitmentJobStage.deleteMany({ where: { jobId, stageId: { notIn: [...stageIds] } } });
+    if (stageIds.length > 0) {
+      await this.db.recruitmentJobStage.createMany({
+        data: stageIds.map((stageId) => ({ jobId, stageId })),
+        skipDuplicates: true,
+      });
+    }
   }
 
   update(id: string, data: JobData): Promise<JobRow> {

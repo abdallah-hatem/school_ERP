@@ -405,7 +405,7 @@ export class PipelineService {
     await this.repository.lockJobShared(jobId);
     await this.repository.lock([id]);
     const row = await this.repository.findById(id);
-    if (!row || !jobInScope(scope, row.job.stage)) throw new NotFoundException();
+    if (!row || !jobInScope(scope, row.job)) throw new NotFoundException();
     if (isOwnApplication(await this.access.ownContact(), row)) {
       throw refused(HttpStatus.CONFLICT, ErrorCode.OWN_APPLICATION);
     }

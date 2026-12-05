@@ -350,6 +350,24 @@ Every new feature and module follows these; the how is in `docs/ERROR_TRACKING.m
   expectation. Prove it: the full suites pass with the tool pointed at a dead address (the
   "GlitchTip down" CI legs do this for error tracking; a new tool adds its own).
 
+## Website contract: v1 only grows (owner, 2026-12-05)
+
+The careers website and the API ship independently (an older website image can meet a newer API
+during a rollout, and a school may update one before the other), so the internal API's contract
+(`packages/shared/src/recruitment/website-api.ts`) changes like this:
+
+- **Within v1, additive changes only:** a new field (with a default the website can live without,
+  e.g. `otherStages: []`), a new endpoint. The website drops keys it doesn't know: it reads every
+  ERP answer through `readErpAnswer` (`apps/website/src/lib/erp.ts`) with `websiteReadSchemas` —
+  the contract's shapes with unknown keys stripped. A guard test
+  (`apps/website/src/test/erp-contract.guard.test.ts`) checks each endpoint accepts an answer with
+  an extra field at every level, and that no website code parses an answer another way.
+- **Removing or renaming a field, changing its type or meaning, or tightening what's accepted needs
+  `/v2`**, served beside v1 until no website reads v1.
+- **The ERP stays strict about what it sends:** the strict schemas (`websiteJobDetailSchema`, …) are
+  its output check in the API's specs, so nothing internal slips into an answer. A new field goes
+  into the factory (`contractSchemas`) once, and both variants get it.
+
 ## Lists: the server pages, searches, filters, sorts and totals (owner, 2026-11-21)
 
 **No list is paged, filtered, sorted or searched in the browser — anywhere.** Every table, card

@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { TransactionHost } from '@nestjs-cls/transactional';
 import type { DbAdapter, DbClient } from '../../../../database/transactions';
-import type { JobScope } from '../../jobs/jobs.pure';
-import { jobScopeWhere } from '../../jobs/repositories/jobs.repository';
+import type { JobScope, JobStageRefs } from '../../jobs/jobs.pure';
+import { JOB_STAGES_SCOPE_SELECT, jobScopeWhere } from '../../jobs/repositories/jobs.repository';
 
 /** An application's CV link and what deciding who may open it needs. */
 export interface CvOwnerRow {
@@ -44,12 +44,12 @@ export class ApplicationRecordsRepository {
     return rows.map((r) => r.id);
   }
 
-  /** The stage of each job, by id (absent: no such job; null: no stage). */
-  async jobStages(ids: readonly string[]): Promise<Map<string, { id: string; isNoStage: boolean } | null>> {
+  /** The stages of each job — its main one and its other ones (owner, 2026-12-05) — by id (absent: no such job). */
+  async jobStages(ids: readonly string[]): Promise<Map<string, JobStageRefs>> {
     const rows = await this.db.recruitmentJob.findMany({
       where: { id: { in: [...ids] } },
-      select: { id: true, stage: { select: { id: true, isNoStage: true } } },
+      select: { id: true, ...JOB_STAGES_SCOPE_SELECT },
     });
-    return new Map(rows.map((r) => [r.id, r.stage]));
+    return new Map(rows.map((r) => [r.id, { stage: r.stage, otherStages: r.otherStages }]));
   }
 }

@@ -8,6 +8,7 @@ export function aJob(over: Partial<WebsiteJobDetail> = {}): WebsiteJobDetail {
     title: { en: 'Maths teacher', ar: 'معلم رياضيات' },
     department: { en: 'Mathematics', ar: 'الرياضيات' },
     stage: { en: 'Primary', ar: 'الابتدائية' },
+    otherStages: [],
     employmentType: 'FULL_TIME',
     openings: 2,
     deadline: '2026-12-20',

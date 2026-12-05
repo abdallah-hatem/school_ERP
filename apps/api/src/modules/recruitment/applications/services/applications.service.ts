@@ -115,7 +115,7 @@ export class ApplicationsService {
   async get(id: string): Promise<Application> {
     const row = await this.repository.findById(id);
     const scope = await this.access.scope(VIEW);
-    if (!row || !jobInScope(scope, row.job.stage)) throw new NotFoundException();
+    if (!row || !jobInScope(scope, row.job)) throw new NotFoundException();
     const own = await this.access.ownContact();
     if (isOwnApplication(own, row)) throw new NotFoundException();
     const others = row.deletedAt ? [] : await this.repository.others(row, scope, own);

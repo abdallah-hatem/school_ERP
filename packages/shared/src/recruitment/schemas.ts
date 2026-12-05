@@ -57,6 +57,11 @@ const jobFields = {
   titleAr: z.string().trim().max(L.titleMax),
   departmentId: uuid.nullable(),
   stageId: uuid.nullable(),
+  /**
+   * "Also teaches in" (owner, 2026-12-05): the job's stages besides the main one — never the main
+   * stage, each once, a newly picked one shown (the service checks; 400 `INVALID_OTHER_STAGES`).
+   */
+  otherStageIds: z.array(uuid).max(L.otherStagesMax),
   jobTitleId: uuid.nullable(),
   employmentType: z.enum(WORK_SYSTEMS).nullable(),
   openings: z.number().int().min(L.openingsMin).max(L.openingsMax),
@@ -79,6 +84,7 @@ export const jobInputSchema = z.object({
   titleAr: jobFields.titleAr.default(''),
   departmentId: jobFields.departmentId.default(null),
   stageId: jobFields.stageId.default(null),
+  otherStageIds: jobFields.otherStageIds.default([]),
   jobTitleId: jobFields.jobTitleId.default(null),
   employmentType: jobFields.employmentType.default(null),
   openings: jobFields.openings.default(1),
@@ -164,7 +170,7 @@ const pageQuery = {
 export const JOB_LIST_SORTS = ['newest', 'deadline', 'published', 'title_en', 'title_ar'] as const;
 export type JobListSort = (typeof JOB_LIST_SORTS)[number];
 
-/** `GET /recruitment/jobs?status&stageId&departmentId&search&sort&page&limit`. */
+/** `GET /recruitment/jobs?status&stageId&departmentId&search&sort&page&limit` — `stageId` matches the main or an other stage. */
 export const jobListQuerySchema = z.object({
   ...pageQuery,
   status: z.enum(JOB_STATUSES).optional(),

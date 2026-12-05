@@ -61,6 +61,7 @@
     "add": "New job",
     "untitled": "Untitled draft",
     "wholeSchool": "Whole school",
+    "noMainStage": "No main stage",
     "list": {
       "label": "Jobs",
       "searchLabel": "Search jobs",
@@ -212,6 +213,7 @@
         "titleAr": "Title in Arabic",
         "department": "Department",
         "stage": "Stage",
+        "otherStages": "Also teaches in",
         "jobTitle": "Job title",
         "employmentType": "Employment type",
         "openings": "Openings",
@@ -238,6 +240,8 @@
       },
       "hints": {
         "stage": "Who sees the job in the ERP, and where it is on the website. Whole school: only staff who see every stage.",
+        "stageWithOthers": "Who sees the job in the ERP, and where it is on the website. With no main stage, the job is at its other stages only.",
+        "otherStages": "Other stages the job is in, besides the main one. Their heads see the job and its applications too, and the website lists them after the main stage.",
         "jobTitle": "Not shown on the website. Filled in on the employee record when someone is hired.",
         "openings": "1 to 50. The website shows it (“2 openings”).",
         "deadline": "The last day applications are accepted, until 11:59 PM school time. Empty: open until you close it.",
@@ -247,7 +251,13 @@
         "deadlinePassedOpen": "This deadline has passed: the job no longer takes applications. Close it, or pick today or a later day."
       },
       "noStage": "Whole school (no stage)",
+      "noMainStage": "No main stage",
       "noJobTitle": "No job title",
+      "otherStages": {
+        "add": "Add a stage",
+        "search": "Type a stage name",
+        "remove": "Remove {stage}"
+      },
       "noOptions": "Nothing to choose from yet — add some in Settings → HR lists.",
       "preview": {
         "show": "Preview",
@@ -287,6 +297,8 @@
         "openings": "A whole number from 1 to 50.",
         "description": "Write a description in English or Arabic.",
         "deadlinePassed": "The deadline has passed. Pick today or a later day, or clear it.",
+        "otherStageIsMain": "The main stage can’t also be one of the other stages.",
+        "invalidOtherStages": "Choose each stage once, not the main stage, and only stages that are shown in Settings.",
         "saveFailed": "The job couldn’t be saved. Try again.",
         "publishFailed": "The job was saved as a draft, but it couldn’t be published: {reason}",
         "fixBelow": "Fix the fields marked in red first."
