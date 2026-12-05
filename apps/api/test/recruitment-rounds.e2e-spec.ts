@@ -288,6 +288,7 @@ describe('Recruitment — interview rounds (e2e)', () => {
       expect(page.actions.rounds).toBe(true);
 
       const [entry] = (await entries(id)).filter((e) => e.action === 'recruitment.application.round_add');
+      expect(entry.action).toBe('recruitment.application.round_add');
       const text = JSON.stringify(entry.changes);
       expect(text).toContain('"roundType"');
       expect(text).toContain('"HR"');
@@ -306,6 +307,7 @@ describe('Recruitment — interview rounds (e2e)', () => {
       expect(edited.rounds[0].updated.by).toBe('Mona');
       const updates = () => actions(id).then((a) => a.filter((x) => x === 'recruitment.application.round_update').length);
       expect(await updates()).toBe(1);
+      expect(await actions(id)).toContain('recruitment.application.round_update');
 
       // A double click: the same values with the old version — nothing written, no 409.
       await editRound(id, round.id, body).expect(200);
@@ -622,6 +624,7 @@ describe('Recruitment — interview rounds (e2e)', () => {
       const renamed = (await http(app).patch(`/recruitment/interview-types/${created.id}`).send({ nameEn: `${created.nameEn} round` }).expect(200)).body
         .data as ListItem;
       expect(renamed.nameEn).toBe(`${created.nameEn} round`);
+      expect(await actions(created.id)).toEqual(['recruitment.interview_type.create', 'recruitment.interview_type.update']);
 
       // The new one is last: Move up swaps it with the one before; Move down at the end changes nothing.
       const all = (await http(app).get('/recruitment/interview-types').query({ includeHidden: 'true' }).expect(200)).body.data as ListItem[];
