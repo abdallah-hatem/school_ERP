@@ -64,7 +64,7 @@ Every new or changed screen gets screenshots before you report:
 - the owner's local app: ports 3000–3002 and 4100, and the `school-erp-db` container;
 - `docs/BUILD_LOG.md`: your PR body carries a "Log entry" section instead;
 - merging: you open the PR and stop;
-- the `testing`, `production` and `demo` branches.
+- the `testing` and `production` branches.
 
 **Docker:** start it with `open -a Docker` if it's off. Remove only your own containers and volumes,
 and stop your servers by PID or by port listener, never `pkill node`.

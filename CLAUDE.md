@@ -18,8 +18,8 @@ skills. **Where this file differs from a skill, this file wins.**
    CI and one `CODEOWNERS` approval, so other contributors (Tamer) can't merge on their own. Claude
    merges its own green, screen-checked PRs with `gh pr merge --admin` (they come from the owner's
    account, which can't approve itself), and reviews others' PRs — code plus screenshots — then
-   approves and merges them when clean, or reports what must change. **Into `testing`, `production`
-   and `demo`: only the owner** — Claude never merges there and never uses `--admin` there. Direct
+   approves and merges them when clean, or reports what must change. **Into `testing` and `production`:
+   only the owner** — Claude never merges there and never uses `--admin` there. Direct
    pushes are blocked. **Before opening any PR, merge the latest
    `origin/dev` into the branch** and resolve conflicts there (GitHub refuses branches that are
    behind). Every agent brief says so: builder agents read `docs/agents/BRIEF.md` first, then
