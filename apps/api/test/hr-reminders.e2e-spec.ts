@@ -9,6 +9,7 @@ import { http, unique } from './helpers';
 import { createAppAsTestUser, giveRoles } from './helpers/as-test-user';
 import { outboxIdle } from './helpers/events';
 import { deleteEmployees } from './helpers/employees';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /*
  * HR's daily reminders (N3, plan docs/plans/2026-11-18-notifications-plan.md → N3 edge cases),
@@ -19,6 +20,9 @@ import { deleteEmployees } from './helpers/employees';
 
 const REMINDER_KEYS = Object.values(HrSettingKey).filter((k) => k.startsWith('hr.reminders.'));
 const MONTHS = ['2032-03', '2032-04'];
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('HR reminders — hr.reminders.daily (e2e)', () => {
   let app: INestApplication;

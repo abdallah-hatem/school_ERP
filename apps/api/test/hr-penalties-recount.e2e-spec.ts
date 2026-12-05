@@ -14,6 +14,7 @@ import { createAppAsTestUser } from './helpers/as-test-user';
 import { historyMark } from './helpers/history';
 import { deleteEmployees } from './helpers/employees';
 import { ACTION, ACTION_ID } from './helpers/penalty-actions';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /*
  * §4 backdated penalty (owner 2026-11-20): approving a penalty dated before approved ones of the
@@ -37,6 +38,9 @@ const DRAFT = '2017-10';
 const RUN_MONTHS = [MONTH, LOCKED, DRAFT];
 
 const day = (month: string, d: number) => `${month}-${String(d).padStart(2, '0')}`;
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('HR penalties — backdated penalty recount (e2e, §4 owner 2026-11-20)', () => {
   let app: INestApplication;

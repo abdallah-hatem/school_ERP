@@ -8,6 +8,7 @@ import { DatabaseService } from '../src/database/database.service';
 import { http, unique } from './helpers';
 import { ANONYMOUS_HEADER, createAppAsTestUser, giveRoles } from './helpers/as-test-user';
 import { historyMark } from './helpers/history';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /*
  * Sign-in limits (owner 2026-11-18) and the scheduled-jobs foundation, against the real database:
@@ -19,6 +20,9 @@ import { historyMark } from './helpers/history';
 
 const PASSWORD = 'right-password-123';
 const MINUTE = 60_000;
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('sign-in limit and scheduled jobs (e2e)', () => {
   let app: INestApplication;

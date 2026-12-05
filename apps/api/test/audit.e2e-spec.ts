@@ -17,6 +17,7 @@ import { DatabaseService } from '../src/database/database.service';
 import { http, unique } from './helpers';
 import { ANONYMOUS_HEADER, createAppAsTestUser } from './helpers/as-test-user';
 import { historyMark } from './helpers/history';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /**
  * Test-only endpoints exercising the audit rules against the real database and transactions:
@@ -94,6 +95,9 @@ class AuditProbeController {
 
 @Module({ imports: [CoreModule], controllers: [AuditProbeController] })
 class AuditProbeModule {}
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('audit log (e2e)', () => {
   let app: INestApplication;

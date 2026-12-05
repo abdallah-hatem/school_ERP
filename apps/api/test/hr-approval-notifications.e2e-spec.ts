@@ -14,6 +14,7 @@ import { http, unique } from './helpers';
 import { createAppAsTestUser, giveRoles } from './helpers/as-test-user';
 import { deleteEmployees } from './helpers/employees';
 import { ACTION_ID } from './helpers/penalty-actions';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /*
  * HR's approval notifications (§11, plan docs/plans/2026-11-18-notifications-plan.md → N2 edge
@@ -39,6 +40,9 @@ const READY: NotificationTypeKey = 'hr.payroll.ready_to_approve';
 const PENALTY_MONTH = '2019-04';
 const READY_MONTH = '2019-05';
 const BLOCKED_MONTH = '2019-06';
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('HR approval notifications — N2 (e2e)', () => {
   let app: INestApplication;
@@ -244,6 +248,8 @@ describe('HR approval notifications — N2 (e2e)', () => {
       where: { recipientKind: 'user', recipientId: { in: users } },
     });
     await db.notificationPreference.deleteMany({ where: { userId: { in: users } } });
+    // Accounting's copy of an approved month (its lines go with it), made when HR approved it.
+    await db.accountingPayrollRun.deleteMany({ where: { month: { in: [READY_MONTH, BLOCKED_MONTH] } } });
     await db.payrollRun.deleteMany({ where: { month: { in: [READY_MONTH, BLOCKED_MONTH] } } });
     await db.penaltyRecord.deleteMany({ where: { employeeId: { in: employees } } });
     await db.user.deleteMany({ where: { id: { in: users } } });

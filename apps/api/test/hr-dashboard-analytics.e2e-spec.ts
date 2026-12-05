@@ -3,6 +3,8 @@ import { BuiltInRole, monthOf, schoolDayOf, type AuthUser, type HrDashboardAnaly
 import { DatabaseService } from '../src/database/database.service';
 import { http, unique } from './helpers';
 import { createAppAsTestUser, giveRoles } from './helpers/as-test-user';
+import { deleteEmployees } from './helpers/employees';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /**
  * `GET /hr/dashboard/analytics` (§2, owner 2026-11-21): the home page's charts. Only the System
@@ -10,6 +12,9 @@ import { createAppAsTestUser, giveRoles } from './helpers/as-test-user';
  * manager); an admin can grant it to any role. On top of it each part follows its screen's rules:
  * a role limited to its stage counts only that stage, and gets no money without salaries.
  */
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
+
 describe('dashboard analytics (e2e)', () => {
   let app: INestApplication;
   let user: AuthUser;
@@ -17,6 +22,9 @@ describe('dashboard analytics (e2e)', () => {
   const today = schoolDayOf(new Date());
   const month = monthOf(today);
   let stageId: string;
+  let departmentId: string;
+  let jobTitleId: string;
+  let roleId: string;
   const ids = { joiner: '', veteran: '' };
   const users = { hrManager: '', principal: '', stageCharts: '' };
 
@@ -37,10 +45,10 @@ describe('dashboard analytics (e2e)', () => {
     ({ app, user } = await createAppAsTestUser());
     db = app.get(DatabaseService);
     stageId = (await db.stage.create({ data: { nameEn: unique('Charts'), nameAr: unique('رسوم') } })).id;
-    const departmentId = (
+    departmentId = (
       await http(app).post('/hr/departments').send({ nameEn: unique('D'), nameAr: unique('ق') }).expect(201)
     ).body.data.id as string;
-    const jobTitleId = (
+    jobTitleId = (
       await http(app).post('/hr/job-titles').send({ nameEn: unique('T'), nameAr: unique('و') }).expect(201)
     ).body.data.id as string;
     const createEmployee = async (hireDate: string) =>
@@ -86,14 +94,22 @@ describe('dashboard analytics (e2e)', () => {
           ],
         },
       },
-      select: { key: true },
+      select: { id: true, key: true },
     });
+    roleId = role.id;
     users.hrManager = await newUser('hr-manager', null, [BuiltInRole.HR_MANAGER]);
     users.principal = await newUser('principal', null, [BuiltInRole.PRINCIPAL]);
     users.stageCharts = await newUser('stage-charts', ids.joiner, [role.key]);
   });
 
   afterAll(async () => {
+    // Everything this file made, children first (role assignments go with their user).
+    await db.user.deleteMany({ where: { id: { in: Object.values(users) } } });
+    await db.role.deleteMany({ where: { id: roleId } });
+    await deleteEmployees(db, { where: { id: { in: Object.values(ids) } } });
+    await db.jobTitle.deleteMany({ where: { id: jobTitleId } });
+    await db.department.deleteMany({ where: { id: departmentId } });
+    await db.stage.deleteMany({ where: { id: stageId } });
     await app.close();
   });
 

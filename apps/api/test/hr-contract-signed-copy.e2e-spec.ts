@@ -15,6 +15,7 @@ import { http, unique } from './helpers';
 import { ANONYMOUS_HEADER, createAppAsTestUser, giveRoles } from './helpers/as-test-user';
 import { deleteEmployees } from './helpers/employees';
 import { historyMark } from './helpers/history';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /*
  * A contract's signed copy (owner, 2026-11-24) through the API, as timeline walks: pages uploaded,
@@ -42,6 +43,9 @@ function sessionCookie(res: { headers: Record<string, unknown> }): string {
     .filter((pair) => pair.startsWith(`${AUTH_COOKIES.access}=`) || pair.startsWith(`${AUTH_COOKIES.refresh}=`))
     .join('; ');
 }
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('Contract signed copy (e2e)', () => {
   let app: INestApplication;

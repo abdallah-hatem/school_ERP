@@ -20,6 +20,7 @@ import { outboxIdle } from './helpers/events';
 import { createAppAsTestUser, giveRoles } from './helpers/as-test-user';
 import { deleteEmployees } from './helpers/employees';
 import { ACTION_ID } from './helpers/penalty-actions';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /*
  * Payment method (§3 / §6, owner 2026-11-30): Bank or Cash on each employee, snapshotted on each
@@ -57,6 +58,9 @@ const binary = (res: Response, cb: (err: Error | null, body: Buffer) => void) =>
   res.on('data', (c: Buffer) => chunks.push(c));
   res.on('end', () => cb(null, Buffer.concat(chunks)));
 };
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('HR payroll — payment method, Bank or Cash (blind scenarios, e2e)', () => {
   let app: INestApplication;

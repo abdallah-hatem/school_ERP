@@ -4,6 +4,7 @@ import { RATE_LIMITS, type RateLimits } from '../src/common/rate-limit';
 import { DatabaseService } from '../src/database/database.service';
 import { http, unique } from './helpers';
 import { ANONYMOUS_HEADER, createAppAsTestUser } from './helpers/as-test-user';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /*
  * Security hardening (docs/ARCHITECTURE.md → Security): the API's response headers, the rate limits
@@ -26,6 +27,9 @@ function sessionCookie(res: { headers: Record<string, unknown> }): string {
     .filter((pair) => pair.startsWith(`${AUTH_COOKIES.access}=`) || pair.startsWith(`${AUTH_COOKIES.refresh}=`))
     .join('; ');
 }
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('security hardening (e2e)', () => {
   let app: INestApplication;

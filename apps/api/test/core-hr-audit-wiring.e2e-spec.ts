@@ -7,6 +7,7 @@ import { createAppAsTestUser } from './helpers/as-test-user';
 import { historyMark } from './helpers/history';
 import { deleteEmployees } from './helpers/employees';
 import { ACTION_ID } from './helpers/penalty-actions';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /*
  * T28 — core and HR people write their audit entries in the same transaction as the change (audit
@@ -20,6 +21,9 @@ const PNG = Buffer.concat([
   Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
   Buffer.alloc(64, 1),
 ]);
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('core + HR people audit wiring (T28, e2e)', () => {
   let app: INestApplication;
@@ -104,6 +108,7 @@ describe('core + HR people audit wiring (T28, e2e)', () => {
     await db.penaltyGroup.deleteMany({});
     await db.department.deleteMany({});
     await db.jobTitle.deleteMany({});
+    await db.employeeGrade.deleteMany({});
     await db.stage.deleteMany({});
     await db.schoolSetting.deleteMany({ where: { key: { startsWith: 'hr.' } } });
     await app.close();

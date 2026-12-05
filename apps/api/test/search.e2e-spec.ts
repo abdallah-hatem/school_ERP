@@ -6,6 +6,7 @@ import { http, unique } from './helpers';
 import { createAppAsTestUser } from './helpers/as-test-user';
 import { deleteEmployees } from './helpers/employees';
 import { ACTION_ID } from './helpers/penalty-actions';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /*
  * The database searches find Arabic letter variants, joined / split names, any word order, partial
@@ -21,10 +22,15 @@ const misses: readonly Case[] = SEARCH_FIXTURE.misses;
 const all = [...matches, ...misses];
 const isArabic = (s: string) => /[\u0600-\u06FF]/.test(s);
 
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
+
 describe('Arabic-aware database search (e2e)', () => {
   let app: INestApplication;
   let db: DatabaseService;
   let stageId: string;
+  let departmentId: string;
+  let jobTitleId: string;
   let groupId: string;
   let violationId: string;
   /** Per case (index into `all`): the rows made for it. */
@@ -45,8 +51,8 @@ describe('Arabic-aware database search (e2e)', () => {
     stageId = (await db.stage.create({ data: { nameEn: unique('Search stage'), nameAr: 'مرحلة البحث' } })).id;
     const mk = async (path: string) =>
       (await http(app).post(path).send({ nameEn: unique('Search'), nameAr: 'بحث' }).expect(201)).body.data.id as string;
-    const departmentId = await mk('/hr/departments');
-    const jobTitleId = await mk('/hr/job-titles');
+    departmentId = await mk('/hr/departments');
+    jobTitleId = await mk('/hr/job-titles');
     // Through the API, so the violation has its levels (the penalties list works out each record's
     // shown level from them).
     groupId = (
@@ -129,6 +135,10 @@ describe('Arabic-aware database search (e2e)', () => {
     await db.user.deleteMany({ where: { id: { in: users } } });
     await db.role.deleteMany({ where: { id: { in: roles } } });
     await deleteEmployees(db, { where: { id: { in: employees } } });
+    // The structure this file made, once nothing points at it.
+    await db.jobTitle.deleteMany({ where: { id: jobTitleId } });
+    await db.department.deleteMany({ where: { id: departmentId } });
+    await db.stage.deleteMany({ where: { id: stageId } });
     await app.close();
   });
 
