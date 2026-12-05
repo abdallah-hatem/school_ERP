@@ -479,8 +479,11 @@ describe('Recruitment — interview rounds (e2e)', () => {
       const job = await openJob();
       const id = await atInterview(job);
       const round = (await addRound(id, { typeId: HR, scheduledAt: '2027-03-23T10:00:00+02:00' }).expect(201)).body.data.rounds[0];
+      // Archive refuses a job with applications in progress (JOB_HAS_OPEN_APPLICATIONS), so the state
+      // is written directly: the guard must still hold if it ever arises.
       await http(app).post(`/recruitment/jobs/${job.id}/close`).expect(200);
-      await http(app).post(`/recruitment/jobs/${job.id}/archive`).expect(200);
+      expect((await http(app).post(`/recruitment/jobs/${job.id}/archive`).expect(409)).body.error).toBe(ErrorCode.JOB_HAS_OPEN_APPLICATIONS);
+      await db.recruitmentJob.update({ where: { id: job.id }, data: { status: 'ARCHIVED' } });
       const before = await actions(id);
       for (const res of [
         await addRound(id, { typeId: HR, scheduledAt: '2027-03-24T10:00:00+02:00' }),
