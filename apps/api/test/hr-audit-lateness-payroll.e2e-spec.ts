@@ -15,6 +15,7 @@ import { outboxIdle } from './helpers/events';
 import { createAppAsTestUser } from './helpers/as-test-user';
 import { historyMark } from './helpers/history';
 import { deleteEmployees } from './helpers/employees';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /*
  * T29 — lateness and payroll write their audit entries in the same transaction as the
@@ -31,6 +32,9 @@ const nextMonth = () => {
   usedMonths.push(month);
   return month;
 };
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('HR audit wiring — lateness and payroll (T29, e2e)', () => {
   let app: INestApplication;

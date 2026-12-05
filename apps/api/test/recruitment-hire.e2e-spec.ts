@@ -9,6 +9,7 @@ import { JobsService } from '../src/modules/recruitment/jobs/services/jobs.servi
 import { http, unique } from './helpers';
 import { createAppAsTestUser, giveRoles } from './helpers/as-test-user';
 import { deleteEmployees } from './helpers/employees';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /*
  * Hired → employee (plan T6; spec → Hired → employee, F4; G-1, G-2, G-3) through the real endpoints,
@@ -48,6 +49,9 @@ const fakeDate = (now: Date) =>
     ],
   });
 
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
+
 describe('Recruitment — hired → employee (e2e)', () => {
   let app: INestApplication;
   let user: AuthUser;
@@ -61,6 +65,9 @@ describe('Recruitment — hired → employee (e2e)', () => {
   let jobTitleId: string;
   const users: string[] = [];
   const roles: string[] = [];
+  /** Every stage and department this file makes, deleted in afterAll. */
+  const stageIds: string[] = [];
+  const departmentIds: string[] = [];
   const jobIds: string[] = [];
   const who = { mona: '', recruiter: '', karim: '' };
   const KARIM_PHONE = `0112${String(Date.now() % 10_000_000).padStart(7, '0')}`;
@@ -198,6 +205,8 @@ describe('Recruitment — hired → employee (e2e)', () => {
 
     primary = (await db.stage.create({ data: { nameEn: unique('Primary'), nameAr: unique('ابتدائي') } })).id;
     departmentId = (await http(app).post('/hr/departments').send({ nameEn: unique('Maths'), nameAr: unique('رياضيات') }).expect(201)).body.data.id;
+    stageIds.push(primary);
+    departmentIds.push(departmentId);
     jobTitleId = (
       await http(app).post('/hr/job-titles').send({ nameEn: unique('Teacher'), nameAr: unique('معلم'), managesPeople: false }).expect(201)
     ).body.data.id;
@@ -245,8 +254,12 @@ describe('Recruitment — hired → employee (e2e)', () => {
     await db.role.deleteMany({ where: { id: { in: roles } } });
     // Every employee this suite made is in its own department (the job's, or the pre-fill's fallback).
     await deleteEmployees(db, {
-      where: { OR: [{ id: { in: employeeIds } }, { departmentId }] },
+      where: { OR: [{ id: { in: employeeIds } }, { departmentId: { in: departmentIds } }] },
     });
+    // The structure this file made, once nothing points at it.
+    await db.jobTitle.deleteMany({ where: { id: jobTitleId } });
+    await db.department.deleteMany({ where: { id: { in: departmentIds } } });
+    await db.stage.deleteMany({ where: { id: { in: stageIds } } });
     await app.close();
   });
 
@@ -333,6 +346,7 @@ describe('Recruitment — hired → employee (e2e)', () => {
 
     it('G-20 — a department hidden since the job was posted is left empty in the pre-fill; saving with it is HR’s refusal', async () => {
       const hiddenDept = (await http(app).post('/hr/departments').send({ nameEn: unique('Old'), nameAr: unique('قديم') }).expect(201)).body.data.id as string;
+      departmentIds.push(hiddenDept);
       const job = await openJob({ departmentId: hiddenDept });
       const id = await hiredApplication(job);
       await db.department.update({ where: { id: hiddenDept }, data: { isActive: false } });
@@ -460,6 +474,7 @@ describe('Recruitment — hired → employee (e2e)', () => {
     // isolation: GET /recruitment/applications/:id/employee-draft, POST /recruitment/applications/:id/employee, POST /recruitment/applications/:id/employee-link
     it('a role scoped to another stage (view + manage own_stage, with hr.employees.create and …view): 404 on the pre-fill, the save and the link; nothing created', async () => {
       const kg = (await db.stage.create({ data: { nameEn: unique('KG'), nameAr: unique('رياض') } })).id;
+      stageIds.push(kg);
       const scoped = await db.role.create({
         data: {
           key: unique('custom_e2e_t6_kg_recruiter'),

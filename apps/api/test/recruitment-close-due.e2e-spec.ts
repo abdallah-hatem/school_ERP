@@ -18,6 +18,7 @@ import { http, unique } from './helpers';
 import { createAppAsTestUser, giveRoles } from './helpers/as-test-user';
 import { deleteEmployees } from './helpers/employees';
 import { outboxIdle } from './helpers/events';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /*
  * The nightly deadline close (plan T3; scenarios 3, 4 and the time walk 35; edge cases E12–E14),
@@ -32,6 +33,9 @@ const DECIDED: ApplicationStage[] = [
   ApplicationStage.REJECTED,
   ApplicationStage.WITHDRAWN,
 ];
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('Recruitment — recruitment.jobs.close_due (e2e)', () => {
   let app: INestApplication;

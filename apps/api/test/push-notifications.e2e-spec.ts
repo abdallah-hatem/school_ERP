@@ -19,6 +19,7 @@ import { outboxEvents, outboxIdle } from './helpers/events';
 import { historyMark } from './helpers/history';
 import { startFakePushService, type FakeBrowser, type FakePushService } from './helpers/push';
 import { useTestVapidKeys } from './helpers/setup-push';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /*
  * Push alerts (§11 → Push, owner 2026-11-21) against the real database and a stand-in push service
@@ -44,6 +45,9 @@ const definition = (canTurnOff: boolean): NotificationTypeDefinition => ({
   dedupePrefix: 'e2e_push',
   link: (s) => ({ screen: 'payrollRun', recordId: s.entityId }),
 });
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('Push alerts (e2e)', () => {
   let app: INestApplication;

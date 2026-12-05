@@ -22,6 +22,7 @@ import { outboxEvents, outboxIdle } from './helpers/events';
 import { createAppAsTestUser, giveRoles } from './helpers/as-test-user';
 import { deleteEmployees } from './helpers/employees';
 import { ACTION, ACTION_ID } from './helpers/penalty-actions';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 const DEDUCT = (days: number): ViolationLevelInput[] => [{ level: 1, actionId: ACTION_ID.DEDUCT_DAYS, days }];
 
@@ -52,6 +53,9 @@ const binary = (res: Response, cb: (err: Error | null, body: Buffer) => void) =>
   res.on('data', (c: Buffer) => chunks.push(c));
   res.on('end', () => cb(null, Buffer.concat(chunks)));
 };
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('HR payroll and dashboard (e2e)', () => {
   let app: INestApplication;

@@ -9,6 +9,7 @@ import { http, unique } from './helpers';
 import { ANONYMOUS_HEADER, createAppAsTestUser, giveRoles } from './helpers/as-test-user';
 import { historyMark } from './helpers/history';
 import { deleteEmployees } from './helpers/employees';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /*
  * Contracts (spec docs/specs/2026-11-24-contracts.md) through the API: the renewal list, every
@@ -34,6 +35,9 @@ function sessionCookie(res: { headers: Record<string, unknown> }): string {
 }
 const YEAR = 2045; // 1 Jun 2045 – 31 May 2046
 const CAL = { term1Start: '2045-09-15', term1End: '2046-01-28', term2Start: '2046-02-07', nonRenewalDeadline: '2046-04-30' };
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('Contracts (e2e)', () => {
   let app: INestApplication;

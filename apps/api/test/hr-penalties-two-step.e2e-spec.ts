@@ -12,6 +12,7 @@ import { http, unique } from './helpers';
 import { createAppAsTestUser, giveRoles } from './helpers/as-test-user';
 import { deleteEmployees } from './helpers/employees';
 import { ACTION_ID } from './helpers/penalty-actions';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /*
  * §4 two steps and §3 several stages (owner 2026-11-21) against the real database: where a new
@@ -34,6 +35,9 @@ const HR: NotificationTypeKey = 'hr.penalty.awaiting_approval';
 const REJECTED: NotificationTypeKey = 'hr.penalty.rejected';
 /** A past month no other suite uses (penalties can't be in the future; no payroll here). */
 const MONTH = '2018-03';
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('Penalties in two steps — stage review, then HR (e2e)', () => {
   let app: INestApplication;

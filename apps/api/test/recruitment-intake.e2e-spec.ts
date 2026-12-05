@@ -218,6 +218,10 @@ describe('Recruitment intake (e2e)', () => {
     // The staff this suite made (the KG head, the own-applicant): left behind, they'd show in a later
     // suite's "every employee" list.
     await deleteEmployees(db, { where: { id: { in: employees } } });
+    // The structure this file made, once nothing points at it.
+    await db.jobTitle.deleteMany({ where: { id: jobTitleId } });
+    await db.department.deleteMany({ where: { id: departmentId } });
+    await db.stage.deleteMany({ where: { id: { in: [stagePrimary, stageKg] } } });
     await app.close();
   });
 

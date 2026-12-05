@@ -15,6 +15,7 @@ import { http, unique } from './helpers';
 import { outboxIdle } from './helpers/events';
 import { createAppAsTestUser, giveRoles } from './helpers/as-test-user';
 import { deleteEmployees } from './helpers/employees';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /*
  * §10 accounting payroll taxes: worked out once when HR approves a month, from the accounting tax
@@ -42,6 +43,9 @@ const nextMonth = () => {
 let insuranceSeq = 0;
 
 const NO_SALARY_ROLE = 'e2e_accounting_no_salary';
+
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
 
 describe('Accounting — payroll taxes of approved months (e2e)', () => {
   let app: INestApplication;

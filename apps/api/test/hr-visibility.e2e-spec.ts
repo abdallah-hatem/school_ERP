@@ -20,6 +20,7 @@ import { http, unique } from './helpers';
 import { createAppAsTestUser, giveRoles } from './helpers/as-test-user';
 import { deleteEmployees } from './helpers/employees';
 import { ACTION_ID } from './helpers/penalty-actions';
+import { cleanUpSideEffects } from './helpers/side-effects';
 
 /**
  * P4 — what each role can see (spec roles-permissions R5, R7; edge cases 3 and 4). The test user
@@ -34,6 +35,9 @@ import { ACTION_ID } from './helpers/penalty-actions';
  * Stage head (own_stage, Primary): head, p1.   Direct manager (own_team of boss): p1, k1.
  * Self: k2.   Stage head with no linked employee: nobody.   HR manager: everyone, with salaries.
  */
+// The outbox events, notifications, job runs, sign-in counters, settings and counters this file causes.
+cleanUpSideEffects();
+
 describe('P4 — scopes and salary in HR (e2e)', () => {
   let app: INestApplication;
   let user: AuthUser;
@@ -199,6 +203,8 @@ describe('P4 — scopes and salary in HR (e2e)', () => {
   });
 
   afterAll(async () => {
+    // Accounting's copy of the approved month (its lines go with it), made when HR approved it.
+    await db.accountingPayrollRun.deleteMany({ where: { month: RUN_MONTH } });
     await db.payrollRun.deleteMany({ where: { month: RUN_MONTH } });
     await db.penaltyRecord.deleteMany({});
     await db.violationLevel.deleteMany({});
