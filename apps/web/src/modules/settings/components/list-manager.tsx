@@ -60,7 +60,7 @@ export function ListManager({ kind }: { kind: ListKind }) {
   // The page the API sent, in its order.
   const rows = list.data;
   const total = list.meta?.total ?? 0;
-  const copy = (key: string, values?: Record<string, string | number>) => t(`settings.lists.${kind}.${key}`, values);
+  const tc = (key: string, values?: Record<string, string | number>) => t(`settings.lists.${kind}.${key}`, values);
 
   function replace(item: ManagedListItem) {
     list.setData((items) => items.map((i) => (i.id === item.id ? item : i)));
@@ -117,7 +117,7 @@ export function ListManager({ kind }: { kind: ListKind }) {
           <span className="text-xs break-words text-muted-foreground">{otherName(item, locale)}</span>
           {withManaging && item.managesPeople ? (
             <StatusPill tone="primary" icon={ManagesPeopleIcon} className="mt-1">
-              {copy('managesPeople')}
+              {tc('managesPeople')}
             </StatusPill>
           ) : null}
         </div>
@@ -143,7 +143,7 @@ export function ListManager({ kind }: { kind: ListKind }) {
         busy={toggling === item.id}
         disabled={toggling !== null && toggling !== item.id}
         actions={[
-          { id: 'rename', label: withManaging ? copy('edit') : t('settings.lists.rename'), icon: EditIcon, hidden: !canManage, onSelect: () => setEditing(item) },
+          { id: 'rename', label: withManaging ? tc('edit') : t('settings.lists.rename'), icon: EditIcon, hidden: !canManage, onSelect: () => setEditing(item) },
           item.isActive
             ? { id: 'hide', label: t('settings.lists.hide'), icon: HideIcon, destructive: true, hidden: !canManage, onSelect: () => void toggle(item) }
             : { id: 'show', label: t('settings.lists.show'), icon: ShowIcon, hidden: !canManage, onSelect: () => void toggle(item) },
@@ -155,14 +155,14 @@ export function ListManager({ kind }: { kind: ListKind }) {
   const addButton = canManage ? (
     <Button variant="primary" onClick={() => setEditing('new')} disabled={!list.data}>
       <AddIcon />
-      {copy('add')}
+      {tc('add')}
     </Button>
   ) : null;
 
   return (
-    <SectionPanel title={copy('title')} description={copy('description')} actions={addButton}>
+    <SectionPanel title={tc('title')} description={tc('description')} actions={addButton}>
       <DataTable
-        label={copy('title')}
+        label={tc('title')}
         columns={columns}
         rows={rows}
         getRowId={(item) => item.id}
@@ -170,7 +170,7 @@ export function ListManager({ kind }: { kind: ListKind }) {
         error={list.error}
         onRetry={list.retry}
         retrying={list.retrying}
-        empty={<EmptyState title={copy('emptyTitle')} description={copy('emptyBody')} action={addButton} />}
+        empty={<EmptyState title={tc('emptyTitle')} description={tc('emptyBody')} action={addButton} />}
         // Always there (total 0 while loading), so the skeleton has the bar the list will have.
         refreshing={list.refreshing}
         pagination={{ page: list.meta?.page ?? page, limit, total, onPageChange: setPage }}
@@ -182,9 +182,9 @@ export function ListManager({ kind }: { kind: ListKind }) {
           onOpenChange={(open) => !open && setEditing(null)}
           title={
             editing === 'new'
-              ? copy('add')
+              ? tc('add')
               : withManaging
-                ? copy('editItem', { name: localName(editing, locale) })
+                ? tc('editItem', { name: localName(editing, locale) })
                 : t('settings.lists.renameItem', { name: localName(editing, locale) })
           }
           max="list"
@@ -197,8 +197,8 @@ export function ListManager({ kind }: { kind: ListKind }) {
                   ...(withManaging ? { managesPeople: Boolean(editing.managesPeople) } : {}),
                 }
           }
-          toggle={withManaging ? { label: copy('managesPeople'), hint: copy('managesPeopleHint') } : undefined}
-          placeholders={{ en: copy('placeholderEn'), ar: copy('placeholderAr') }}
+          toggle={withManaging ? { label: tc('managesPeople'), hint: tc('managesPeopleHint') } : undefined}
+          placeholders={{ en: tc('placeholderEn'), ar: tc('placeholderAr') }}
           submitLabel={editing === 'new' ? t('common.actions.create') : t('common.actions.save')}
           onSubmit={save}
         />

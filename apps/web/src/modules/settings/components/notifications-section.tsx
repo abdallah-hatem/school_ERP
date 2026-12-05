@@ -46,6 +46,7 @@ const PLACEHOLDER: NotificationSettings = {
   },
 };
 
+// eslint-disable-next-line local/no-client-list-work -- the school's notification settings record: its in-app channel's defaults, for the form
 const inAppDefaults = (s: NotificationSettings) => s.defaults.filter((d) => d.channel === 'in_app');
 
 function toForm(s: NotificationSettings, hr: HrRules | null): NotificationSettingsFormValues {
@@ -118,6 +119,9 @@ function ErrorPanel({ onRetry, retrying }: { onRetry: () => void; retrying: bool
     </SectionPanel>
   );
 }
+
+/** How long notifications are kept: the three settings, in order. */
+const KEEP_FIELDS = ['readDays', 'resolvedDays', 'maxDays'] as const;
 
 function NotificationSettingsForm({
   initial,
@@ -281,7 +285,7 @@ function NotificationSettingsForm({
       >
         {readOnlyNote}
         <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-          {(['readDays', 'resolvedDays', 'maxDays'] as const).map((key) => (
+          {KEEP_FIELDS.map((key) => (
             <NumberField
               key={key}
               control={form.control}

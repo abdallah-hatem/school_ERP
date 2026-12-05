@@ -168,8 +168,7 @@ export function PrintContractDialog({
       if (res.error === 'NO_ENGLISH_TEXT') setLanguage('AR');
       setLoad({ key, code: typeof res.error === 'string' ? res.error : undefined, error: templateErrorText(res, { t, has, locale }, t('contractTemplates.print.loadFailed')) });
     });
-    // `key` names the request.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` names the request.
   }, [open, key]);
 
   const preview = load?.preview ?? null;
@@ -577,7 +576,7 @@ export function PrintContractDialog({
         size="xl"
         title={editing && !wide ? t('contractTemplates.print.editCopy.title') : t('contractTemplates.print.title')}
         description={subtitle}
-        closeLabel={t('common.actions.close')}
+        closeLabel={t('ui.dialog.close')}
         footer={footer}
         className={cn(
           'sm:max-w-6xl md:h-[calc(100dvh-2rem)]',

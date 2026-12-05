@@ -72,6 +72,7 @@ for (const locale of ['en', 'ar'] as const satisfies readonly Language[]) {
 test('number input: a lateness minutes field groups live and keeps the caret on a mid-insert', async ({ page }) => {
   // An open month: the payroll spec approves the current one, which locks its lateness.
   const api = await Api.asAdmin();
+  // eslint-disable-next-line local/e2e-explicit-month -- starts at this month and walks back to the newest lateness board still open
   let month: Month = currentMonth();
   let sheet = await api.get<LatenessMonth>('/hr/lateness', { month });
   for (let back = 1; sheet.locked && back <= 12; back++) {

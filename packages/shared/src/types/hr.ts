@@ -839,6 +839,12 @@ export interface PayrollAdjustment {
   applied: boolean;
 }
 
+/** A run's line with its employee's adjustments, so the screen never filters a list (Lists rule). */
+export interface PayrollRunLine extends PayrollLine {
+  /** This employee's adjustments in the run, oldest first (amount per R7). */
+  adjustments: PayrollAdjustment[];
+}
+
 export interface PayrollRun extends PayrollRunSummary {
   /**
    * PENDING penalties dated in the run's month right now (0 on an approved run). Live, unlike the
@@ -865,7 +871,7 @@ export interface PayrollRun extends PayrollRunSummary {
    */
   rules: PayrollRunRules;
   /** One page of the lines matching the query (by code; `?page&limit`, limit ≤ 500). */
-  lines: PayrollLine[];
+  lines: PayrollRunLine[];
   /** How many lines match the query (all pages), and the page `lines` is. */
   linesPage: { total: number; page: number; limit: number };
   /**
@@ -873,7 +879,12 @@ export interface PayrollRun extends PayrollRunSummary {
    * "penalties changed since the calculation" notice when none is pending any more.
    */
   pendingPenaltyLines: number;
-  adjustments: PayrollAdjustment[];
+  /**
+   * The adjustments in the viewer's scope whose employee has no line in the run (deactivated,
+   * removed on recalculation): kept on record, not counted — whatever page or filter `lines` shows.
+   * Each has `applied: false`; the adjustments of a line are on the line.
+   */
+  notAppliedAdjustments: PayrollAdjustment[];
   /**
    * The net of the lines in `totals`, split by payment method (§6, 2026-11-30) — Bank + Cash = the
    * net. Only for a viewer who sees the pay of every line counted (lead decision 8: with few cash

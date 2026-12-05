@@ -12,7 +12,7 @@ export interface SignInArtCopy {
 type CardIcon = (cx: number, cy: number) => ReactNode;
 
 const checkIcon: CardIcon = (cx, cy) => (
-  <>
+  <g data-illustration="The sign-in scene is drawn art with its own fixed palette, not UI chrome.">
     <circle cx={cx} cy={cy} r="11" fill="url(#signin-art-folder)" />
     <ellipse cx={cx - 3} cy={cy - 5} rx="5" ry="3" fill="#fff" opacity=".35" />
     <path
@@ -23,11 +23,11 @@ const checkIcon: CardIcon = (cx, cy) => (
       strokeLinecap="round"
       strokeLinejoin="round"
     />
-  </>
+  </g>
 );
 
 const userIcon: CardIcon = (cx, cy) => (
-  <>
+  <g data-illustration="The sign-in scene is drawn art with its own fixed palette, not UI chrome.">
     <circle cx={cx} cy={cy} r="11" fill="url(#signin-art-barT)" />
     <ellipse cx={cx - 3} cy={cy - 5} rx="5" ry="3" fill="#fff" opacity=".25" />
     <circle cx={cx} cy={cy - 2.6} r="2.9" fill="#fff" />
@@ -38,7 +38,7 @@ const userIcon: CardIcon = (cx, cy) => (
       fill="none"
       strokeLinecap="round"
     />
-  </>
+  </g>
 );
 
 /** A floating card over the art: the icon at the inline start, two lines of text; mirrors in Arabic. */
@@ -67,7 +67,7 @@ function FloatingCard({
   const textX = rtl ? x + w - h + 2 : x + h - 2;
   const direction = rtl ? 'rtl' : 'ltr';
   return (
-    <g className={styles.bob} style={{ animationDelay: `${delay}s` }}>
+    <g className={styles.bob} style={{ animationDelay: `${delay}s` }} data-illustration="The sign-in scene is drawn art with its own fixed palette, not UI chrome.">
       <rect x={x} y={y} width={w} height={h} rx="12" fill="#fff" filter="url(#signin-art-card)" />
       {icon(iconX, y + h / 2)}
       <text
@@ -116,7 +116,13 @@ export function SignInIllustration({
 }) {
   return (
     <div className={[styles.crop, className].filter(Boolean).join(' ')}>
-      <svg viewBox="0 0 400 300" width="100%" aria-hidden="true" focusable="false">
+      <svg
+        viewBox="0 0 400 300"
+        width="100%"
+        aria-hidden="true"
+        focusable="false"
+        data-illustration="The sign-in scene is drawn art with its own fixed palette, not UI chrome."
+      >
         <defs>
           <radialGradient id="signin-art-wall" cx=".2" cy=".08" r="1.1">
             <stop offset="0" stopColor="#fdfefb" />

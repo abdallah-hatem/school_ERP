@@ -160,6 +160,9 @@ export function JobShell({ job, basePath, today, children }: { job: Job; basePat
   );
 }
 
+/** A sample job title: only its width shows, under the skeleton's shimmer. */
+const SKELETON_TITLE = { en: 'Maths teacher', ar: 'معلم رياضيات' } as const;
+
 /**
  * The job page's header and tabs while the job loads, over the opened tab's skeleton: a typical
  * title, the pill and the line under it as bars, and — for a manager — Edit and the ⋯.
@@ -172,7 +175,7 @@ export function JobShellSkeleton({ jobHref, children }: { jobHref: string; child
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
-        title={<SkeletonProse>{locale === 'ar' ? 'معلم رياضيات' : 'Maths teacher'}</SkeletonProse>}
+        title={<SkeletonProse>{SKELETON_TITLE[locale]}</SkeletonProse>}
         status={<SkeletonPill>{t('recruitment.jobStatus.OPEN')}</SkeletonPill>}
         description={<SkeletonProse>{t('recruitment.jobPage.state.openUntil', { date: formatDate('2027-01-31', locale) })}</SkeletonProse>}
         breadcrumbs={[{ label: t('recruitment.title') }, { label: t('recruitment.jobs.title'), href: basePath }, { label: ' ' }]}

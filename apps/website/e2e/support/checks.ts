@@ -1,4 +1,5 @@
 import { expect, type Page, type Response } from '@playwright/test';
+import { expectNoRawKeys } from './raw-keys';
 
 /** What a page did that it shouldn't: CSP violations, console errors, requests to another origin. */
 export interface Problems {
@@ -76,4 +77,5 @@ export async function expectClean(page: Page, problems: Problems): Promise<void>
   expect(problems.errors, 'console errors').toEqual([]);
   expect(problems.thirdParty, 'requests to another origin').toEqual([]);
   expect(await page.context().cookies(), 'cookies').toEqual([]);
+  await expectNoRawKeys(page);
 }

@@ -3,6 +3,7 @@ import { SEED_ADMIN_EMAIL, type Language } from '@school-erp/shared';
 import { join } from 'node:path';
 import { env } from './env';
 import { t } from './i18n';
+import { expectNoRawKeys } from './raw-keys';
 
 /** Signs in through the login page as the seeded HR admin and waits for the dashboard. */
 export async function signIn(page: Page, locale: Language): Promise<void> {
@@ -15,8 +16,12 @@ export async function signIn(page: Page, locale: Language): Promise<void> {
 
 const SCREENSHOTS_DIR = join(__dirname, '..', 'screenshots');
 
-/** A full-page screenshot for the build log: `e2e/screenshots/<project>/<name>.png` (git-ignored). */
+/**
+ * A full-page screenshot for the build log: `e2e/screenshots/<project>/<name>.png` (git-ignored).
+ * What it shows (a dialog, a menu, a tab) has no raw translation key.
+ */
 export async function shoot(page: Page, info: TestInfo, name: string): Promise<void> {
+  await expectNoRawKeys(page);
   await page.screenshot({
     path: join(SCREENSHOTS_DIR, info.project.name, `${name}.png`),
     fullPage: true,
@@ -31,9 +36,10 @@ export async function expectNoHorizontalScroll(page: Page): Promise<void> {
     .toBeLessThanOrEqual(0);
 }
 
-/** Lets open animations finish, so a screenshot shows the settled popover or menu. */
+/** Lets open animations finish, so a screenshot shows the settled popover or menu — with no raw translation key. */
 export async function settle(page: Page): Promise<void> {
   await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'));
+  await expectNoRawKeys(page);
 }
 
 /** A search field by its accessible name, whether it is drawn as `type="search"` or a plain input. */

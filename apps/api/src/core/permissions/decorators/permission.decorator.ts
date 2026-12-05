@@ -37,7 +37,7 @@ export const BEFORE_PASSWORD_CHANGE_KEY = 'permissions:beforePasswordChange';
 export const AllowedBeforePasswordChange = () => SetMetadata(BEFORE_PASSWORD_CHANGE_KEY, true);
 
 /** Whether a route carries `@AllowedBeforePasswordChange()` (on the handler only). */
-// eslint-disable-next-line @typescript-eslint/no-unsafe-function-type -- a route handler
+// eslint-disable-next-line @typescript-eslint/no-unsafe-function-type -- Nest hands us the route handler as an untyped Function
 export function allowedBeforePasswordChange(handler: Function): boolean {
   return Reflect.getMetadata(BEFORE_PASSWORD_CHANGE_KEY, handler) === true;
 }

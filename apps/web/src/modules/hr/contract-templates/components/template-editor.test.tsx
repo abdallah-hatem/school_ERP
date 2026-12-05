@@ -49,8 +49,7 @@ function FakeEditor(props: FakeEditorProps) {
   const [text, setText] = useState(() => textOf(props.initial));
   useEffect(() => {
     props.onReady?.(reordered(textOf(props.initial)));
-    // Once, like TipTap's onCreate.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Once, like TipTap's onCreate.
   }, []);
   useImperativeHandle(props.handleRef, () => ({
     insertField: vi.fn(),

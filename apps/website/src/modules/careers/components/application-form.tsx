@@ -110,7 +110,7 @@ export function ApplicationForm(props: ApplicationFormProps) {
   const t = careersTranslator(locale);
   const router = useRouter();
   const ids = useId();
-  const id = (name: string) => `${ids}-${name}`;
+  const domId = (name: string) => `${ids}-${name}`;
 
   const [values, setValues] = useState<FormValues>(EMPTY_VALUES);
   const [cv, setCv] = useState<PickedCv | null>(null);
@@ -310,14 +310,14 @@ export function ApplicationForm(props: ApplicationFormProps) {
     const problem = errors[key];
     if (!problem) return null;
     return (
-      <p id={id(`${key}-error`)} data-testid={`error-${key.replace(':', '-')}`} className="text-danger m-0 mt-[7px] flex items-start gap-1.5 text-[13.5px] font-semibold">
+      <p id={domId(`${key}-error`)} data-testid={`error-${key.replace(':', '-')}`} className="text-danger m-0 mt-[7px] flex items-start gap-1.5 text-[13.5px] font-semibold">
         <AlertIcon className="mt-0.5" />
         <span>{withLtrExample(message(key, problem))}</span>
       </p>
     );
   };
 
-  const described = (key: FieldKey, hint?: string) => [errors[key] ? id(`${key}-error`) : null, hint ?? null].filter(Boolean).join(' ') || undefined;
+  const described = (key: FieldKey, hint?: string) => [errors[key] ? domId(`${key}-error`) : null, hint ?? null].filter(Boolean).join(' ') || undefined;
 
   const fieldLabel = (htmlFor: string, text: string, optional = false, invalid = false) => (
     <label htmlFor={htmlFor} className={`mb-1.5 flex items-baseline gap-2 text-[14.5px] font-semibold ${invalid ? 'text-danger' : ''}`}>
@@ -328,20 +328,20 @@ export function ApplicationForm(props: ApplicationFormProps) {
 
   const textField = (key: 'fullName' | 'phone' | 'email' | 'nationalId', label: string, extra: { hint?: string; optional?: boolean; input: Record<string, unknown> }) => (
     <div className="mb-[18px]">
-      {fieldLabel(id(key), label, extra.optional, !!errors[key])}
+      {fieldLabel(domId(key), label, extra.optional, !!errors[key])}
       <input
-        id={id(key)}
+        id={domId(key)}
         name={key}
         value={values[key]}
         onChange={set(key)}
         aria-invalid={errors[key] ? true : undefined}
-        aria-describedby={described(key, extra.hint ? id(`${key}-hint`) : undefined)}
+        aria-describedby={described(key, extra.hint ? domId(`${key}-hint`) : undefined)}
         className={`${INPUT} ${INPUT_ERROR}`}
         data-testid={`field-${key}`}
         {...extra.input}
       />
       {extra.hint ? (
-        <p id={id(`${key}-hint`)} className="text-muted-foreground m-0 mt-1.5 text-[13px]">
+        <p id={domId(`${key}-hint`)} className="text-muted-foreground m-0 mt-1.5 text-[13px]">
           {extra.hint}
         </p>
       ) : null}
@@ -447,7 +447,7 @@ export function ApplicationForm(props: ApplicationFormProps) {
           {legend(t('careers.apply.steps.cv'))}
           <div className="mb-[18px]">
             <label
-              htmlFor={id('cv')}
+              htmlFor={domId('cv')}
               onDragOver={(e) => {
                 e.preventDefault();
                 setDragging(true);
@@ -460,12 +460,12 @@ export function ApplicationForm(props: ApplicationFormProps) {
               } has-focus-visible:outline-accent has-focus-visible:outline-2 has-focus-visible:outline-offset-2`}
             >
               <HiddenFileInput
-                id={id('cv')}
+                id={domId('cv')}
                 name={APPLY_PARTS.cv}
                 accept={CV_ACCEPT}
                 data-testid="field-cv"
                 aria-invalid={errors.cv ? true : undefined}
-                aria-describedby={described('cv', id('cv-rules'))}
+                aria-describedby={described('cv', domId('cv-rules'))}
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   e.target.value = '';
@@ -493,7 +493,7 @@ export function ApplicationForm(props: ApplicationFormProps) {
                     </span>
                   </>
                 )}
-                <span id={id('cv-rules')} className="text-muted-foreground mt-0.5 block text-[13px]">
+                <span id={domId('cv-rules')} className="text-muted-foreground mt-0.5 block text-[13px]">
                   {t('careers.apply.cvRules')}
                 </span>
               </span>
@@ -523,16 +523,16 @@ export function ApplicationForm(props: ApplicationFormProps) {
                 const value = values.answers[q.id];
                 if (q.type === 'YES_NO') {
                   return (
-                    <div key={q.id} className="mb-[18px]" role="radiogroup" aria-labelledby={id(`${q.id}-label`)} aria-describedby={described(key)} data-testid="question">
-                      <span id={id(`${q.id}-label`)} className={`mb-1.5 flex items-baseline gap-2 text-[14.5px] font-semibold ${errors[key] ? 'text-danger' : ''}`}>
+                    <div key={q.id} className="mb-[18px]" role="radiogroup" aria-labelledby={domId(`${q.id}-label`)} aria-describedby={described(key)} data-testid="question">
+                      <span id={domId(`${q.id}-label`)} className={`mb-1.5 flex items-baseline gap-2 text-[14.5px] font-semibold ${errors[key] ? 'text-danger' : ''}`}>
                         {label}
                         {q.required ? null : <span className="text-muted-foreground text-[13px] font-medium">{t('careers.apply.optional')}</span>}
                       </span>
                       <div className="flex flex-wrap gap-2">
-                        <ChoicePill name={id(q.id)} checked={value === true} onChange={() => setAnswer(q.id, true)}>
+                        <ChoicePill name={domId(q.id)} checked={value === true} onChange={() => setAnswer(q.id, true)}>
                           {t('careers.apply.yes')}
                         </ChoicePill>
-                        <ChoicePill name={id(q.id)} checked={value === false} onChange={() => setAnswer(q.id, false)}>
+                        <ChoicePill name={domId(q.id)} checked={value === false} onChange={() => setAnswer(q.id, false)}>
                           {t('careers.apply.no')}
                         </ChoicePill>
                       </div>
@@ -541,7 +541,7 @@ export function ApplicationForm(props: ApplicationFormProps) {
                   );
                 }
                 const common = {
-                  id: id(q.id),
+                  id: domId(q.id),
                   value: typeof value === 'string' ? value : '',
                   onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setAnswer(q.id, e.target.value),
                   'aria-invalid': errors[key] ? true : undefined,
@@ -550,7 +550,7 @@ export function ApplicationForm(props: ApplicationFormProps) {
                 };
                 return (
                   <div key={q.id} className="mb-[18px]" data-testid="question">
-                    {fieldLabel(id(q.id), label, !q.required, !!errors[key])}
+                    {fieldLabel(domId(q.id), label, !q.required, !!errors[key])}
                     {q.type === 'LONG_TEXT' ? (
                       <textarea {...common} maxLength={rules.longAnswerMax} className={`${INPUT} ${INPUT_ERROR} h-[110px] resize-y py-3`} />
                     ) : (
@@ -569,19 +569,19 @@ export function ApplicationForm(props: ApplicationFormProps) {
         <>
           {legend(t('careers.apply.steps.more'))}
           <div className="mb-[18px]">
-            {fieldLabel(id('note'), t('careers.apply.note'), true, !!errors.note)}
+            {fieldLabel(domId('note'), t('careers.apply.note'), true, !!errors.note)}
             <textarea
-              id={id('note')}
+              id={domId('note')}
               name="note"
               value={values.note}
               onChange={set('note')}
               maxLength={rules.noteMax}
               aria-invalid={errors.note ? true : undefined}
-              aria-describedby={described('note', id('note-hint'))}
+              aria-describedby={described('note', domId('note-hint'))}
               data-testid="field-note"
               className={`${INPUT} ${INPUT_ERROR} h-[110px] resize-y py-3`}
             />
-            <p id={id('note-hint')} className="text-muted-foreground m-0 mt-1.5 text-[13px]">
+            <p id={domId('note-hint')} className="text-muted-foreground m-0 mt-1.5 text-[13px]">
               {t('careers.apply.noteHint', { max: locale === 'en' ? rules.noteMax.toLocaleString('en-GB') : rules.noteMax })}
             </p>
             {errorLine('note')}
@@ -590,10 +590,10 @@ export function ApplicationForm(props: ApplicationFormProps) {
           {notice.text ? (
             <section
               data-testid="apply-notice"
-              aria-labelledby={id('notice-title')}
-              className="border-line bg-surface-2 mb-3 max-h-72 overflow-y-auto rounded-sm border p-4 text-[14.5px]"
+              aria-labelledby={domId('notice-title')}
+              className="scrollbar-clean border-line bg-surface-2 mb-3 max-h-72 overflow-y-auto rounded-sm border p-4 text-[14.5px]"
             >
-              <h3 id={id('notice-title')} className="m-0 mb-2 text-base font-semibold">
+              <h3 id={domId('notice-title')} className="m-0 mb-2 text-base font-semibold">
                 {t('careers.apply.noticeTitle')}
               </h3>
               <p className="m-0 whitespace-pre-line" dir={dirFor(locale)}>
@@ -632,8 +632,8 @@ export function ApplicationForm(props: ApplicationFormProps) {
 
           {/* The honeypot (spec → Abuse): off-screen, hidden from assistive tech and the keyboard. */}
           <div aria-hidden="true" className="absolute -start-[10000px] top-auto size-px overflow-hidden">
-            <label htmlFor={id('hp')}>{t('careers.apply.honeypot')}</label>
-            <input id={id('hp')} name={APPLY_PARTS.honeypot} tabIndex={-1} autoComplete="off" defaultValue="" />
+            <label htmlFor={domId('hp')}>{t('careers.apply.honeypot')}</label>
+            <input id={domId('hp')} name={APPLY_PARTS.honeypot} tabIndex={-1} autoComplete="off" defaultValue="" />
           </div>
 
           <button

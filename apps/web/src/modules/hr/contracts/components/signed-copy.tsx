@@ -386,7 +386,7 @@ function SignedCopyPage({
         </a>
       ) : (
         // Zoomed: twice the width, scrolled inside its own frame (pinch-zoom works on a phone too).
-        <div className={cn('overflow-auto rounded-xl bg-muted', zoomed ? 'max-h-[70dvh]' : null)}>
+        <div className={cn('scrollbar-clean overflow-auto rounded-xl bg-muted', zoomed ? 'max-h-[70dvh]' : null)}>
           <Image
             src={page.url}
             alt={t('contracts.signedCopy.page', { page: index })}

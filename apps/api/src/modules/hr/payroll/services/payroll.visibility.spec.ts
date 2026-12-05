@@ -60,6 +60,16 @@ const TOTALS = {
   flagged: 0,
 };
 
+const ADJUSTMENT = {
+  id: 'a1',
+  employeeId: 'e1',
+  type: 'ADDITION',
+  amount: 5000,
+  reason: 'Bonus',
+  createdAt: new Date(),
+  employee: { code: 'e1', nameEn: 'e1', nameAr: 'e1' },
+};
+
 function makeService(scopes: Parameters<typeof fakeAccess>[0], salaryIds: string[] = []) {
   const repository = {
     findRun: jest.fn().mockResolvedValue({ id: 'r1', month: '2026-10', status: 'APPROVED', approvedAt: new Date(), calculatedAt: new Date() }),
@@ -93,18 +103,10 @@ function makeService(scopes: Parameters<typeof fakeAccess>[0], salaryIds: string
     countPendingPenaltyLines: jest.fn().mockResolvedValue(0),
     netByPaymentMethod: jest.fn().mockResolvedValue([{ paymentMethod: 'BANK', employees: 2, net: 1770000 }]),
     findLine: jest.fn().mockResolvedValue(line('e1')),
-    findAdjustments: jest.fn().mockResolvedValue([
-      {
-        id: 'a1',
-        employeeId: 'e1',
-        type: 'ADDITION',
-        amount: 5000,
-        reason: 'Bonus',
-        createdAt: new Date(),
-        employee: { code: 'e1', nameEn: 'e1', nameAr: 'e1' },
-      },
-    ]),
-    lineEmployeeIds: jest.fn().mockResolvedValue(new Set(['e1'])),
+    findAdjustments: jest.fn().mockResolvedValue([ADJUSTMENT]),
+    // The run screen: the adjustments of the page's lines, and those of employees with no line.
+    findAdjustmentsOf: jest.fn().mockResolvedValue([ADJUSTMENT]),
+    findNotAppliedAdjustments: jest.fn().mockResolvedValue([]),
     listEmployeeLines: jest.fn().mockResolvedValue({
       data: [{ id: 'l-e1', net: 870000, run: { id: 'r1', month: '2026-10', status: 'APPROVED' } }],
       total: 1,
@@ -204,8 +206,8 @@ describe('payroll — salary (R7)', () => {
     expect(run.lines[0].salaryVisible).toBe(false);
     for (const field of PAYROLL_LINE_MONEY_FIELDS) expect(field in run.lines[0]).toBe(false);
     expect(run.lines[0]).toMatchObject({ employeeCode: 'e1', penaltyDays: 1 });
-    expect(run.adjustments[0]).toMatchObject({ salaryVisible: false, reason: 'Bonus' });
-    expect('amount' in run.adjustments[0]).toBe(false);
+    expect(run.lines[0].adjustments[0]).toMatchObject({ salaryVisible: false, reason: 'Bonus', applied: true });
+    expect('amount' in run.lines[0].adjustments[0]).toBe(false);
   });
 
   it('…but a whole-school viewer keeps the run totals (the principal’s payroll totals)', async () => {
@@ -221,7 +223,20 @@ describe('payroll — salary (R7)', () => {
     const { service } = makeService({});
     const run = await service.get('r1');
     expect(run.lines[0]).toMatchObject({ salaryVisible: true, net: 870000, basicSalary: 900000 });
-    expect(run.adjustments[0].amount).toBe(5000);
+    expect(run.lines[0].adjustments[0].amount).toBe(5000);
+  });
+
+  it('adjustments come grouped on their lines; those of an employee with no line come apart, not applied', async () => {
+    const { service, repository } = makeService({});
+    repository.findNotAppliedAdjustments.mockResolvedValue([
+      { ...ADJUSTMENT, id: 'a9', employeeId: 'e9', reason: 'Left', employee: { code: 'e9', nameEn: 'e9', nameAr: 'e9' } },
+    ]);
+    const run = await service.get('r1');
+    expect(repository.findAdjustmentsOf).toHaveBeenCalledWith('r1', ['e1'], {});
+    expect(run.lines[0].adjustments.map((a) => a.id)).toEqual(['a1']);
+    expect(run.notAppliedAdjustments).toEqual([
+      expect.objectContaining({ id: 'a9', employeeCode: 'e9', applied: false, amount: 5000, salaryVisible: true }),
+    ]);
   });
 
   it('a payslip without the salary key has no amounts anywhere', async () => {
@@ -327,7 +342,8 @@ describe('payroll — scopes (R5)', () => {
     const { service, repository } = makeService({ 'hr.payroll.view': PRIMARY });
     await service.get('r1');
     expect(repository.findLinesPage).toHaveBeenCalledWith('r1', { search: undefined, departmentId: undefined, flagged: undefined }, { OR: [{ stageId: { in: ['primary'] } }, { otherStages: { some: { stageId: { in: ['primary'] } } } }] }, undefined, undefined, undefined);
-    expect(repository.findAdjustments).toHaveBeenCalledWith('r1', undefined, { OR: [{ stageId: { in: ['primary'] } }, { otherStages: { some: { stageId: { in: ['primary'] } } } }] });
+    expect(repository.findAdjustmentsOf).toHaveBeenCalledWith('r1', ['e1'], { OR: [{ stageId: { in: ['primary'] } }, { otherStages: { some: { stageId: { in: ['primary'] } } } }] });
+    expect(repository.findNotAppliedAdjustments).toHaveBeenCalledWith('r1', { OR: [{ stageId: { in: ['primary'] } }, { otherStages: { some: { stageId: { in: ['primary'] } } } }] });
     // The last argument: the salary scope "flagged" may count NET_FLOORED in — undefined, every line's pay.
     expect(repository.totalsFor).toHaveBeenCalledWith(['r1'], { OR: [{ stageId: { in: ['primary'] } }, { otherStages: { some: { stageId: { in: ['primary'] } } } }] }, undefined);
   });
