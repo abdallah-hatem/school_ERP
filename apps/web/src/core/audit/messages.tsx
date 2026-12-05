@@ -8,10 +8,14 @@ import type { ReactNode } from 'react';
 import type { Locale, MessageTree } from '@/shared/lib/i18n';
 import { I18nProvider } from '@/shared/providers/i18n-provider';
 
-/** Recruitment's coded values an entry may hold (stages, statuses, reasons) — not the whole namespace. */
+/**
+ * Recruitment's coded values an entry may hold (stages, statuses, reasons, an interview round's
+ * result) — not the whole namespace.
+ */
 function recruitmentValues(r: typeof enRecruitment): MessageTree {
   const { stage, jobStatus, closedHow, rejectionReason, deletionReason } = r;
-  return { stage, jobStatus, closedHow, rejectionReason, deletionReason } as unknown as MessageTree;
+  const application = { rounds: { result: r.application.rounds.result } };
+  return { stage, jobStatus, closedHow, rejectionReason, deletionReason, application } as unknown as MessageTree;
 }
 
 const MESSAGES: Record<Locale, MessageTree> = {
