@@ -60,6 +60,7 @@ export class OutboxDelivery implements OnModuleDestroy {
    * `idle()` waits for every nudge started this way (tests, shutdown).
    */
   nudgeSoon(eventId: string): void {
+    // eslint-disable-next-line local/no-stray-timers -- the outbox itself: its after-commit nudge, tracked by idle() and reported on failure
     const started: Promise<void> = new Promise<void>((resolve) => setImmediate(resolve))
       .then(() => this.cls.run({ ifNested: 'override' }, () => this.nudge(eventId)))
       .then(

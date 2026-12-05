@@ -342,6 +342,17 @@ Every new feature and module follows these; the how is in `docs/ERROR_TRACKING.m
   that comment: it carries on for the expected case.
 - **Background work runs through the job runner (`core/jobs`) or the outbox**, never a bare
   `setInterval`, a timer or a fire-and-forget promise, so its failures are recorded and reported.
+  **Guard (D17):** API lint (`apps/api/eslint-rules/`, tests in
+  `src/core/jobs/no-stray-background-work.rule.spec.ts`):
+  - `local/no-stray-timers` fails `setTimeout`, `setInterval`, `setImmediate` and `queueMicrotask`
+    (global or `globalThis.`) and any import of `timers` / `timers/promises` in `src/` outside
+    `core/jobs`. A timeout that only stops a wait and starts no work (a render or queue timeout) says
+    so: `// eslint-disable-next-line local/no-stray-timers -- <reason>`;
+  - `local/no-stray-scheduling` fails `@nestjs/schedule` (`@Cron`, `@Interval`, `@Timeout`,
+    `SchedulerRegistry`) and the `cron` package outside `core/jobs`: register a job with `JobRunner`;
+  - `local/no-void-promise` (type-aware) fails `void <promise>`, which `no-floating-promises` lets
+    through: await it, or send deferred work through the job runner or the outbox. `void 0` and `void`
+    on a non-promise are fine. Only the entry point's `void bootstrap()` carries a reasoned disable.
 - **Error messages carry ids and codes, never names or values:** "employee <id>", not their name.
   Masking only catches national IDs, emails, phones and IBANs by pattern.
 - **A new outside integration** (a fingerprint device, a bank file, email, SMS) wraps its expected

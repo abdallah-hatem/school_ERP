@@ -174,13 +174,17 @@ async function rolesWithin(userId: string, timeoutMs: number): Promise<string[] 
   lookingUp = true;
   let timer: NodeJS.Timeout | undefined;
   const timeout = new Promise<undefined>((resolve) => {
+    // eslint-disable-next-line local/no-stray-timers -- a wait timeout: the report stops waiting for the roles, no work runs
     timer = setTimeout(() => resolve(undefined), timeoutMs);
     timer.unref();
   });
-  // not reported: without the roles the report goes with the user id alone.
-  const pending = lookup(userId).catch(() => undefined);
-  // The slot frees when the lookup itself ends, not when the report stops waiting for it.
-  void pending.finally(() => (lookingUp = false));
+  const pending = lookup(userId)
+    // not reported: without the roles the report goes with the user id alone.
+    .catch(() => undefined)
+    // The slot frees when the lookup itself ends, not when the report stops waiting for it.
+    .finally(() => {
+      lookingUp = false;
+    });
   try {
     return await Promise.race([pending, timeout]);
   } finally {

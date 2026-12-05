@@ -235,13 +235,18 @@ export function readApplicationUpload(
 
     parser.on('close', () => {
       if (malformed) return; // answered by the error's drain above
-      void Promise.all(pending).then(() => {
-        const kept = cv ? cv.buffer() : null;
-        finish({
-          ok: true,
-          value: { application, applicationProblem, cv: kept && kept.length > 0 ? kept : null },
-        });
-      });
+      Promise.all(pending)
+        .then(() => {
+          const kept = cv ? cv.buffer() : null;
+          finish({
+            ok: true,
+            value: { application, applicationProblem, cv: kept && kept.length > 0 ? kept : null },
+          });
+        })
+        // Never expected (the parts' promises only resolve): the upload rejects with it, the request
+        // answers 500 and error tracking reports it there.
+        // not reported: handed to the upload's own rejection, reported as the request's 500
+        .catch((error: unknown) => finish({ ok: false, error }));
     });
 
     req.pipe(cap).pipe(parser);

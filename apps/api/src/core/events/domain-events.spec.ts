@@ -61,15 +61,15 @@ describe('DomainEvents.publish — typing', () => {
   it('a wrong name, a wrong payload or the wrong kind fails typecheck', () => {
     const { events } = makeEvents();
     const never = (fn: () => unknown) => fn; // never called: these lines are for the compiler
-    never(() => {
+    never(async () => {
       // @ts-expect-error — not an event name
-      void events.publish('hr.payroll.approvd', approved, { mustDeliver: true });
+      await events.publish('hr.payroll.approvd', approved, { mustDeliver: true });
       // @ts-expect-error — the payload of another event
-      void events.publish(CoreEvent.USER_SESSIONS_ENDED, approved);
+      await events.publish(CoreEvent.USER_SESSIONS_ENDED, approved);
       // @ts-expect-error — a must-deliver event without { mustDeliver: true }
-      void events.publish(HrEvent.PAYROLL_APPROVED, approved);
+      await events.publish(HrEvent.PAYROLL_APPROVED, approved);
       // @ts-expect-error — a fire-and-forget event can't be must-deliver
-      void events.publish(CoreEvent.USER_SESSIONS_ENDED, sessionsEnded, { mustDeliver: true });
+      await events.publish(CoreEvent.USER_SESSIONS_ENDED, sessionsEnded, { mustDeliver: true });
     });
     expect(true).toBe(true);
   });

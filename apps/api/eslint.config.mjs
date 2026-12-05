@@ -8,7 +8,10 @@ import prettier from 'eslint-config-prettier';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 import { localPlugin as sharedRules } from '../../tooling/eslint/frontend-rules.mjs';
+import noStrayScheduling from './eslint-rules/no-stray-scheduling.js';
+import noStrayTimers from './eslint-rules/no-stray-timers.js';
 import noSwallowedErrors from './eslint-rules/no-swallowed-errors.js';
+import noVoidPromise from './eslint-rules/no-void-promise.js';
 
 /*
  * Several core rules (no-restricted-imports, no-restricted-properties,
@@ -30,6 +33,9 @@ const localPlugin = {
   meta: { name: 'local' },
   rules: {
     'no-swallowed-errors': noSwallowedErrors,
+    'no-stray-timers': noStrayTimers,
+    'no-stray-scheduling': noStrayScheduling,
+    'no-void-promise': noVoidPromise,
     'require-disable-reason': sharedRules.rules['require-disable-reason'],
   },
 };
@@ -279,6 +285,22 @@ export default tseslint.config(
     ignores: ['src/**/*.spec.ts', 'src/common/testing/**'],
     plugins: { local: localPlugin },
     rules: { 'local/no-swallowed-errors': 'error' },
+  },
+
+  // ------------- 6c. Background work only through the job runner or the outbox (D17)
+  // No bare timers and no @nestjs/schedule / cron outside the jobs module (CONVENTIONS → Errors).
+  // A timeout that only stops a wait says so with a reasoned disable comment.
+  {
+    files: ['src/**/*.ts'],
+    ignores: ['src/**/*.spec.ts', 'src/common/testing/**', 'src/core/jobs/**'],
+    plugins: { local: localPlugin },
+    rules: { 'local/no-stray-timers': 'error', 'local/no-stray-scheduling': 'error' },
+  },
+  // `void promise` would dodge no-floating-promises: banned everywhere the floating rule runs.
+  {
+    files: ['**/*.ts'],
+    plugins: { local: localPlugin },
+    rules: { 'local/no-void-promise': 'error' },
   },
 
   // ------------------------ 7. Module walls (repositories, front doors, order)
