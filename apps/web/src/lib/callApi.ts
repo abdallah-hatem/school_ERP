@@ -6,6 +6,12 @@ interface CallApiOptions {
   showErrorToast?: boolean;
   /** Translated success toast text (the API's envelope message is generic English). */
   successMessage?: string;
+  /** Translated error toast text, in place of the API's message. */
+  errorMessage?: string;
+  /** A success with no data is a failure too: it gets the error toast (a read the screen can't use empty). */
+  requireData?: boolean;
+  /** False: no toast when the session is gone; the redirect to sign in says enough. Default: `showErrorToast`. */
+  unauthorizedToast?: boolean;
 }
 
 /**

@@ -16,7 +16,7 @@ Edge cases covered:
 
 ## Screenshots
 
-<!-- UI changes. New or visually changed screens: light/dark × EN/AR. -->
+<!-- UI changes. New or visually changed screens: EN/AR × phone/desktop (light only — there is no dark theme), loaded and loading. -->
 
 ## Checklist
 

@@ -17,6 +17,7 @@ import {
   type PayrollApprovedEvent,
   type PayrollLine,
   type PayrollRun,
+  type PayrollRunLine,
   type PayrollRunSummary,
   type PayrollTotals,
   type EmployeePayrollLine,
@@ -112,11 +113,7 @@ function toLine(row: LineRow, salaryVisible: boolean): PayrollLine {
  * `applied` is false when the adjustment's employee no longer has a line in the run. Its amount is
  * left out unless `salaryVisible` (R7).
  */
-function toAdjustment(
-  row: AdjustmentRow,
-  inRun: ReadonlySet<string>,
-  salaryVisible: boolean,
-): PayrollAdjustment {
+function toAdjustment(row: AdjustmentRow, applied: boolean, salaryVisible: boolean): PayrollAdjustment {
   const { employee, ...rest } = row;
   return {
     ...withoutFields(rest, ['amount'], salaryVisible),
@@ -125,7 +122,7 @@ function toAdjustment(
     nameEn: employee.nameEn,
     nameAr: employee.nameAr,
     createdAt: row.createdAt.toISOString(),
-    applied: inRun.has(row.employeeId),
+    applied,
   };
 }
 
@@ -252,11 +249,11 @@ export class PayrollService {
       paymentMethod: query.paymentMethod,
     };
     const splitShown = paymentSplitVisible(view);
-    const [totals, page, adjustments, inRun, pendingPenalties, rulesChangedAt, recounted, rules, pendingPenaltyLines, byMethod] = await Promise.all([
+    const [totals, page, notApplied, pendingPenalties, rulesChangedAt, recounted, rules, pendingPenaltyLines, byMethod] = await Promise.all([
       this.repository.totalsFor([id], scope, salaryWhere(view)),
       this.repository.findLinesPage(id, filter, scope, query.page, query.limit, salaryWhere(view)),
-      this.repository.findAdjustments(id, undefined, scope),
-      this.repository.lineEmployeeIds(id),
+      // Adjustments whose employee has no line in the run: shown whatever page/filter the lines are.
+      this.repository.findNotAppliedAdjustments(id, scope),
       // L3 / L-5: a scoped viewer counts only the penalties they cover — by the penalty's stage.
       draft ? this.penalties.pendingCountInMonth(run.month, view.lines.kind === 'all' ? undefined : view.lines) : 0,
       draft ? this.hrSettings.payrollRulesChangedAt() : null,
@@ -272,11 +269,22 @@ export class PayrollService {
     const lines = page.rows;
     // §6 B2: a leaver keeps their line for the month they still worked in; the screen says when they
     // left — only when that was by the month's end (an old run of someone who left later says nothing).
-    const leftOn = await this.employees.leftOnOf(lines.map((l) => l.employeeId));
-    const paid = await this.salaryVisibleFor(view, [
-      ...lines.map((l) => l.employeeId),
-      ...adjustments.map((a) => a.employeeId),
+    const lineEmployeeIds = lines.map((l) => l.employeeId);
+    const [leftOn, pageAdjustments] = await Promise.all([
+      this.employees.leftOnOf(lineEmployeeIds),
+      // The adjustments of this page's lines only, grouped onto their lines below.
+      this.repository.findAdjustmentsOf(id, lineEmployeeIds, scope),
     ]);
+    const paid = await this.salaryVisibleFor(view, [
+      ...lineEmployeeIds,
+      ...notApplied.map((a) => a.employeeId),
+    ]);
+    const adjustmentsOf = new Map<string, PayrollAdjustment[]>();
+    for (const a of pageAdjustments) {
+      const list = adjustmentsOf.get(a.employeeId) ?? [];
+      list.push(toAdjustment(a, true, paid.has(a.employeeId)));
+      adjustmentsOf.set(a.employeeId, list);
+    }
     // Owner Q9 (2026-11-26): a line whose money is hidden lists its approved deducting penalties by
     // kind ("2 penalties: 0.5 day, 5%") — catalogue data, no EGP taken — instead of a bare "0 days".
     const hidden = lines.filter((l) => !paid.has(l.employeeId));
@@ -293,14 +301,14 @@ export class PayrollService {
       rulesChanged: !!rulesChangedAt && rulesChangedAt > run.calculatedAt,
       penaltiesRecounted: recounted,
       rules,
-      lines: lines.map((l) => {
-        const line = withKinds(toLine(l, paid.has(l.employeeId)));
+      lines: lines.map((l): PayrollRunLine => {
+        const line = { ...withKinds(toLine(l, paid.has(l.employeeId))), adjustments: adjustmentsOf.get(l.employeeId) ?? [] };
         const left = leftOn.get(l.employeeId);
         return left && leftOnShown(left, run.month) ? { ...line, leftOn: left } : line;
       }),
       linesPage: { total: page.total, page: page.page, limit: page.limit },
       pendingPenaltyLines,
-      adjustments: adjustments.map((a) => toAdjustment(a, inRun, paid.has(a.employeeId))),
+      notAppliedAdjustments: notApplied.map((a) => toAdjustment(a, false, paid.has(a.employeeId))),
       ...(byMethod ? { paymentSplit: paymentSplit(byMethod) } : {}),
     };
   }

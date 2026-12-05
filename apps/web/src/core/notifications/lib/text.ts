@@ -153,6 +153,7 @@ function groupBody(items: readonly NotificationItemEntry[], { t, locale }: TextD
 export function notificationText(n: NotificationItem, deps: TextDeps): { title: string; body: string | null } {
   const first = n.items[0];
   if (n.items.length > 1) {
+    // eslint-disable-next-line local/no-client-list-work -- one grouped notification's own parts (the items it gathers), to word its line
     const open = n.items.filter((i) => !i.resolved);
     const values = sentenceValues(first?.params ?? {}, deps.locale, deps.t);
     const waiting = n.openCount > 0;

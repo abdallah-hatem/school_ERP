@@ -177,6 +177,7 @@ export function CashListView({ runId, month, data, query, basePath }: CashListVi
                 ? Array.from({ length: 3 }, (_, i) => <CashBlock key={i} line={undefined} />)
                 : rows.map((line) => <CashBlock key={line.employeeCode} line={line} />)}
             </ul>
+            {/* eslint-disable-next-line local/no-raw-table -- the cash list is a printed A4 sheet with signature blanks; the API pages it, and DataTable has no print layout */}
             <table className="hidden w-full border-collapse sm:table">
               <thead>
                 <tr className="border-border text-muted-foreground border-b text-xs">

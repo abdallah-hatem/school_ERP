@@ -157,6 +157,8 @@ describe('HR payroll and dashboard (e2e)', () => {
     if (!line) throw new Error(`no line for ${employeeId}`);
     return line;
   };
+  /** Every adjustment the run's read sent: those on its lines (this page) and those not applied. */
+  const adjustmentsIn = (run: PayrollRun) => [...run.lines.flatMap((l) => l.adjustments), ...run.notAppliedAdjustments];
 
   const setDivisor = (dayDivisor: number) =>
     http(app).patch('/hr/settings').send({ payroll: { dayDivisor } }).expect(200);
@@ -292,7 +294,7 @@ describe('HR payroll and dashboard (e2e)', () => {
     expect(line.adjustmentAdditions).toBe(25_000);
     expect(line.adjustmentDeductions).toBe(5_000);
     expect(line.net).toBe(1_200_000 - 30_000 + 25_000 - 5_000);
-    expect(after.adjustments.filter((a) => a.employeeId === emp)).toHaveLength(2);
+    expect(line.adjustments).toHaveLength(2);
   });
 
   it('Recalculate after a settings change → new numbers in the draft; an employee who turns out to have left before the month is removed, new ones added', async () => {
@@ -391,14 +393,17 @@ describe('HR payroll and dashboard (e2e)', () => {
     const month = nextMonth();
     const emp = await employee();
     const run = await createRun(month);
-    const adj = (
-      await addAdjustment(run.id, {
-        employeeId: emp,
-        type: 'ADDITION',
-        amount: 1_000,
-        reason: 'Bonus',
-      }).expect(201)
-    ).body.data.adjustments[0].id as string;
+    const adj = lineOf(
+      await full(
+        addAdjustment(run.id, {
+          employeeId: emp,
+          type: 'ADDITION',
+          amount: 1_000,
+          reason: 'Bonus',
+        }).expect(201),
+      ),
+      emp,
+    ).adjustments[0].id;
 
     const approved = await approveOk(run.id);
     expect(approved.approvedAt).not.toBeNull();
@@ -607,14 +612,14 @@ describe('HR payroll and dashboard (e2e)', () => {
         amount: 7_000,
         reason: 'Advance',
       }).expect(201));
-    const adjId = withAdj.adjustments.find((a) => a.employeeId === emp)!.id;
+    const adjId = lineOf(withAdj, emp).adjustments[0].id;
 
     const recalculated = await full(recalculate(run.id).expect(200));
     expect(lineOf(recalculated, emp)).toMatchObject({
       adjustmentDeductions: 7_000,
       net: 1_193_000,
     });
-    expect(recalculated.adjustments.some((a) => a.id === adjId)).toBe(true);
+    expect(lineOf(recalculated, emp).adjustments.some((a) => a.id === adjId)).toBe(true);
 
     const restored = await full(http(app).delete(`/hr/payroll-runs/${run.id}/adjustments/${adjId}`).expect(200));
     expect(lineOf(restored, emp)).toMatchObject({ adjustmentDeductions: 0, net: 1_200_000 });
@@ -627,7 +632,7 @@ describe('HR payroll and dashboard (e2e)', () => {
       }).expect(201));
     await approveOk(run.id);
     const res = await http(app)
-      .delete(`/hr/payroll-runs/${run.id}/adjustments/${again.adjustments[0].id}`)
+      .delete(`/hr/payroll-runs/${run.id}/adjustments/${lineOf(again, emp).adjustments[0].id}`)
       .expect(409);
     expect(res.body.error).toBe(ErrorCode.PAYROLL_APPROVED);
   });
@@ -663,23 +668,23 @@ describe('HR payroll and dashboard (e2e)', () => {
         const res = await addAdjustment(run.id, body).expect(403);
         expect(res.body.success).toBe(false);
       });
-      expect((await getRun(run.id)).adjustments).toHaveLength(0);
+      expect(adjustmentsIn(await getRun(run.id))).toHaveLength(0);
 
       // Allowed: the HR officer adds one…
       const added = await as(officer, async () => await full(addAdjustment(run.id, body).expect(201)));
-      const adjId = added.adjustments.find((a) => a.employeeId === emp)!.id;
+      const adjId = lineOf(added, emp).adjustments[0].id;
       expect(lineOf(added, emp).adjustmentAdditions).toBe(5_000);
 
       // …which the Principal can't remove either.
       await as(principal, () => http(app).delete(`/hr/payroll-runs/${run.id}/adjustments/${adjId}`).expect(403));
-      expect((await getRun(run.id)).adjustments.map((a) => a.id)).toEqual([adjId]);
+      expect(adjustmentsIn(await getRun(run.id)).map((a) => a.id)).toEqual([adjId]);
 
       // The HR officer removes it.
       const removed = await as(
         officer,
         async () => await full(http(app).delete(`/hr/payroll-runs/${run.id}/adjustments/${adjId}`).expect(200)),
       );
-      expect(removed.adjustments).toHaveLength(0);
+      expect(adjustmentsIn(removed)).toHaveLength(0);
       expect(lineOf(removed, emp).adjustmentAdditions).toBe(0);
     } finally {
       await db.user.deleteMany({ where: { id: { in: [officer, principal] } } });
@@ -1055,11 +1060,15 @@ describe('HR payroll and dashboard (e2e)', () => {
     await leftOn(leaves, dayBefore(month));
     await recalculate(run.id).expect(200);
 
-    // Filtering the lines must not make an adjustment look unapplied.
+    // An applied adjustment rides on its line.
+    expect(lineOf(await getRun(run.id), stays).adjustments).toEqual([expect.objectContaining({ applied: true, amount: 10_000 })]);
+    // Filtering the lines must not make an adjustment look unapplied: the not-applied ones come
+    // apart, whatever lines the page shows — and only those.
     const filtered = await getRun(run.id, { search: 'no-such-employee' });
-    const byEmployee = new Map(filtered.adjustments.map((a) => [a.employeeId, a]));
+    expect(filtered.lines).toHaveLength(0);
+    const byEmployee = new Map(filtered.notAppliedAdjustments.map((a) => [a.employeeId, a]));
     const leaver = await db.employee.findUniqueOrThrow({ where: { id: leaves } });
-    expect(byEmployee.get(stays)?.applied).toBe(true);
+    expect(byEmployee.has(stays)).toBe(false);
     expect(byEmployee.get(leaves)).toMatchObject({
       applied: false,
       employeeCode: leaver.code,

@@ -32,6 +32,7 @@ const partsFormatter = new Intl.DateTimeFormat('en-US', {
   hour: '2-digit',
   minute: '2-digit',
   second: '2-digit',
+  // eslint-disable-next-line local/no-24-hour-time -- parts for arithmetic (formatToParts), never shown
   hourCycle: 'h23',
 });
 

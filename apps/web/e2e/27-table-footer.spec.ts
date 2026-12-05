@@ -8,6 +8,7 @@ import {
   type PayrollRunSummary,
 } from '@school-erp/shared';
 import { Api } from './support/api';
+import { penaltiesListPath } from './support/penalties';
 import { t } from './support/i18n';
 import { searchField, shoot, signIn } from './support/ui';
 import { settleStreams } from './support/stream';
@@ -71,8 +72,11 @@ async function openSettled(page: Page, path: string) {
 for (const locale of ['en', 'ar'] as const) {
   test(`every table's rows reach both edges of its card (${locale})`, async ({ page }) => {
     const month = await approvedMonth();
+    // The penalties list at the newest month that has penalties (it has rows to measure).
+    const api = await Api.asAdmin();
+    const penalties = await penaltiesListPath(api).finally(() => api.dispose());
     await signIn(page, locale);
-    for (const path of ['/payroll', '/penalties', '/users', `/accounting/payroll-taxes/${month.month}`]) {
+    for (const path of ['/payroll', penalties, '/users', `/accounting/payroll-taxes/${month.month}`]) {
       await openSettled(page, `/${locale}${path}`);
       const gaps = await rowGaps(page);
       expect(gaps.length, path).toBeGreaterThan(0);

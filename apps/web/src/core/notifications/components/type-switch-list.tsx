@@ -46,6 +46,7 @@ export function TypeSwitchList({
   return (
     <div data-skeleton-block="notification-types" className="@container">
       {/* Wide: one card holding a table-like list. */}
+      {/* eslint-disable-next-line local/no-raw-table -- the fixed notification types (code), each with an on/off switch per channel: a settings form laid out as a grid, not records */}
       <div role="table" aria-label={t('notifications.title')} className={cn(
           'hidden overflow-hidden @min-[560px]:block',
           framed ? 'rounded-3xl bg-card shadow-card' : 'rounded-2xl border border-border bg-card',

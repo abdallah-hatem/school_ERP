@@ -37,7 +37,7 @@ vi.mock('@/shared/lib/download', () => download);
 import { BUILT_IN_ROLES, type PayrollRunQuery, type SessionUser } from '@school-erp/shared';
 import { sessionWith } from '@/test/render';
 import type { Locale } from '@/shared/lib/i18n';
-import { ADJ_MONA, MONA, renderPayroll, run, RUN_ID, SALMA, SETTINGS } from '../test/fixtures';
+import { ADJ_MONA, MONA, renderPayroll, run, RUN_ID, SALMA, SETTINGS, withAdjustments } from '../test/fixtures';
 import { renderWithI18n, sessionWithout } from '@/test/render';
 import { PayrollI18n } from '../messages';
 import { RunTiles } from './run-page';
@@ -263,7 +263,7 @@ describe('RunPage — approve', () => {
     const approved = run({
       status: 'APPROVED',
       approvedAt: '2026-11-30T10:00:00.000Z',
-      adjustments: [ADJ_MONA],
+      lines: [withAdjustments(MONA, [ADJ_MONA]), SALMA],
     });
     apis.APPROVE_PAYROLL_RUN.mockResolvedValue({
       success: true,
@@ -281,7 +281,7 @@ describe('RunPage — approve', () => {
         base64: 'UEs=',
       },
     });
-    renderRun({ run: run({ adjustments: [ADJ_MONA] }) });
+    renderRun({ run: run({ lines: [withAdjustments(MONA, [ADJ_MONA]), SALMA] }) });
 
     const bankSheet = screen.getByRole('button', {
       name: 'Export bank sheet',
@@ -336,7 +336,7 @@ describe('RunPage — approve', () => {
 
   it('a draft without hr.payroll.adjust: recorded adjustments viewable (no add or remove, says why); none recorded → no menu', async () => {
     const user = userEvent.setup();
-    renderWithI18n(<PayrollI18n locale="en">{runElement({ run: run({ adjustments: [ADJ_MONA] }) }, 'en')}</PayrollI18n>, {
+    renderWithI18n(<PayrollI18n locale="en">{runElement({ run: run({ lines: [withAdjustments(MONA, [ADJ_MONA]), SALMA] }) }, 'en')}</PayrollI18n>, {
       session: sessionWithout('hr.payroll.adjust'),
     });
     expect(menuItemNames(await openRowActions(user, 'Mona Khalil', table()))).toEqual(['Adjustments']);
@@ -530,7 +530,7 @@ describe('RunPage — draft', () => {
     expect(table().getByText('Salma Adel')).toBeTruthy();
   });
 
-  it('adjustments the API marks applied: false are listed as "not applied", naming the employee', () => {
+  it('the adjustments the API sends apart (employee not in the run) are listed as "not applied", naming the employee', () => {
     const gone = {
       ...ADJ_MONA,
       id: 'a-gone',
@@ -543,8 +543,8 @@ describe('RunPage — draft', () => {
       reason: 'Uniform',
       applied: false,
     };
-    // Filtered to one line: an applied adjustment of an employee outside the filter stays applied.
-    renderRun({ run: run({ lines: [SALMA], adjustments: [ADJ_MONA, gone] }), query: { search: 'salma' } });
+    // Filtered to one line: the API still sends the not-applied ones apart, whatever the lines show.
+    renderRun({ run: run({ lines: [SALMA], notAppliedAdjustments: [gone] }), query: { search: 'salma' } });
     const section = screen.getByRole('region', {
       name: 'Adjustments not applied',
     });
@@ -554,7 +554,7 @@ describe('RunPage — draft', () => {
     // The name opens the employee's profile, inside the sentence.
     expect(goneLine.getAttribute('href')).toBe('/en/employees/e-gone');
     expect(goneLine.parentElement?.textContent).toBe('Not applied — Karim Fawzy (EMP-0042) is no longer in this run');
-    expect(within(section).queryByText('Exam supervision')).toBeNull();
+    expect(within(section).getAllByRole('listitem')).toHaveLength(1);
   });
 
   it('the rules panel shows the rules the run came with, or says they are missing', () => {

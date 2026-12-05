@@ -27,7 +27,7 @@ const DEPTH = [9, 8, 7, 6, 5, 4, 3, 2, 1];
 
 function Four({ x, id }: { x: number; id: (name: string) => string }) {
   return (
-    <g transform={`translate(${x} 61)`}>
+    <g transform={`translate(${x} 61)`} data-illustration="The 404 art is drawn in fixed teal and sunflower shapes.">
       {DEPTH.map((i) => (
         <path
           key={i}
@@ -45,7 +45,15 @@ function Four({ x, id }: { x: number; id: (name: string) => string }) {
 }
 
 function Sparkle({ d, delay }: { d: string; delay?: string }) {
-  return <path className={styles.twinkle} style={delay ? { animationDelay: delay } : undefined} d={d} fill="#ffc43d" />;
+  return (
+    <path
+      className={styles.twinkle}
+      style={delay ? { animationDelay: delay } : undefined}
+      d={d}
+      fill="#ffc43d"
+      data-illustration="The error art's sparkles are drawn in the fixed sunflower colour."
+    />
+  );
 }
 
 /** "404": two teal 4s, the 0 a sunflower ball holding a page, a paper plane and sparkles. */
@@ -57,6 +65,7 @@ export function NotFoundArt({ className }: { className?: string }) {
       aria-hidden="true"
       focusable="false"
       data-art="not-found"
+      data-illustration="The 404 art is drawn in fixed teal and sunflower shapes and gradients."
       className={cn('block h-auto w-full', className)}
     >
       <defs>
@@ -129,6 +138,7 @@ export function ErrorArt({ className }: { className?: string }) {
       aria-hidden="true"
       focusable="false"
       data-art="error"
+      data-illustration="The error art is drawn in fixed teal and sunflower shapes and gradients."
       className={cn('block h-auto w-full', className)}
     >
       <defs>

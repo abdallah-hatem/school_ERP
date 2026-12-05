@@ -342,9 +342,9 @@ describe('Security review — HR access (e2e)', () => {
       // The deputy adjusts a line, which then turns out to be their own (linked afterwards).
       await as(who.deputy, () => adjust(run.id, emp.deputy).expect(201));
       await http(app).patch(`/users/${who.deputy}`).send({ employeeId: emp.deputy }).expect(200);
-      const adjustments = (await http(app).get(`/hr/payroll-runs/${run.id}`).query({ limit: '500' }).expect(200)).body.data
-        .adjustments as { id: string; employeeId: string }[];
-      const deputys = adjustments.find((a) => a.employeeId === emp.deputy)!;
+      const lines = (await http(app).get(`/hr/payroll-runs/${run.id}`).query({ limit: '500' }).expect(200)).body.data
+        .lines as PayrollRun['lines'];
+      const deputys = lines.find((l) => l.employeeId === emp.deputy)!.adjustments[0];
       // Nor can they remove an adjustment on their own line now.
       const removal = await as(who.deputy, () =>
         http(app).delete(`/hr/payroll-runs/${run.id}/adjustments/${deputys.id}`).expect(403),
