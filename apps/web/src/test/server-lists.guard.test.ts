@@ -9,10 +9,12 @@ import { describe, expect, it } from 'vitest';
  * 1. At run time, `DataTable` throws (outside production) when handed more rows than its page
  *    size (`assertServerPage`): a whole list handed in to slice can't render in a test or in dev.
  * 2. This scan of `apps/web/src` (tests and fixtures left out) fails on the idioms of client-side
- *    lists: the text matcher, case-folded `includes`, a page slice, a page count from a length, a
- *    pagination `total` taken from an array's length, and any `.sort(` — each outside the explicit
+ *    lists: the text matcher, case-folded `includes` or an `includes(q)`, a page slice (also one cut
+ *    from a computed start, `.slice(start, end)`), a page count from a length, a pagination `total`
+ *    taken from an array's length, a sum folded with `.reduce(`, a `.filter(` over fetched rows or
+ *    by the search, and any `.sort(` / `.toSorted(` / `localeCompare` — each outside the explicit
  *    allow-list below, where every entry is static config from code or one record's own parts,
- *    never a list of database records.
+ *    never a list of database records (widened by the rules audit, D37 / M3, 2026-12-05).
  */
 
 const SRC = join(__dirname, '..');
@@ -27,14 +29,45 @@ const ALLOWED: Record<string, { pattern: string; why: string }[]> = {
       pattern: 'matcher',
       why: "A combobox WITHOUT `server` filters its own short options: code lists (enums such as a status, a work system, a penalty action). Every picker over records passes `server` and the API searches.",
     },
+    { pattern: 'filter', why: "The same code-list filter (`matchesSearch` on that line); with `server` the list is the API's answer, untouched." },
+  ],
+  'shared/components/form/fields.tsx': [
+    { pattern: 'reduce-sum', why: "A select's own option count (its groups' options), to decide whether it shows a search box — not a figure on screen." },
+  ],
+  'modules/hr/dashboard/charts/chart-kit.tsx': [
+    { pattern: 'reduce-sum', why: "One month's stacked bar: the height of its own segments, from the API's monthly series." },
+  ],
+  'modules/settings/lib/catalogue-search.ts': [
+    { pattern: 'slice-range', why: 'Cuts one name around the matched text to highlight it — a string, not a list.' },
+  ],
+  'modules/hr/contract-templates/editor/optional.ts': [
+    { pattern: 'slice-range', why: "The editor document's selected range (ProseMirror `doc.slice`) — the template's text, not a list." },
+  ],
+  'core/navigation/nav-items.ts': [{ pattern: 'filter', why: "The sidebar's items (code) the user may see." }],
+  'core/notifications/lib/text.ts': [
+    { pattern: 'filter', why: "One grouped notification's own items (its parts), to word its line." },
+  ],
+  'modules/recruitment/lib/application-text.ts': [
+    { pattern: 'filter', why: "Narrows a refusal's `data` (the refused references) to strings — one response's payload." },
+  ],
+  'modules/hr/contracts/lib/contract-text.ts': [
+    { pattern: 'filter', why: "Narrows a refusal's `data` (the refused rows) to their type — one response's payload." },
+  ],
+  'modules/recruitment/components/applications-tab.tsx': [
+    { pattern: 'filter', why: 'Which rows of the page on screen can be ticked for bulk reject — the page the API sent, not a list cut down.' },
+  ],
+  'modules/hr/contracts/components/contracts-list.tsx': [
+    { pattern: 'filter', why: 'Which rows of the page on screen can be ticked for bulk renew — the page the API sent, not a list cut down.' },
   ],
   'modules/hr/contract-templates/components/fields-panel.tsx': [
     {
       pattern: 'matcher',
       why: "The template editor's Fields panel: the 19 contract fields are a constant in code (`CONTRACT_FIELDS`), searched by their names in both languages and their sample.",
     },
+    { pattern: 'filter', why: 'The same constant contract fields, filtered by that search.' },
   ],
   'core/audit/components/record-history.tsx': [
+    { pattern: 'locale-compare', why: 'The same field keys as `sort` below, compared by their translated label.' },
     {
       pattern: 'sort',
       why: "The History tab's field filter: the record's changed field KEYS (code identifiers, bounded by the schema), ordered by their translated label — the API can't order by a label it doesn't have.",
@@ -71,6 +104,20 @@ const PATTERNS: { name: string; re: RegExp; what: string }[] = [
   { name: 'page-count', re: /Math\.ceil\([^)]*\.length\s*\/\s*\w+/, what: 'a page count from a length (the API counts)' },
   { name: 'length-total', re: /\btotal:\s*[\w.?!]+\.length\b(?!\s*[-+*/])/, what: "a pagination total from an array's length (the API counts)" },
   { name: 'sort', re: /\.sort\(/, what: 'a sort (the API orders lists)' },
+  { name: 'to-sorted', re: /\.toSorted\(/, what: 'a sort (the API orders lists)' },
+  { name: 'locale-compare', re: /\.localeCompare\(/, what: 'a comparison by text, for a sort (the API orders lists)' },
+  { name: 'includes-search', re: /\.includes\(\s*(q|search|term|needle)\s*\)/, what: 'a search by `includes` (the API searches lists)' },
+  { name: 'slice-range', re: /\.slice\(\s*(?!0\s*[,)])[^,()]+,/, what: 'a slice from a computed start (a page cut from a range; the API pages)' },
+  {
+    name: 'reduce-sum',
+    re: /\.reduce\(\s*\(\s*\w+\s*,\s*\w+\s*\)\s*=>\s*[\w.]+\s*\+/,
+    what: 'a sum folded in the browser (figures over "all N" come from the API)',
+  },
+  {
+    name: 'filter',
+    re: /\.filter\([^)]*\b(search|query|q|term|needle|matches)\b|\b(rows|items|records|results|data|list|lines|page)\b\s*(\?\?\s*\[\]\s*\))?\s*\.filter\(/,
+    what: 'a filter over fetched rows or by the search (the API filters lists)',
+  },
 ];
 
 function sourceFiles(dir: string, out: string[] = []): string[] {
@@ -92,6 +139,16 @@ describe('no client-side lists (owner, 2026-11-21)', () => {
   it('scans the app (sanity: it sees the screens)', () => {
     expect(files.length).toBeGreaterThan(200);
     expect(files.some((f) => f.rel === 'modules/accounting/components/statement.tsx')).toBe(true);
+  });
+
+  it('knows the idioms, and leaves plain code alone', () => {
+    const hit = (line: string) => PATTERNS.filter((p) => p.re.test(line)).map((p) => p.name);
+    expect(hit('const net = rows.reduce((s, r) => s + r.net, 0);')).toEqual(['reduce-sum']);
+    expect(hit('const shown = data.filter((r) => r.active);')).toEqual(['filter']);
+    expect(hit('list.filter((e) => e.name.includes(q))')).toEqual(['includes-search', 'filter']);
+    expect(hit('rows.slice(start, start + limit)')).toEqual(['slice-range']);
+    expect(hit('rows.toSorted((a, b) => a.name.localeCompare(b.name))')).toEqual(['to-sorted', 'locale-compare']);
+    expect(hit("const parts = [a, b].filter(Boolean); text.slice(0, 7); Math.max(...xs.map((x) => x.n));")).toEqual([]);
   });
 
   it('no list is paged, searched, sorted or counted in the browser outside the allow-list', () => {
