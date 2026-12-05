@@ -309,6 +309,11 @@ A stored file opens for exactly the people who may see the record it belongs to 
   `canOpen(user, url)` check, and optionally an extra `permission` and an `onOpen` hook. Core can't
   import a module (Module order), so the module registers — HR's `HrFileAccess`, like
   `HrAuditAccess` for the audit log.
+- **One name check before anything** (`core/settings/files/file-names.ts`: `isSafeFolder`,
+  `isSafeFileName`): `FileFolders.assertCanOpen`, `FileStorageService.pathFor` and the logo route
+  refuse a folder or name no stored file can have — a NUL or other control character, a separator, a
+  dot segment, over-long — with 404 before any query or disk access (a NUL reaching Postgres was a
+  500). The API e2e `file-access` loops over the registry, so a new folder is covered too.
 - **`GET /files/:folder/:name`** (signed in): an unknown folder, a missing extra permission, or
   `canOpen` saying no → **404**, the answer the record itself gives (never 403, so existence isn't
   confirmed). Headers stay `Cache-Control: private, no-store`, `nosniff` and the files policy.
