@@ -1157,6 +1157,11 @@ phase live in `docs/build-log/`.
   PRs stay. Rule R4 is now enforced (99 enforced of 204). Cold review of the background-work guard
   (#440): app behaviour unchanged; rule gaps (nextTick, destructured timers, re-exports, cron/queue
   libraries) sent back to its builder.
+- 2026-12-06 — **#437 merged (`domain/` folders stay pure):** the pure-rules folders in fees, exams
+  and HR's payroll and penalties may not import the framework, the database or other modules, and a
+  test fails any `domain/` folder in another module. Rules D35 and M4 now enforced (101 of 204).
+  Server-pickers guard (#441): review found `useMemo` with a block body slipped past the rule; sent
+  back with small fixes.
 ## Next up
 - **Price research (owner: later, 2026-12-05):** before setting the setup and recurring fees,
   check what school systems sold in Egypt charge and how (live listings and vendor pages, Arabic and
