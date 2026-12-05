@@ -56,7 +56,7 @@ export default function GlobalError({ error }: { error: Error & { digest?: strin
             viewBox="0 0 72 72"
             aria-hidden="true"
             focusable="false"
-            data-illustration="This page renders when the root layout failed: no app CSS, so no tokens exist."
+            data-illustration="Shown without the app CSS loaded, so no colour tokens exist here."
           >
             <circle cx="36" cy="36" r="34" fill="#fff1c9" />
             <circle cx="36" cy="36" r="24" fill="#ffc43d" />
