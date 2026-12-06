@@ -216,3 +216,37 @@ test('a new module without a plan still fails, even with "not needed"', () => {
 
   assert.equal(check(repo({ baseFiles: module }), { branch: 'docs/x' }).code, 0);
 });
+
+// dev's CI run (a push, no GITHUB_BASE_REF) checks out the merge commit with 2 commits of history,
+// then runs plans:check and pr:check in that order. plans:check must leave HEAD's parents in place:
+// a depth-1 fetch of dev (the same commit as HEAD) once cut them off and failed every dev run.
+test('a push on CI keeps HEAD a merge commit, so pr:check still finds its base', () => {
+  const origin = mkdtempSync(join(tmpdir(), 'plans-origin-'));
+  git(origin, 'init', '-q', '-b', 'dev');
+  write(origin, 'docs/plans/TEMPLATE.md', template);
+  git(origin, 'add', '-A');
+  git(origin, 'commit', '-q', '-m', 'dev before');
+  git(origin, 'checkout', '-q', '-b', 'chore/x');
+  write(origin, 'notes.md', 'x\n');
+  git(origin, 'add', '-A');
+  git(origin, 'commit', '-q', '-m', 'change');
+  git(origin, 'checkout', '-q', 'dev');
+  git(origin, 'merge', '-q', '--no-ff', '-m', 'Merge pull request #1', 'chore/x');
+
+  const clone = mkdtempSync(join(tmpdir(), 'plans-clone-'));
+  git(clone, 'init', '-q');
+  git(clone, 'remote', 'add', 'origin', `file://${origin}`);
+  git(clone, 'fetch', '-q', '--depth=2', 'origin', '+refs/heads/dev:refs/remotes/origin/dev');
+  git(clone, 'checkout', '-q', '-B', 'dev', 'refs/remotes/origin/dev');
+
+  const env = { ...process.env, PLANS_ROOT: clone, GITHUB_ACTIONS: 'true' };
+  for (const name of ['GITHUB_HEAD_REF', 'GITHUB_BASE_REF', 'GITHUB_EVENT_PATH', 'PLANS_BRANCH', 'PLANS_PR_BODY', 'PLANS_BASE_REF']) delete env[name];
+  const run = spawnSync('bash', [script], { env, encoding: 'utf8' });
+  const parents = execFileSync('git', ['rev-list', '--parents', '-n', '1', 'HEAD'], { cwd: clone, encoding: 'utf8' })
+    .trim()
+    .split(' ');
+  rmSync(origin, { recursive: true, force: true });
+  rmSync(clone, { recursive: true, force: true });
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  assert.equal(parents.length, 3, 'HEAD lost its parents: pr:check would find no base');
+});
