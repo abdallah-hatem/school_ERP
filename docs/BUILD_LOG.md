@@ -1179,6 +1179,14 @@ phase live in `docs/build-log/`.
   website's own error tracking, reports on CV-delete and clean-up failures, GlitchTip-down CI runs),
   but not switched on — GlitchTip isn't on the server yet. The website's own project and keys are
   added to the Next up error-tracking item.
+- 2026-12-07 — **#446 merged (CI on `dev` itself green again):** every push to `dev` since #414 had
+  failed — the plans check's shallow fetch cut the merge commit's parents, so the PR-rules check found
+  no base. On a CI push the plans check now compares with HEAD's first parent; a test runs it in a
+  shallow clone. Proof: `dev`'s push run on the #446 merge (cfda4e78) passed.
+- 2026-12-07 — **Website `src/lib` tidy started** (owner: "Yes, tidy it"): 21 files in one flat
+  folder. Careers-only code moves into the careers module, the rest into concern folders (ERP,
+  security, error tracking), docs paths updated, and a guard fails if files land at `lib/`'s top
+  level again. File moves only, no behaviour change. Branch `chore/website-lib-folders`.
 ## Next up
 - **Price research (owner: later, 2026-12-05):** before setting the setup and recurring fees,
   check what school systems sold in Egypt charge and how (live listings and vendor pages, Arabic and
