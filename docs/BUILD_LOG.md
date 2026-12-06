@@ -1175,6 +1175,10 @@ phase live in `docs/build-log/`.
   opt-out. Known limits (options built in state, a hook or a server page) are in CONVENTIONS and
   checked in review. D38 enforced; rules now **103 of 204 enforced**. All three guards started on
   2026-12-05 are merged.
+- 2026-12-06 — Owner asked whether recruitment considered GlitchTip: planned and built (the careers
+  website's own error tracking, reports on CV-delete and clean-up failures, GlitchTip-down CI runs),
+  but not switched on — GlitchTip isn't on the server yet. The website's own project and keys are
+  added to the Next up error-tracking item.
 ## Next up
 - **Price research (owner: later, 2026-12-05):** before setting the setup and recurring fees,
   check what school systems sold in Egypt charge and how (live listings and vendor pages, Arabic and
@@ -1210,6 +1214,10 @@ phase live in `docs/build-log/`.
   @BotFather and the owner's chat ID). Not started.
 - **Error tracking on the VPS's dev** (owner, 2026-12-01): run GlitchTip next to dev and break things
   on purpose there; browser reports through the app's own origin (GlitchTip tunnel). With the server setup.
+  - **The careers website too** (owner, 2026-12-06): it needs its own GlitchTip project and keys
+    (`SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN` in `apps/website/.env.example`; no keys = reporting off).
+    Then break it on purpose on dev (its debug page with `ERROR_TEST_ROUTES=1`), and check reports
+    arrive through its `/error-reports` route with codes and ids only, never form values.
 - **Recruitment: job posts and a public careers portal** (owner, 2026-12-03; proposal module 15,
   listed in its last phase). HR posts a job; the public sees open jobs and applies; applications land
   in HR. **The portal is NOT part of the ERP** (owner, 2026-12-03): it is the school's website app
