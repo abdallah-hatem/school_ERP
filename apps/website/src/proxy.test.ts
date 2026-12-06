@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ErpError } from '@/lib/erp';
-import { PLACEHOLDER_SCHOOL_PROFILE, type SchoolProfile } from '@/lib/school-profile';
+import { ErpError } from '@/lib/erp/erp';
+import { PLACEHOLDER_SCHOOL_PROFILE, type SchoolProfile } from '@/lib/erp/school-profile';
 import type { Locale } from '@/shared/i18n/config';
 import { config, proxy } from './proxy';
 
@@ -15,8 +15,8 @@ const profile = vi.hoisted(() => ({
   defaultLanguage: vi.fn<(ip: string | null) => Promise<Locale>>(),
   getSchoolProfile: vi.fn<(ip: string | null) => Promise<SchoolProfile>>(),
 }));
-vi.mock('@/lib/school-profile', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/school-profile')>()),
+vi.mock('@/lib/erp/school-profile', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/erp/school-profile')>()),
   defaultLanguage: profile.defaultLanguage,
   getSchoolProfile: profile.getSchoolProfile,
 }));

@@ -1,6 +1,6 @@
-import { requestVisitorIp } from '@/lib/request-visitor';
-import { getSchoolProfile } from '@/lib/school-profile';
-import { publicBaseUrl } from '@/lib/seo';
+import { requestVisitorIp } from '@/lib/security/request-visitor';
+import { getSchoolProfile } from '@/lib/erp/school-profile';
+import { publicBaseUrl } from '@/shared/lib/seo';
 import { allOpenJobs, sitemapResponse } from '@/modules/careers';
 
 // Read per request: the open jobs change, and PUBLIC_BASE_URL / WEBSITE_NOINDEX are the server's env.

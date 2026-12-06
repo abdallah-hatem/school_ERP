@@ -85,7 +85,7 @@ describe('error tracking settings', () => {
   });
 
   it('guard: no Sentry SDK is initialised outside initErrorTracking (with the scrubber)', () => {
-    const src = join(dirname(fileURLToPath(import.meta.url)), '..');
+    const src = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
     const files = (function walk(dir: string): string[] {
       return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
         e.isDirectory() ? walk(join(dir, e.name)) : /\.tsx?$/.test(e.name) && !/\.test\.tsx?$/.test(e.name) ? [join(dir, e.name)] : [],
@@ -93,7 +93,7 @@ describe('error tracking settings', () => {
     })(src);
     const read = (f: string) => readFileSync(f, 'utf8');
     const initialising = files.filter((f) => /\.init\(/.test(read(f)) && /sentry|\bsdk\b/i.test(read(f)));
-    expect(initialising.map((f) => relative(src, f))).toEqual(['lib/error-tracking.ts']);
+    expect(initialising.map((f) => relative(src, f))).toEqual(['lib/error-tracking/error-tracking.ts']);
     expect(read(initialising[0]!)).toMatch(/assertScrubbed\(options\);\s*sdk\.init\(/);
     for (const f of files.filter((f) => /from '@sentry\/|import\('@sentry\//.test(read(f)))) {
       expect(read(f), relative(src, f)).toMatch(/initErrorTracking\(/);

@@ -27,7 +27,7 @@ export function createNonce(): string {
  * - `img-src 'self' data:`: the school's logo comes through this origin; `data:` for the CSS arch
  *   pattern.
  * - `connect-src 'self'` and nothing else: the browser's error reports go to this origin's tunnel
- *   (`/error-reports`, `lib/error-tunnel.ts`), which forwards them to GlitchTip from the server.
+ *   (`/error-reports`, `lib/error-tracking/error-tunnel.ts`), which forwards them to GlitchTip from the server.
  * - nothing may frame the site, change its base URL, post its forms elsewhere or load plugins.
  */
 export function contentSecurityPolicy(opts: { nonce: string; dev: boolean }): string {

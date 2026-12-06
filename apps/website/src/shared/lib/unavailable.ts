@@ -1,7 +1,7 @@
 /*
  * "The ERP is unavailable", recognisable on both sides of the server / browser line. Next hands a
  * server error to the browser's error boundary with its message hidden and only its `digest` kept
- * — and keeps a digest the error already carries. So `ErpError` (`lib/erp.ts`) carries this one for
+ * — and keeps a digest the error already carries. So `ErpError` (`lib/erp/erp.ts`) carries this one for
  * `ERP_UNAVAILABLE` (the code alone: the reason stays in the server's logs), and the error pages
  * (`app/[locale]/error.tsx`, `app/global-error.tsx`) show "careers unavailable" for it instead of
  * "something went wrong".

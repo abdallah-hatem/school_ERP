@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import type { WebsiteJobDetail } from '@school-erp/shared';
-import type { SchoolProfile } from '@/lib/school-profile';
+import type { SchoolProfile } from '@/lib/erp/school-profile';
 import { PRIMARY_BUTTON } from '@/shared/components/status-page';
 import type { Locale } from '@/shared/i18n';
 import { ApplicationForm } from '../components/application-form';

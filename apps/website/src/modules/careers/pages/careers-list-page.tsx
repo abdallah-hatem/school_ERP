@@ -1,5 +1,5 @@
 import type { WebsiteJobsPage } from '@school-erp/shared';
-import type { SchoolProfile } from '@/lib/school-profile';
+import type { SchoolProfile } from '@/lib/erp/school-profile';
 import type { Locale } from '@/shared/i18n';
 import { BandArt } from '../components/band-art';
 import { JobRow } from '../components/job-row';

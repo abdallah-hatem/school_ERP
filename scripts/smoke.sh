@@ -78,7 +78,7 @@ SEED_ADMIN_PASSWORD="$(openssl rand -hex 16)"
 export SEED_ADMIN_PASSWORD
 jwt_secret="$(openssl rand -hex 32)"
 # The website's service key for this run (≥ 32 bytes, ≥ 16 different characters): the API accepts
-# it on its internal listener, the website sends it (apps/website/src/lib/erp.ts), and the web specs
+# it on its internal listener, the website sends it (apps/website/src/lib/erp/erp.ts), and the web specs
 # submit applications with it (apps/web/e2e/support/recruitment-applications.ts).
 website_key="$(openssl rand -base64 48 | tr -d '\n/+=')"
 

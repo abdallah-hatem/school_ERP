@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { PLACEHOLDER_SCHOOL_PROFILE } from '@/lib/school-profile';
+import { PLACEHOLDER_SCHOOL_PROFILE } from '@/lib/erp/school-profile';
 import { aJob } from '../lib/fixtures.test-util';
 import { ApplyPage } from './apply-page';
 import { ThanksPage } from './thanks-page';

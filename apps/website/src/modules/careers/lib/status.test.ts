@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isErpUnavailableDigest } from '@/shared/lib/unavailable';
-import { ErpError } from '@/lib/erp';
+import { ErpError } from '@/lib/erp/erp';
 import { minutesToWait, retryAfterHeader, sitePath } from './status';
 
 describe('minutesToWait (the 429 page’s N, G-12)', () => {

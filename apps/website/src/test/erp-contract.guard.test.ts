@@ -3,7 +3,7 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { websiteReadSchemas, type WebsiteReadRoute } from '@school-erp/shared';
 import { describe, expect, it } from 'vitest';
-import { readErpAnswer } from '@/lib/erp';
+import { readErpAnswer } from '@/lib/erp/erp';
 
 /*
  * Guard: the website and the API ship independently (docs/ARCHITECTURE.md), so within v1 the API
@@ -12,7 +12,7 @@ import { readErpAnswer } from '@/lib/erp';
  *  - every endpoint the website reads (`websiteReadSchemas`) accepts a valid answer with an unknown
  *    field added at every level, and drops it;
  *  - the website reads ERP answers through `readErpAnswer` only: no other file names the contract's
- *    schemas, and `lib/erp.ts` parses with them in that one place. (The strict schemas are the
+ *    schemas, and `lib/erp/erp.ts` parses with them in that one place. (The strict schemas are the
  *    ERP's own output check; the website never uses them.)
  */
 
@@ -99,13 +99,13 @@ function sourceFiles(dir: string): string[] {
 }
 
 describe('the website reads ERP answers through readErpAnswer only', () => {
-  it('no file but lib/erp.ts names a contract schema; there, only readErpAnswer parses with them', () => {
+  it('no file but lib/erp/erp.ts names a contract schema; there, only readErpAnswer parses with them', () => {
     const misuse: string[] = [];
     for (const file of sourceFiles(SRC)) {
       const code = readFileSync(file, 'utf8');
       const names = [...code.matchAll(CONTRACT_SCHEMAS)].map((m) => m[1]!).filter((n) => !ALLOWED.has(n));
       const rel = relative(SRC, file);
-      if (rel !== join('lib', 'erp.ts')) {
+      if (rel !== join('lib', 'erp', 'erp.ts')) {
         misuse.push(...names.map((n) => `${rel}: ${n}`));
         continue;
       }

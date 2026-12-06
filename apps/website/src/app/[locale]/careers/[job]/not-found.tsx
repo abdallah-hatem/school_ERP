@@ -1,5 +1,5 @@
 import { headers } from 'next/headers';
-import { LOCALE_HEADER } from '@/lib/request-locale';
+import { LOCALE_HEADER } from '@/shared/lib/request-locale';
 import { JobNotFoundPage } from '@/modules/careers';
 import { FALLBACK_LOCALE, isLocale } from '@/shared/i18n';
 

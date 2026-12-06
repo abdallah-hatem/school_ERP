@@ -1,7 +1,8 @@
 // ESLint 9 flat config — the house config of apps/web (building-frontends → lint.md), for the
 // public website (docs/ARCHITECTURE.md → Public website). Folders: src/modules/<name>, src/shared
-// (its small UI kit, header, footer, language switch), src/lib (the ERP client, security headers,
-// error tracking). No src/core: a public site has no signed-in foundation.
+// (its small UI kit, header, footer, language switch), src/lib (by concern
+// only: erp/, security/, error-tracking/ — no files at its top level). No src/core: a public site
+// has no signed-in foundation.
 import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
@@ -24,8 +25,9 @@ const TESTS = [
 ];
 const CONFIGS = ["*.config.{js,mjs,cjs,ts,mts}", "**/*.config.{js,mjs,cjs,ts,mts}"];
 const UI_KIT = ["src/shared/components/ui/**"];
-// The transport (src/lib) plus each module's server-only endpoints file.
-const API_LAYER = ["src/lib/**", "src/modules/*/apis.ts"];
+// The transport (src/lib) plus each module's server-only endpoints file, and the careers form's
+// browser calls to the website's own routes.
+const API_LAYER = ["src/lib/**", "src/modules/*/apis.ts", "src/modules/careers/apply/application-client.ts"];
 
 // ---------------------------------------------------------------------------
 // The frontend rule guards (local/*) and the i18n options, shared with the other frontend app:

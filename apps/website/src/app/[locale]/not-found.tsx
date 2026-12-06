@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { headers } from 'next/headers';
-import { LOCALE_HEADER } from '@/lib/request-locale';
+import { LOCALE_HEADER } from '@/shared/lib/request-locale';
 import { PRIMARY_BUTTON, StatusPage } from '@/shared/components/status-page';
 import { FALLBACK_LOCALE, HOME_SECTION, isLocale, shellTranslator } from '@/shared/i18n';
 

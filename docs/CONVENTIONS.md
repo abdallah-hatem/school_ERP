@@ -383,7 +383,7 @@ during a rollout, and a school may update one before the other), so the internal
 
 - **Within v1, additive changes only:** a new field (with a default the website can live without,
   e.g. `otherStages: []`), a new endpoint. The website drops keys it doesn't know: it reads every
-  ERP answer through `readErpAnswer` (`apps/website/src/lib/erp.ts`) with `websiteReadSchemas` —
+  ERP answer through `readErpAnswer` (`apps/website/src/lib/erp/erp.ts`) with `websiteReadSchemas` —
   the contract's shapes with unknown keys stripped. A guard test
   (`apps/website/src/test/erp-contract.guard.test.ts`) checks each endpoint accepts an answer with
   an extra field at every level, and that no website code parses an answer another way.
@@ -471,6 +471,7 @@ variable doesn't hide it.
 | Pickers over records search on the server (`server`), never a fixed list of loaded records | lint `local/server-pickers` (type-aware; Lists above); `PickerSource` makes `server` and `options` exclusive in the types |
 | Smoke specs open a fixed month with data | lint `local/e2e-explicit-month` (above) |
 | Every `eslint-disable`, `/* eslint rule: off */`, `@ts-ignore` / `@ts-expect-error` says why | lint `local/require-disable-reason` (web, website, api, shared): a reason of at least three words after `--` (or after the `@ts-` directive) |
+| The website's `src/lib/` is folders by concern only (`erp/`, `security/`, `error-tracking/`): code one module uses lives in that module, a shared helper in `src/shared/lib/` | guard `lib-folders.guard.test.ts` (website): fails on any file directly in `src/lib/` |
 
 ## Design changes: mockup first
 

@@ -1,7 +1,7 @@
 import 'server-only';
 import { WEBSITE_APPLICATION_UPLOAD } from '@school-erp/shared';
-import { readWithin, type BodyRead } from './body';
-import { erp, isErpError, type ErpClient, type ErpErrorCode } from './erp';
+import { readWithin, type BodyRead } from '@/lib/security/body';
+import { erp, isErpError, type ErpClient, type ErpErrorCode } from '@/lib/erp/erp';
 import {
   submissionLimiter,
   uploadSlots,
@@ -9,7 +9,7 @@ import {
   type SubmissionLimits,
   type SubmissionOutcome,
   type UploadSlot,
-} from './rate-limit';
+} from '@/lib/security/rate-limit';
 
 /*
  * The plumbing of an application's submission, for T18's apply route handler (docs/ARCHITECTURE.md

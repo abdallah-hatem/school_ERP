@@ -490,7 +490,7 @@ later as more of its modules.
   character, under 16 different ones), a next key equal to the current one, or a key without
   `INTERNAL_PORT` — naming the variable, never printing the value; **unset, `/internal/*` is 404**
   (a deployment without a website).
-- Only the website's server reads it: `apps/website/src/lib/erp.ts` is `server-only`, and a guard
+- Only the website's server reads it: `apps/website/src/lib/erp/erp.ts` is `server-only`, and a guard
   test fails on any other file reading the key or calling the ERP. It never reaches a browser, a
   bundle, a log or error tracking.
 - **Rotation without downtime:** set `…_NEXT` on the API and redeploy; switch the website's key and
@@ -530,7 +530,7 @@ later as more of its modules.
   5 MB + 64 KB in memory); one more → 503 `SERVICE_BUSY` with `Retry-After: 5`, which the website
   retries.
 - **For the website (built in T16, used by T18), the same rules on its side**
-  (`apps/website/src/lib/rate-limit.ts`, `lib/submission.ts`): its own submissions total counts
+  (`apps/website/src/lib/security/rate-limit.ts`, `modules/careers/apply/submission.ts`): its own submissions total counts
   stored applications only (an answer of 201 from the ERP), it keys an IPv6 visitor by their /64,
   and it buffers a body only within the same caps (5 MB + 64 KB, `Content-Length` checked before
   reading, the body read within 60 s). **At most 10 uploads held in memory** in the process — the
@@ -550,7 +550,7 @@ The separation is the app's (two listeners), not the proxy's. What the server se
 - **The website's port is never published either**: it is reached only through Traefik (Coolify's
   "Ports Exposes" only, no host port mapping), so every connection it gets comes from Traefik, and
   it runs with `TRUST_PROXY=1` — the visitor is the last `X-Forwarded-For` hop, the one Traefik
-  appends (`lib/visitor-ip.ts`). Without `TRUST_PROXY` (a website reached directly) it ignores
+  appends (`lib/security/visitor-ip.ts`). Without `TRUST_PROXY` (a website reached directly) it ignores
   `X-Forwarded-For` and uses the socket's own peer. To be recorded in `docs/SERVER.md` when the
   server is set up (T20), with the checks below.
 - **Checked on dev when T20 deploys the website**, from outside: `curl -i` on
@@ -609,9 +609,14 @@ rollout. Details: the spec → The internal API contract.
   standalone output, no source shipped) and Coolify app. It may import `packages/shared` (types, zod
   schemas, locales, tokens) and nothing from `apps/web` or `apps/api`.
 - **Folders:** `src/app/[locale]/…` (routes only, thin) · `src/modules/<name>/` (`careers` first:
-  `pages/`, `components/`, `apis.ts` server-only, `i18n/`) · `src/shared/` (its small UI kit, the
-  header and footer with the school's name and logo, the language switch) · `src/lib/` (`erp.ts`,
-  security headers, error tracking, the form token, rate limiting). **No `core/`:** in `apps/web`
+  `pages/`, `components/`, `lib/`, `apis.ts` server-only, `apply/` — the application form's route
+  handlers, form token and submission order —, `i18n/`) · `src/shared/` (its small UI kit, the
+  header and footer with the school's name and logo, the language switch, and `lib/` for shared
+  helpers such as `seo.ts`) · `src/lib/`, server plumbing in folders by concern: `erp/` (`erp.ts`,
+  the school profile and logo, the ERP health check), `security/` (security headers, rate limiting,
+  body limits, the visitor's address), `error-tracking/` (the SDK start, the GlitchTip tunnel, the
+  debug routes). No file sits directly in `src/lib/` (`src/test/lib-folders.guard.test.ts`): code
+  one module uses lives in that module. **No `core/`:** in `apps/web`
   that layer is the signed-in foundation (auth, permissions, notifications, settings), which a public
   site has none of. The same lint boundaries apply (`modules/` through `index.ts`; `shared/` and
   `lib/` never import `modules/`), checked by lint and dependency-cruiser.
@@ -624,9 +629,9 @@ rollout. Details: the spec → The internal API contract.
   'self'`, `form-action 'self'`, `img-src 'self' data:`, `frame-ancestors 'none'`, no external
   origin — so even an injected script couldn't send a form's contents elsewhere; `nosniff`,
   `Referrer-Policy`, `Permissions-Policy`, HSTS (only when `PUBLIC_BASE_URL` is https). Built in
-  T15: `apps/website/src/lib/security-headers.ts`, set per page by `src/proxy.ts`. **The GlitchTip
+  T15: `apps/website/src/lib/security/security-headers.ts`, set per page by `src/proxy.ts`. **The GlitchTip
   tunnel (T16):** the browser posts its error reports to the website's own `/error-reports`, whose
-  server forwards them to GlitchTip (`lib/error-tunnel.ts`) — so `connect-src` stays `'self'` even
+  server forwards them to GlitchTip (`lib/error-tracking/error-tunnel.ts`) — so `connect-src` stays `'self'` even
   in a build with a browser DSN, unlike `apps/web`. The tunnel forwards only envelopes naming the
   build's own DSN (host, key and project), only to the GlitchTip the server's env names
   (`SENTRY_DSN`, else the browser's, with `?sentry_key=<public key>`), at most 256 KB read within
@@ -647,7 +652,7 @@ rollout. Details: the spec → The internal API contract.
   routing, `no-store`: `GET /careers/api/form-token?job=<publicId>` (HMAC-SHA-256 under
   `FORM_TOKEN_SECRET`, ≥ 32 characters — required in production, a random one per process in
   development; 30 per visitor per 10 minutes) and `POST /careers/api/jobs/<publicId>/apply`
-  (`lib/apply.ts`). The route runs `lib/submission.ts`'s order: same origin (`Sec-Fetch-Site`,
+  (`modules/careers/apply/apply.ts`). The route runs `modules/careers/apply/submission.ts`'s order: same origin (`Sec-Fetch-Site`,
   `Origin` against the request's `Host` or `PUBLIC_BASE_URL`; else 403) → `Content-Length` →
   the limiter's peek → an upload slot (released in a `finally`) → the body within 60 s and never 10 s
   without a byte → the honeypot (`hp_url`) and the token (a bot is "thanked", nothing sent; expired
@@ -672,7 +677,7 @@ rollout. Details: the spec → The internal API contract.
   every cached answer carries when the ERP gave it (`fetchedAt`), and one older than **10 minutes**
   (jobs, a job page) or **an hour** (the school profile) is `ERP_UNAVAILABLE` — "careers
   unavailable" rather than a job that closed during the outage. The school profile also has its own
-  60 s memo in the process (`lib/school-profile.ts`), because the proxy needs the default language
+  60 s memo in the process (`lib/erp/school-profile.ts`), because the proxy needs the default language
   on requests without one — scanners' included — and must not reach the ERP for each; through an
   outage it serves the last profile until an hour after the ERP last answered (not after the memo
   last looked) and waits 5 s between failed attempts. Pages stay dynamic (the
@@ -683,7 +688,7 @@ rollout. Details: the spec → The internal API contract.
   addresses from `PUBLIC_BASE_URL` (so the move from `careers.` to `/careers` is a host change), a
   sitemap of open jobs, closed jobs `noindex`; dev and testing `noindex` everywhere
   (`WEBSITE_NOINDEX`) and behind basic auth.
-- **The ERP client (built in T16):** `apps/website/src/lib/erp.ts`, `server-only`, the one file
+- **The ERP client (built in T16):** `apps/website/src/lib/erp/erp.ts`, `server-only`, the one file
   that reads `ERP_INTERNAL_URL` and `ERP_SERVICE_KEY` or calls the ERP (a guard test fails on any
   other; `scripts/check-client-bundle.mjs` fails a build whose browser files name either, or contain
   the key — the build runs with a throwaway key and is checked for it, in the static files and the
@@ -691,8 +696,8 @@ rollout. Details: the spec → The internal API contract.
   `CF-Connecting-IP` when `TRUST_CLOUDFLARE=true` (or `1`; set where Cloudflare proxies the site — any other
   non-empty value stops the website from starting), else the last
   `X-Forwarded-For` hop when `TRUST_PROXY=1` (every deployed environment: only Traefik reaches the
-  website), else the socket's own peer, stamped by the server on every request (`lib/visitor-ip.ts`,
-  `lib/socket-peer.ts`) — and none on its own reads (`/health/erp`). Every answer is validated with
+  website), else the socket's own peer, stamped by the server on every request (`lib/security/visitor-ip.ts`,
+  `lib/security/socket-peer.ts`) — and none on its own reads (`/health/erp`). Every answer is validated with
   the shared contract through `readErpAnswer` (a wrong shape fails closed; an unknown key is
   dropped); reads time out after 8 s, a submission after **75 s** (the ERP's 60 s
   request limit plus room for its answer). Every submission carries its `Idempotency-Key`
@@ -703,7 +708,7 @@ rollout. Details: the spec → The internal API contract.
   is retried once on `SERVICE_BUSY` (the body is held in memory within the cap for that; the same
   id, so it is stored once at most). Without `ERP_INTERNAL_URL` the website runs on
   placeholder school details (development only); `/health/erp` then answers 503.
-- **The logo** is served at `/school-logo-<version>.png` (`lib/school-logo.ts`): the bytes from
+- **The logo** is served at `/school-logo-<version>.png` (`lib/erp/school-logo.ts`): the bytes from
   `GET /school/logo`, only under the version the ERP says they are, `immutable`; a version the
   profile doesn't name is a 404 without asking the ERP.
 - **Errors:** error tracking per `docs/ERROR_TRACKING.md` as for `apps/web` (server `@sentry/node`,

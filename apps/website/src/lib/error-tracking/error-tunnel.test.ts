@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { MINUTE_MS, VisitorAndTotalLimiter } from './rate-limit';
+import { MINUTE_MS, VisitorAndTotalLimiter } from '@/lib/security/rate-limit';
 import {
   ERROR_TUNNEL_MAX_BYTES,
   ERROR_TUNNEL_PER_MINUTE,

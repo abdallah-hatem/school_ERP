@@ -1,14 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { APPLY_PARTS, type ApplyAnswer } from './apply-contract';
 import { handleApply, handleFormToken, isSameOrigin, reportOnce, type ApplyDeps } from './apply';
-import { ErpError, type ApplicationUploadInput } from './erp';
+import { ErpError, type ApplicationUploadInput } from '@/lib/erp/erp';
 import { issueFormToken } from './form-token';
-import { HOUR_MS, SUBMISSION_TOTAL_KEY, SubmissionLimiter, UploadSlots, VisitorLimiter } from './rate-limit';
-import { SOCKET_PEER_HEADER } from './visitor-ip';
+import { HOUR_MS, SUBMISSION_TOTAL_KEY, SubmissionLimiter, UploadSlots, VisitorLimiter } from '@/lib/security/rate-limit';
+import { SOCKET_PEER_HEADER } from '@/lib/security/visitor-ip';
 
 /*
  * The apply route handler (plan T18): one test per edge case (E54âE59) and per rule it carries â
- * the order of `lib/submission.ts` (length â peek â slot â read â the form's checks â send), the
+ * the order of `modules/careers/apply/submission.ts` (length â peek â slot â read â the form's checks â send), the
  * upload slot given back in a `finally`, the submission id forwarded (G-26) and the counts settled
  * by the ERP's answer (G-25). The ERP is a fake; the limiter, slots and token are the real ones on a
  * fixed clock.
@@ -272,7 +272,7 @@ describe('apply: the abuse checks', () => {
   });
 });
 
-describe('apply: the order of lib/submission.ts, and the slot', () => {
+describe('apply: the order of modules/careers/apply/submission.ts, and the slot', () => {
   it('a full per-IP window â 429 at the peek: no slot taken, the body never read', async () => {
     const s = setup({ perIp: 10 });
     for (let i = 0; i < 10; i++) await s.send({ application: application({ email: `c${i}@example.com` }) });

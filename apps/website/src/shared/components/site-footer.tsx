@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import type { SchoolProfile } from '@/lib/school-profile';
+import type { SchoolProfile } from '@/lib/erp/school-profile';
 import { privacyPath, shellTranslator, type Locale } from '@/shared/i18n';
 
 /**

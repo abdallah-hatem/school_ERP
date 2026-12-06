@@ -15,11 +15,11 @@ import { isIP } from 'node:net';
  * - Otherwise (`TRUST_PROXY` unset: a website reached directly) `X-Forwarded-For` is ignored
  *   altogether — the caller could write any hop, and Next fills that header with the socket's
  *   address only when the caller sent none — and the socket's own peer is used, stamped on every
- *   request by `lib/socket-peer.ts` (`SOCKET_PEER_HEADER`, overwritten whatever the caller sent).
+ *   request by `lib/security/socket-peer.ts` (`SOCKET_PEER_HEADER`, overwritten whatever the caller sent).
  * Not one valid address → null: the ERP then counts the read as the website's own.
  */
 
-/** The connection's peer address, set by the server on every request (`lib/socket-peer.ts`). */
+/** The connection's peer address, set by the server on every request (`lib/security/socket-peer.ts`). */
 export const SOCKET_PEER_HEADER = 'x-website-peer-ip';
 
 const MAX_IP_LENGTH = 45;

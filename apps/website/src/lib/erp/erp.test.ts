@@ -16,7 +16,7 @@ import {
 } from './erp';
 
 /*
- * The ERP client (`lib/erp.ts`): every answer validated with the shared contract (a wrong shape
+ * The ERP client (`lib/erp/erp.ts`): every answer validated with the shared contract (a wrong shape
  * fails closed; a key the contract doesn't name is dropped — an API newer than this website may add
  * fields within v1, owner 2026-12-05), each contract error mapped, the timeouts, the data cache's keys and tags, the key
  * and `X-Applicant-Ip` on the wire, the submission `no-store` with its id and one retry on

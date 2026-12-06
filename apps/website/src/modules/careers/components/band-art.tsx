@@ -1,4 +1,4 @@
-import type { SchoolProfile } from '@/lib/school-profile';
+import type { SchoolProfile } from '@/lib/erp/school-profile';
 import { BandCrest } from '@/shared/components/school-mark';
 
 /**

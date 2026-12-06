@@ -1,12 +1,12 @@
 import 'server-only';
 import { cache } from 'react';
 import { WEBSITE_JOBS_PAGE, type WebsiteJobDetail, type WebsiteJobsPage, type WebsiteJobSummary } from '@school-erp/shared';
-import { erp } from '@/lib/erp';
-import { requestVisitorIp } from '@/lib/request-visitor';
+import { erp } from '@/lib/erp/erp';
+import { requestVisitorIp } from '@/lib/security/request-visitor';
 import { walkOpenJobs } from './lib/all-jobs';
 
 /*
- * The careers pages' reads from the ERP, through the one client (`lib/erp.ts`: 60 s data cache,
+ * The careers pages' reads from the ERP, through the one client (`lib/erp/erp.ts`: 60 s data cache,
  * validated answers, the visitor's IP as `X-Applicant-Ip`). `cache` so a page and its metadata
  * share one read per request. An unavailable ERP throws `ErpError` (`ERP_UNAVAILABLE`), shown as
  * the error page (T19 words it "careers unavailable"); an unknown job throws `JOB_NOT_FOUND`.

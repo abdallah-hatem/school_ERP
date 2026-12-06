@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import type { SchoolProfile } from '@/lib/school-profile';
+import type { SchoolProfile } from '@/lib/erp/school-profile';
 import { dirFor, type Locale } from '@/shared/i18n';
 import { BackIcon } from '../components/icons';
 import { PlainText } from '../components/plain-text';

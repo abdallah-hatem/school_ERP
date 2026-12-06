@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import { notFound, permanentRedirect } from 'next/navigation';
-import { requestVisitorIp } from '@/lib/request-visitor';
-import { getSchoolProfile } from '@/lib/school-profile';
-import { indexingOff } from '@/lib/seo';
+import { requestVisitorIp } from '@/lib/security/request-visitor';
+import { getSchoolProfile } from '@/lib/erp/school-profile';
+import { indexingOff } from '@/shared/lib/seo';
 import { careersTranslator, jobByPublicId, resolveJobRoute, thanksPath, ThanksPage } from '@/modules/careers';
 import { isLocale } from '@/shared/i18n';
 

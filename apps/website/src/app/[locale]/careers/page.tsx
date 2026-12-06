@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
-import { requestVisitorIp } from '@/lib/request-visitor';
-import { getSchoolProfile } from '@/lib/school-profile';
-import { pageAlternates, robotsMeta } from '@/lib/seo';
+import { requestVisitorIp } from '@/lib/security/request-visitor';
+import { getSchoolProfile } from '@/lib/erp/school-profile';
+import { pageAlternates, robotsMeta } from '@/shared/lib/seo';
 import {
   CareersListPage,
   careersTranslator,

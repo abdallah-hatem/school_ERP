@@ -1,6 +1,6 @@
 import type { WebsiteJobDetail } from '@school-erp/shared';
-import { absoluteUrl } from '@/lib/seo';
-import type { SchoolProfile } from '@/lib/school-profile';
+import { absoluteUrl } from '@/shared/lib/seo';
+import type { SchoolProfile } from '@/lib/erp/school-profile';
 import type { Locale } from '@/shared/i18n/config';
 import { endOfSchoolDay } from './dates';
 import { isClosed, jobPath, textIn } from './jobs';

@@ -56,7 +56,7 @@ Where the checks run:
 |---|---|---|---|---|---|---|
 | UI and design | 18 | 13 | 3 | 5 | 0 | 39 |
 | i18n and RTL | 8 | 1 | 0 | 1 | 0 | 10 |
-| Frontend data and lists | 7 | 0 | 0 | 1 | 0 | 8 |
+| Frontend data and lists | 8 | 0 | 0 | 1 | 0 | 9 |
 | Backend and API | 21 | 4 | 2 | 6 | 0 | 33 |
 | Security and permissions | 17 | 2 | 0 | 2 | 0 | 21 |
 | Audit log | 8 | 1 | 0 | 2 | 0 | 11 |
@@ -66,7 +66,7 @@ Where the checks run:
 | Docs | 3 | 2 | 1 | 2 | 0 | 8 |
 | Deploy and hosting | 0 | 1 | 4 | 3 | 0 | 8 |
 | Agent and Claude process | 0 | 0 | 0 | 0 | 18 | 18 |
-| **All** | **103** | **28** | **22** | **33** | **18** | **204** |
+| **All** | **104** | **28** | **22** | **33** | **18** | **205** |
 
 Compared with the first audit this morning (156 rules on `dev` @ `00fd4697`: 63 enforced, 27 partly,
 42 none, 24 review only): #412, #414, #417, #421, #428 and the GitHub settings change moved 26 of those rules to Enforced.
@@ -145,6 +145,7 @@ P22 and the cold review now sit there), so it is longer.
 | D38 | Pickers over records ask the API (`server` / `useServerOptions`), never a fixed list of loaded records | CV | Enforced | lint `local/server-pickers` (type-aware: a component's `options` / `groups` or a hand-made `server={{ options }}` built from the API's record types; RuleTester `apps/web/src/test/server-pickers.rule.test.ts`); `PickerSource` (`ui/combobox.tsx`) makes `server` and `options` exclusive in the types | — |
 | D39 | Exports (Excel, print, bank sheet) read the whole set from the API | CV, AR | Review only | which data an export needs is per export | An e2e per export with more rows than one page. M |
 | F1 | The website reads every ERP answer through `readErpAnswer` | CV | Enforced | `apps/website/src/test/erp-contract.guard.test.ts` | — |
+| F2 | The website's `src/lib/` holds concern folders only; code one module uses lives in that module | CV, AR | Enforced | `apps/website/src/test/lib-folders.guard.test.ts` | — |
 
 ## Backend and API
 
@@ -202,7 +203,7 @@ P22 and the cold review now sit there), so it is longer.
 | S12 | Nonce CSP, never `'unsafe-inline'` in `script-src`; a new origin comes with its test | CV, AR | Enforced | `apps/web/src/lib/security-headers.test.ts`; smoke `e2e/34-security-headers.spec.ts`; `test/security.e2e-spec.ts` | — |
 | S13 | No per-user answer in Next's cache; API calls only through `apiFetch` | AR | Enforced | `apps/web/src/lib/fetch-cache.test.ts` | — |
 | S14 | Never cache pages at Cloudflare: every page is `private, no-store` | CL | Partly | smoke `e2e/35-error-pages*` checks error pages only; the Cloudflare rules live outside the repo | Smoke: every screen's `Cache-Control` is private or no-store; a scheduled `curl -I` on dev/testing for a cache HIT. S |
-| S15 | The website's ERP key is read only in `erp.ts` and never reaches the browser | AR | Enforced | `apps/website/src/lib/erp-guard.test.ts`; `apps/website/scripts/check-client-bundle.mjs` | — |
+| S15 | The website's ERP key is read only in `erp.ts` and never reaches the browser | AR | Enforced | `apps/website/src/lib/erp/erp-guard.test.ts`; `apps/website/scripts/check-client-bundle.mjs` | — |
 | S16 | No secrets in the code | BB, AR | Enforced | gitleaks in `.github/workflows/security.yml` | — |
 | S17 | Every endpoint taking an id of a row-scoped record has a cross-user test | CV, BB | Enforced | `core/permissions/id-isolation.spec.ts` (a `// isolation:` test per route) | — |
 | S18 | Ownership and scope never come from ids in the body or the path | BB | Review only | semantic; S17 covers it indirectly | — |
