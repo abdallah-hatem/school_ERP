@@ -17,7 +17,8 @@
 #
 # Overrides (used by scripts/tests/check-feature-plans.test.mjs):
 #   PLANS_ROOT      the repo to check (default: this script's repo)
-#   PLANS_BASE_REF  the base to compare with, used as-is without fetching (default: origin/<base>)
+#   PLANS_BASE_REF  the base to compare with, used as-is without fetching (default: origin/<base>;
+#                   on a CI push, HEAD's first parent)
 #   PLANS_BRANCH    the branch name (default: GITHUB_HEAD_REF, else the current branch)
 #   PLANS_PR_BODY   the PR body, when set (default: pull_request.body in GITHUB_EVENT_PATH)
 set -uo pipefail
@@ -48,6 +49,12 @@ required=(
 # --- the base -------------------------------------------------------------------------------------
 if [[ -n "${PLANS_BASE_REF:-}" ]]; then
   base="$PLANS_BASE_REF"
+elif [[ -n "${GITHUB_ACTIONS:-}" && -z "${GITHUB_BASE_REF:-}" ]]; then
+  # A push on CI (dev's merge of a PR): the base is the branch before the merge, HEAD's first
+  # parent, already in the 2-commit checkout. Never fetch here: a --depth=1 fetch of the pushed
+  # branch is HEAD itself and would cut HEAD off from its parents, so `pr:check` (next in
+  # ci:local) could no longer find its base.
+  base="HEAD^1"
 else
   base_branch="${GITHUB_BASE_REF:-dev}"
   # On CI the checkout is shallow anyway; on a developer's clone a --depth fetch would make the
