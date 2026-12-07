@@ -1187,6 +1187,11 @@ phase live in `docs/build-log/`.
   folder. Careers-only code moves into the careers module, the rest into concern folders (ERP,
   security, error tracking), docs paths updated, and a guard fails if files land at `lib/`'s top
   level again. File moves only, no behaviour change. Branch `chore/website-lib-folders`.
+- 2026-12-07 — **#449 merged (website `src/lib` tidied):** `lib/erp/`, `lib/security/`,
+  `lib/error-tracking/`; the application-form flow moved to `modules/careers/apply/` (its routes go
+  through the careers front door); `seo` and the locale header to `shared/lib/`. New guard
+  `lib-folders.guard.test.ts` (rule F2): no files at `src/lib`'s top level. Rules now **104 of 205
+  enforced**. Moves and imports only; all checks green.
 ## Next up
 - **Price research (owner: later, 2026-12-05):** before setting the setup and recurring fees,
   check what school systems sold in Egypt charge and how (live listings and vendor pages, Arabic and
