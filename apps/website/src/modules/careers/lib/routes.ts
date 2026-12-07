@@ -1,5 +1,5 @@
 import type { WebsiteJobDetail, WebsiteJobsPage } from '@school-erp/shared';
-import { isErpError } from '@/lib/erp';
+import { isErpError } from '@/lib/erp/erp';
 import type { Locale } from '@/shared/i18n/config';
 import { jobPath, listPath, pageCount, parseJobSegment } from './jobs';
 

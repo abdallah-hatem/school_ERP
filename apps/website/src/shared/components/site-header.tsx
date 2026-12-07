@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import type { SchoolProfile } from '@/lib/school-profile';
+import type { SchoolProfile } from '@/lib/erp/school-profile';
 import { HOME_SECTION, shellTranslator, type Locale } from '@/shared/i18n';
 import { LanguageSwitch } from './language-switch';
 import { SchoolMark } from './school-mark';

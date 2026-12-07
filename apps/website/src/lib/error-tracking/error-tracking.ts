@@ -64,7 +64,7 @@ export function nodeInitExtras(sdk: Record<string, unknown>): Record<string, unk
 
 /**
  * Where the browser posts its error reports: the website's own origin (`app/error-reports/route.ts`),
- * which forwards them to GlitchTip from the server (`lib/error-tunnel.ts`). So the pages' CSP stays
+ * which forwards them to GlitchTip from the server (`lib/error-tracking/error-tunnel.ts`). So the pages' CSP stays
  * `connect-src 'self'` and no browser ever talks to GlitchTip.
  */
 export const ERROR_TUNNEL_PATH = '/error-reports';

@@ -584,8 +584,8 @@ Architecture details: `docs/ARCHITECTURE.md` → Public website. In short:
   `/sitemap.xml`, `/robots.txt`, `/health`. `<lang>` is `en` or `ar` (`dir="rtl"` for Arabic).
 - **Folders**: `src/app` (routes only), `src/modules/careers` (pages, components, `apis.ts` —
   server-only calls), `src/shared` (UI kit, layout: header with the school's name and logo, footer,
-  language switch), `src/lib` (`erp.ts`: the one server-only client holding the key; security
-  headers; error tracking). **No `core/`**: in `apps/web` it is the business foundation (sign-in,
+  language switch), `src/lib` (folders by concern: `erp/erp.ts`, the one server-only client holding the key;
+  `security/` headers and limits; `error-tracking/`). **No `core/`**: in `apps/web` it is the business foundation (sign-in,
   permissions, notifications), which the website doesn't have. Later website parts (home, about,
   news, admissions) are new `modules/`.
 - **No cookies, no analytics, no third-party script** (GUESS): nothing to consent to; the language

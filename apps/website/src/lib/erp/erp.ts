@@ -20,8 +20,8 @@ import {
   type WebsiteSchoolProfile,
 } from '@school-erp/shared';
 import { ERP_UNAVAILABLE_DIGEST } from '@/shared/lib/unavailable';
-import { readWithin } from './body';
-import { captureServerMessage } from './error-tracking';
+import { readWithin } from '@/lib/security/body';
+import { captureServerMessage } from '@/lib/error-tracking/error-tracking';
 
 /*
  * The website's one client of the ERP (docs/ARCHITECTURE.md → Public website and the internal

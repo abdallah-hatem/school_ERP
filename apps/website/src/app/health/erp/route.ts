@@ -1,4 +1,4 @@
-import { erpHealth } from '@/lib/erp-health';
+import { erpHealth } from '@/lib/erp/erp-health';
 
 export const dynamic = 'force-dynamic';
 

@@ -1,4 +1,4 @@
-import { debugRoutesAllowed } from '@/lib/debug-routes';
+import { debugRoutesAllowed } from '@/lib/error-tracking/debug-routes';
 
 export const dynamic = 'force-dynamic';
 

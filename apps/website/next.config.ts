@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 import type { NextConfig } from 'next';
-import { STATIC_SECURITY_HEADERS } from './src/lib/security-headers';
+import { STATIC_SECURITY_HEADERS } from './src/lib/security/security-headers';
 
 /*
  * The school's public website (docs/ARCHITECTURE.md → Public website). Built as a standalone server
@@ -26,7 +26,7 @@ const nextConfig: NextConfig = {
   },
   // Browsers and crawlers that ask for /favicon.ico without reading the page get the site's icon
   // (app/icon.svg, A1's shield) instead of Next's default not-found page.
-  // The school's logo at one address per version (`lib/school-logo.ts`), served by
+  // The school's logo at one address per version (`lib/erp/school-logo.ts`), served by
   // app/school-logo/[version] — a route segment can't hold `school-logo-<version>.png` itself.
   async rewrites() {
     return [

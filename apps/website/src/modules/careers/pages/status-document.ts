@@ -1,5 +1,5 @@
-import type { SchoolProfile } from '@/lib/school-profile';
-import { STATIC_SECURITY_HEADERS } from '@/lib/security-headers';
+import type { SchoolProfile } from '@/lib/erp/school-profile';
+import { STATIC_SECURITY_HEADERS } from '@/lib/security/security-headers';
 import { COLOR_TOKENS as C } from '@/shared/design/tokens';
 import { dirFor, otherLocale, shellTranslator, swapLocaleInPath, type Locale } from '@/shared/i18n';
 import { careersTranslator } from '../i18n';

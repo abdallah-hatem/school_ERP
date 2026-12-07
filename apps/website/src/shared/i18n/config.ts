@@ -11,7 +11,7 @@
 export const LOCALES = ['en', 'ar'] as const;
 export type Locale = (typeof LOCALES)[number];
 
-/** When the school has said nothing (the stub profile, `lib/school-profile.ts`). */
+/** When the school has said nothing (the stub profile, `lib/erp/school-profile.ts`). */
 export const FALLBACK_LOCALE: Locale = 'en';
 
 /** The first page of the website today: the careers list. Home, about and news come later. */

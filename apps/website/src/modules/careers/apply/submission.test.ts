@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createErpHealth } from './erp-health';
-import { ErpError } from './erp';
-import { SUBMISSION_TOTAL_KEY, SubmissionLimiter } from './rate-limit';
+import { createErpHealth } from '@/lib/erp/erp-health';
+import { ErpError } from '@/lib/erp/erp';
+import { SUBMISSION_TOTAL_KEY, SubmissionLimiter } from '@/lib/security/rate-limit';
 import {
   APPLICATION_BODY_MAX_BYTES,
   APPLICATION_READ_DEADLINE_MS,

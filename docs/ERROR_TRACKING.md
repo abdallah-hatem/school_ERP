@@ -206,7 +206,7 @@ must be reachable from the users' browsers on that origin.
 Started the same way as the web app (T15; docs/ARCHITECTURE.md → Public website): `@sentry/node` on
 its server (`src/instrumentation.ts`), `@sentry/browser` in the browser (`src/instrumentation-client.ts`,
 a dynamic import behind the build's DSN), both only through `initErrorTracking` in
-`src/lib/error-tracking.ts` with the shared options and scrubber (a guard test fails on any other
+`src/lib/error-tracking/error-tracking.ts` with the shared options and scrubber (a guard test fails on any other
 `init(`). **Its own GlitchTip project** (e.g. `school-erp-website`, platform Next.js) and DSN.
 Events carry no user: the site has no sign-in.
 
@@ -217,7 +217,7 @@ Off without a DSN; a build without `NEXT_PUBLIC_SENTRY_DSN` has no browser SDK a
 
 **The tunnel (T16):** the browser never talks to GlitchTip. `@sentry/browser` is started with
 `tunnel: '/error-reports'` (`ERROR_TUNNEL_PATH`), so it posts each report to the website's own
-origin, and the website's server forwards it (`src/lib/error-tunnel.ts`, `src/app/error-reports/route.ts`).
+origin, and the website's server forwards it (`src/lib/error-tracking/error-tunnel.ts`, `src/app/error-reports/route.ts`).
 The pages' CSP stays `connect-src 'self'` with a browser DSN too, and GlitchTip needs no public
 address — on a server the website reaches it over the internal network. The tunnel:
 
@@ -249,7 +249,7 @@ page and watching it arrive through the tunnel. **The tunnel is confirmed by one
 website's GlitchTip project, which proves the upstream address, the `sentry_key` and the internal
 network end to end — the unit tests and the smoke's DSN-refusal spec can't.
 
-**ERP problems** (`src/lib/erp.ts`): an unavailable ERP — timeout, network, a bad answer, the key
+**ERP problems** (`src/lib/erp/erp.ts`): an unavailable ERP — timeout, network, a bad answer, the key
 refused, a 5xx, a cached answer past its age limit (`stale`) — is one JSON log line and, with
 tracking on, one message tagged `erp_reason`, `erp_route` (the route template, never an id) and
 `erp_status`. Never the key, a body or a visitor's address. Reported **once**: the `ErpError` a page

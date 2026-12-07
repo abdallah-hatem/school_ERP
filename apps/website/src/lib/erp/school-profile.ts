@@ -6,7 +6,7 @@ import { erp, erpConfigured, isErpError, type ErpClient } from './erp';
 /*
  * The school this website belongs to. The website is a generic product: every school-specific word
  * and picture comes from the ERP's school profile (`GET /school` of the internal API; docs/ARCHITECTURE.md
- * → Public website), through `lib/erp.ts`.
+ * → Public website), through `lib/erp/erp.ts`.
  *
  * - **The source is picked from env, here:** with an ERP configured (its address and key, `erpConfigured`)
  *   the ERP; without, placeholder values — never a real school's name or logo (CLAUDE.md:

@@ -1,8 +1,8 @@
 import 'server-only';
 import { applicationSubmitSchema, CV_UPLOAD, failingFields, websiteSubmissionIdSchema, WEBSITE_APPLICATION_UPLOAD } from '@school-erp/shared';
 import { APPLY_PARTS, type ApplyAnswer, type FormTokenAnswer } from './apply-contract';
-import { erp, isErpError, type ErpClient } from './erp';
-import { captureServerMessage } from './error-tracking';
+import { erp, isErpError, type ErpClient } from '@/lib/erp/erp';
+import { captureServerMessage } from '@/lib/error-tracking/error-tracking';
 import { formTokenSecretFrom, issueFormToken, verifyFormToken } from './form-token';
 import {
   MINUTE_MS,
@@ -13,10 +13,10 @@ import {
   type SubmissionLimiter,
   type SubmissionLimits,
   type UploadSlots,
-} from './rate-limit';
-import { getSchoolProfile } from './school-profile';
+} from '@/lib/security/rate-limit';
+import { getSchoolProfile } from '@/lib/erp/school-profile';
 import { APPLICATION_READ_DEADLINE_MS, APPLICATION_READ_IDLE_MS, checkDeclaredLength, readApplicationBody, sendApplication, type SendResult } from './submission';
-import { visitorIp } from './visitor-ip';
+import { visitorIp } from '@/lib/security/visitor-ip';
 
 /*
  * The apply route handler (plan T18; spec → F2 and Abuse; docs/ARCHITECTURE.md → Public website →
@@ -27,7 +27,7 @@ import { visitorIp } from './visitor-ip';
  *      own (its host is the request's `Host`, or it is `PUBLIC_BASE_URL`'s origin) → else 403 (E58);
  *   2. `checkDeclaredLength` — no length 411, over 5 MB + 64 KB 413 (E57), not multipart 415 —
  *      before a byte is read;
- *   3. the visitor (`lib/visitor-ip.ts`) and the school profile's limits (G-22); then the limiter's
+ *   3. the visitor (`lib/security/visitor-ip.ts`) and the school profile's limits (G-22); then the limiter's
  *      `peek` (per IP and total, nothing counted) → 429 (E56);
  *   4. `takeUploadSlot` — released in the `finally` whatever happens next;
  *   5. `readApplicationBody` — within the cap, 60 s and 10 s without a byte; unreadable → counted

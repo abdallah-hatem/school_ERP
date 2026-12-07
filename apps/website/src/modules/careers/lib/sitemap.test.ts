@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ErpError } from '@/lib/erp';
+import { ErpError } from '@/lib/erp/erp';
 import { aJob } from './fixtures.test-util';
 import { careersSitemap, sitemapResponse, sitemapXml } from './sitemap';
 

@@ -1,10 +1,10 @@
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { notFound, permanentRedirect } from 'next/navigation';
-import { requestVisitorIp } from '@/lib/request-visitor';
-import { getSchoolProfile } from '@/lib/school-profile';
-import { NONCE_HEADER } from '@/lib/security-headers';
-import { pageAlternates, publicBaseUrl, robotsMeta } from '@/lib/seo';
+import { requestVisitorIp } from '@/lib/security/request-visitor';
+import { getSchoolProfile } from '@/lib/erp/school-profile';
+import { NONCE_HEADER } from '@/lib/security/security-headers';
+import { pageAlternates, publicBaseUrl, robotsMeta } from '@/shared/lib/seo';
 import {
   careersTranslator,
   isClosed,

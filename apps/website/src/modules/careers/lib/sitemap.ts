@@ -1,6 +1,6 @@
 import type { WebsiteJobSummary } from '@school-erp/shared';
-import { isErpError } from '@/lib/erp';
-import { absoluteUrl, indexingOff } from '@/lib/seo';
+import { isErpError } from '@/lib/erp/erp';
+import { absoluteUrl, indexingOff } from '@/shared/lib/seo';
 import { LOCALES, type Locale } from '@/shared/i18n/config';
 import { jobPath, listPath } from './jobs';
 

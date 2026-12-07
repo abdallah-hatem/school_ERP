@@ -13,7 +13,7 @@ export function clientErrorCode(): string {
 /**
  * The reference a person quotes when a page fails (as in apps/web): Next's `error.digest` when the
  * error came from the server, else a short random code. Logged to the console as
- * `[error-ref <code>]`, which the browser's error tracking picks up (`lib/error-tracking-client.ts`).
+ * `[error-ref <code>]`, which the browser's error tracking picks up (`lib/error-tracking/error-tracking-client.ts`).
  */
 export function useErrorReference(error: Error & { digest?: string }): string {
   const [code] = useState(() => error.digest || clientErrorCode());

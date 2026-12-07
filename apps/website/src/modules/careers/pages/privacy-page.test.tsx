@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { PLACEHOLDER_SCHOOL_PROFILE, type SchoolProfile } from '@/lib/school-profile';
+import { PLACEHOLDER_SCHOOL_PROFILE, type SchoolProfile } from '@/lib/erp/school-profile';
 import { CareersUnavailablePage } from './careers-unavailable-page';
 import { PrivacyPage } from './privacy-page';
 import { TooManyTriesPage } from './too-many-tries-page';

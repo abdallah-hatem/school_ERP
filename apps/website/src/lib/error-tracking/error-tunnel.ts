@@ -1,7 +1,7 @@
 import 'server-only';
-import { readWithin } from './body';
-import { MINUTE_MS, VisitorAndTotalLimiter } from './rate-limit';
-import { visitorIp } from './visitor-ip';
+import { readWithin } from '@/lib/security/body';
+import { MINUTE_MS, VisitorAndTotalLimiter } from '@/lib/security/rate-limit';
+import { visitorIp } from '@/lib/security/visitor-ip';
 
 /*
  * The GlitchTip tunnel (docs/ERROR_TRACKING.md → The public website): the browser posts its error

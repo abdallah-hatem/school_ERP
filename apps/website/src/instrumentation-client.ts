@@ -6,7 +6,7 @@
  * whole block is dead code the build removes — nothing is downloaded, the bundle is unchanged.
  */
 if (process.env.NEXT_PUBLIC_SENTRY_DSN) {
-  import('./lib/error-tracking-client')
+  import('./lib/error-tracking/error-tracking-client')
     .then((m) => m.startClientErrorTracking())
     .catch(() => undefined); // error tracking failing to load never affects the page
 }

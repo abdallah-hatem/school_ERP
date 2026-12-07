@@ -11,6 +11,8 @@ export * from './status-pages';
 export { privacyPath } from '@/shared/i18n/config';
 export { careersTranslator, CAREERS_MESSAGES } from './i18n';
 export { allOpenJobs, jobByPublicId, openJobsPage } from './apis';
+// The application form's route handlers (src/app/careers/api/…): server-only.
+export { applyDeps, formTokenDeps, handleApply, handleFormToken } from './apply/apply';
 export { schoolToday } from './lib/dates';
 export { applyPath, isClosed, jobPath, listPath, parsePageParam, textIn, thanksPath } from './lib/jobs';
 export { listPageRedirect, resolveJobRoute } from './lib/routes';

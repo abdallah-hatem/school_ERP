@@ -5,7 +5,7 @@ import {
   nodeInitExtras,
   serverErrorTrackingEnv,
   setServerMessageCapture,
-} from '@/lib/error-tracking';
+} from '@/lib/error-tracking/error-tracking';
 
 /**
  * One line per server error, carrying the `digest` the error screen shows as its reference code, so
@@ -42,7 +42,7 @@ let reportFailed = false;
 export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
     // A switch with a value it doesn't know stops the website here, not quietly at the first visitor.
-    const { trustCloudflare } = await import('@/lib/visitor-ip');
+    const { trustCloudflare } = await import('@/lib/security/visitor-ip');
     try {
       trustCloudflare(process.env);
     } catch (e) {
@@ -50,7 +50,7 @@ export async function register(): Promise<void> {
       process.exit(1);
     }
     // The visitor's own socket address for `visitorIp` when no trusted proxy is in front.
-    const { installSocketPeerHeader } = await import('@/lib/socket-peer');
+    const { installSocketPeerHeader } = await import('@/lib/security/socket-peer');
     installSocketPeerHeader();
   }
   const env = serverErrorTrackingEnv(process.env);
@@ -59,7 +59,7 @@ export async function register(): Promise<void> {
       const Sentry = await import('@sentry/node');
       if (initErrorTracking(Sentry, env, nodeInitExtras(Sentry as unknown as Record<string, unknown>))) {
         sentry = Sentry;
-        // Messages the server reports on its own (the ERP unavailable, `lib/erp.ts`), codes only.
+        // Messages the server reports on its own (the ERP unavailable, `lib/erp/erp.ts`), codes only.
         setServerMessageCapture((message, tags) =>
           Sentry.withScope((scope) => {
             scope.setTags(tags);

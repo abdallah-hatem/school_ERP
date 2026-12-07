@@ -1,10 +1,10 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { isErpError } from '@/lib/erp';
-import { LOCALE_HEADER } from '@/lib/request-locale';
-import { defaultLanguage, getSchoolProfile } from '@/lib/school-profile';
-import { contentSecurityPolicy, createNonce, NONCE_HEADER, strictTransportSecurity } from '@/lib/security-headers';
-import { indexingOff } from '@/lib/seo';
-import { visitorIp } from '@/lib/visitor-ip';
+import { isErpError } from '@/lib/erp/erp';
+import { LOCALE_HEADER } from '@/shared/lib/request-locale';
+import { defaultLanguage, getSchoolProfile } from '@/lib/erp/school-profile';
+import { contentSecurityPolicy, createNonce, NONCE_HEADER, strictTransportSecurity } from '@/lib/security/security-headers';
+import { indexingOff } from '@/shared/lib/seo';
+import { visitorIp } from '@/lib/security/visitor-ip';
 // The status door, not the module's index: it carries no server-only ERP reads into the proxy.
 import { careersUnavailableAnswer } from '@/modules/careers/status-pages';
 import { FALLBACK_LOCALE, pathHasLocale, routeLocale, type Locale } from '@/shared/i18n/config';
@@ -16,7 +16,7 @@ import { FALLBACK_LOCALE, pathHasLocale, routeLocale, type Locale } from '@/shar
  * response, where the browser enforces it. No cookie is read or set: the address carries the language.
  *
  * The school's default language is asked for only when the address has no language, and comes from
- * the profile's own cache (`lib/school-profile.ts`): the ERP is reached at most once a minute however
+ * the profile's own cache (`lib/erp/school-profile.ts`): the ERP is reached at most once a minute however
  * many requests come in, scanners' included; an unavailable ERP means the fallback language.
  *
  * **Careers unavailable (T19):** every page needs the school's profile (its header, at least). When
@@ -27,7 +27,7 @@ import { FALLBACK_LOCALE, pathHasLocale, routeLocale, type Locale } from '@/shar
  * 500. Other methods (a form's POST) go on to their route handler, which answers for itself.
  *
  * **Its own memo:** the proxy is bundled apart from the pages, so it holds its own copy of the
- * profile memo (`lib/school-profile.ts`) — about one extra profile call to the ERP a minute per
+ * profile memo (`lib/erp/school-profile.ts`) — about one extra profile call to the ERP a minute per
  * site, never one per request, and never a wait while a profile can be served (stale-while-
  * revalidate). The two memos may briefly disagree around an outage's edge: the proxy lets a page
  * through that then finds no profile (a neutral header and the error page, a 500). Accepted: it
