@@ -18,7 +18,7 @@ z.config({ jitless: true });
  * nothing is downloaded, the bundle is unchanged. Loaded after zod is configured, and on its own.
  */
 if (process.env.NEXT_PUBLIC_SENTRY_DSN) {
-  import('./lib/error-tracking-client')
+  import('./lib/error-tracking/error-tracking-client')
     .then((m) => m.startClientErrorTracking())
     .catch(() => undefined); // error tracking failing to load never affects the page
 }

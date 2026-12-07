@@ -2,7 +2,7 @@
 
 import { DEBUG_ERROR_KINDS, debugErrorMethod, type DebugErrorKind } from '@school-erp/shared/error-tracking';
 import { apiFetch } from '@/lib/api';
-import { debugRoutesEnabled } from '@/lib/error-tracking';
+import { debugRoutesEnabled } from '@/lib/error-tracking/error-tracking';
 
 /**
  * `GET` (or, for the job kinds, `POST`) `/__debug/errors/:kind` (docs/ERROR_TRACKING.md): asks the API to break on purpose and returns

@@ -1,5 +1,5 @@
 import type { NextConfig } from 'next';
-import { STATIC_SECURITY_HEADERS } from './src/lib/security-headers';
+import { STATIC_SECURITY_HEADERS } from './src/lib/security/security-headers';
 
 /**
  * Test-only pages (`page.e2e.tsx`, e.g. the forced server error of the error-pages smoke spec) are

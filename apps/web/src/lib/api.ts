@@ -12,7 +12,7 @@ import {
 } from '@/lib/middlewareFunctions';
 import { carriesSession, withCachePolicy } from '@/lib/fetch-cache';
 import { expireTags } from '@/lib/revalidate';
-import { clientAddressHeaders } from '@/lib/security-headers';
+import { clientAddressHeaders } from '@/lib/security/security-headers';
 import { fallbackText } from '@/lib/fallback-text';
 import type { ApiResult, DownloadedFile } from '@/lib/types';
 import { LOCALE_COOKIE, requestLocale } from '@/shared/lib/i18n';

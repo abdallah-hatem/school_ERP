@@ -145,7 +145,7 @@ P22 and the cold review now sit there), so it is longer.
 | D38 | Pickers over records ask the API (`server` / `useServerOptions`), never a fixed list of loaded records | CV | Enforced | lint `local/server-pickers` (type-aware: a component's `options` / `groups` or a hand-made `server={{ options }}` built from the API's record types; RuleTester `apps/web/src/test/server-pickers.rule.test.ts`); `PickerSource` (`ui/combobox.tsx`) makes `server` and `options` exclusive in the types | — |
 | D39 | Exports (Excel, print, bank sheet) read the whole set from the API | CV, AR | Review only | which data an export needs is per export | An e2e per export with more rows than one page. M |
 | F1 | The website reads every ERP answer through `readErpAnswer` | CV | Enforced | `apps/website/src/test/erp-contract.guard.test.ts` | — |
-| F2 | The website's `src/lib/` holds concern folders only; code one module uses lives in that module | CV, AR | Enforced | `apps/website/src/test/lib-folders.guard.test.ts` | — |
+| F2 | `src/lib/` is folders by concern (the web app also keeps its named API-layer files at the top, the website nothing else); code one module uses lives in that module | CV, AR | Enforced | `apps/website/src/test/lib-folders.guard.test.ts`; `apps/web/src/test/lib-folders.guard.test.ts` | — |
 
 ## Backend and API
 
@@ -200,7 +200,7 @@ P22 and the cold review now sit there), so it is longer.
 | S9 | Every upload folder is registered with `canOpen`; sensitive ones record openings | CV, AR | Enforced | `core/settings/files/file-folders.guard.spec.ts`; `test/file-access.e2e-spec.ts` | — |
 | S10 | Uploads are checked by their bytes, never the name; SVG is converted | CV, AR | Partly | unit tests for today's types | A new upload type is review. — |
 | S11 | Sign-in, password, export and upload endpoints are rate-limited | CV, AR | Enforced | `common/rate-limit/rate-limit-coverage.spec.ts` | — |
-| S12 | Nonce CSP, never `'unsafe-inline'` in `script-src`; a new origin comes with its test | CV, AR | Enforced | `apps/web/src/lib/security-headers.test.ts`; smoke `e2e/34-security-headers.spec.ts`; `test/security.e2e-spec.ts` | — |
+| S12 | Nonce CSP, never `'unsafe-inline'` in `script-src`; a new origin comes with its test | CV, AR | Enforced | `apps/web/src/lib/security/security-headers.test.ts`; smoke `e2e/34-security-headers.spec.ts`; `test/security.e2e-spec.ts` | — |
 | S13 | No per-user answer in Next's cache; API calls only through `apiFetch` | AR | Enforced | `apps/web/src/lib/fetch-cache.test.ts` | — |
 | S14 | Never cache pages at Cloudflare: every page is `private, no-store` | CL | Partly | smoke `e2e/35-error-pages*` checks error pages only; the Cloudflare rules live outside the repo | Smoke: every screen's `Cache-Control` is private or no-store; a scheduled `curl -I` on dev/testing for a cache HIT. S |
 | S15 | The website's ERP key is read only in `erp.ts` and never reaches the browser | AR | Enforced | `apps/website/src/lib/erp/erp-guard.test.ts`; `apps/website/scripts/check-client-bundle.mjs` | — |
@@ -208,7 +208,7 @@ P22 and the cold review now sit there), so it is longer.
 | S17 | Every endpoint taking an id of a row-scoped record has a cross-user test | CV, BB | Enforced | `core/permissions/id-isolation.spec.ts` (a `// isolation:` test per route) | — |
 | S18 | Ownership and scope never come from ids in the body or the path | BB | Review only | semantic; S17 covers it indirectly | — |
 | S19 | Tooling never changes the app (GlitchTip down gives the same results) | LE, CV | Enforced | the "(GlitchTip down)" legs of API e2e and smoke, required on `dev`, `testing` and `production` | — |
-| S20 | Error tracking starts only in `initErrorTracking`, with the scrubber | CV | Enforced | `common/error-tracking/error-tracking.spec.ts`; `apps/web/src/lib/error-tracking.test.ts` | — |
+| S20 | Error tracking starts only in `initErrorTracking`, with the scrubber | CV | Enforced | `common/error-tracking/error-tracking.spec.ts`; `apps/web/src/lib/error-tracking/error-tracking.test.ts` | — |
 | S21 | `TRUST_PROXY=true` is refused | AR | Enforced | the API's start-up env validation | — |
 
 ## Audit log

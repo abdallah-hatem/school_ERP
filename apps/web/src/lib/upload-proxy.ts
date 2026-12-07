@@ -9,7 +9,7 @@ import {
   type CookieWrite,
 } from '@/lib/middlewareFunctions';
 import { expireTags } from '@/lib/revalidate';
-import { clientAddressHeaders } from '@/lib/security-headers';
+import { clientAddressHeaders } from '@/lib/security/security-headers';
 import { LOCALE_COOKIE, requestLocale } from '@/shared/lib/i18n';
 
 /*

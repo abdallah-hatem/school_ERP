@@ -1,7 +1,7 @@
 import type { NextRequest } from 'next/server';
 import { authProxy } from '@/core/auth/proxy';
-import { errorTrackingOrigin } from '@/lib/error-tracking';
-import { apiOrigin, contentSecurityPolicy, createNonce, NONCE_HEADER } from '@/lib/security-headers';
+import { errorTrackingOrigin } from '@/lib/error-tracking/error-tracking';
+import { apiOrigin, contentSecurityPolicy, createNonce, NONCE_HEADER } from '@/lib/security/security-headers';
 
 /**
  * Every page request (Next 16's `proxy`, formerly `middleware`): a fresh CSP nonce, then locale +

@@ -2,7 +2,7 @@ import { appIconVersion } from '@school-erp/shared';
 import type { NextRequest } from 'next/server';
 import { GET_APP_ICON } from '@/core/pwa/apis';
 import { offlineHtml, offlinePageCsp } from '@/core/pwa/offline-page';
-import { createNonce } from '@/lib/security-headers';
+import { createNonce } from '@/lib/security/security-headers';
 import { getSchoolBranding } from '@/core/settings/get-branding';
 import { DEFAULT_LOCALE, isLocale } from '@/shared/lib/i18n';
 

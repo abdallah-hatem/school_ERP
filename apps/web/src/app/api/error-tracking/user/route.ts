@@ -1,7 +1,7 @@
 import { ErrorCode } from '@school-erp/shared';
 import { NextResponse } from 'next/server';
 import { getSession } from '@/core/auth/session';
-import { errorTrackingUser } from '@/lib/error-tracking';
+import { errorTrackingUser } from '@/lib/error-tracking/error-tracking';
 
 /**
  * `GET /api/error-tracking/user` — who is signed in, for the browser's error events

@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useState, useTransition, type ReactNode } from 'react';
 import { Button } from '@/shared/components/ui/button';
 import type enText from '@school-erp/shared/locales/en/debug-errors.json';
-import { clientErrorTrackingOn } from '@/lib/error-tracking-client';
+import { clientErrorTrackingOn } from '@/lib/error-tracking/error-tracking-client';
 import { TRIGGER_API_ERROR } from '../apis';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
