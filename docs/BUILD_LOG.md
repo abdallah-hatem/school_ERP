@@ -1198,6 +1198,11 @@ phase live in `docs/build-log/`.
   API-layer files stay put (≈94 importers); error tracking and security headers move into folders,
   the penalty-action text into HR, and a guard allows only the named API-layer files at `lib`'s top.
   Branch `chore/web-lib-folders`.
+- 2026-12-07 — **#452 merged (ERP web `src/lib` tidied):** error tracking in `lib/error-tracking/`,
+  security headers in `lib/security/`; the 13 API-layer files stay at the top and
+  `lib-folders.guard.test.ts` allows only them there (rule F2 now covers both apps). The penalty-action
+  text stays in `shared/lib`: Settings is core level and may not import HR (checked in
+  `.dependency-cruiser.cjs`). Moves and imports only; all checks green.
 ## Next up
 - **Price research (owner: later, 2026-12-05):** before setting the setup and recurring fees,
   check what school systems sold in Egypt charge and how (live listings and vendor pages, Arabic and
