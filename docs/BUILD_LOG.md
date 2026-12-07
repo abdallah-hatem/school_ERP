@@ -1192,6 +1192,12 @@ phase live in `docs/build-log/`.
   through the careers front door); `seo` and the locale header to `shared/lib/`. New guard
   `lib-folders.guard.test.ts` (rule F2): no files at `src/lib`'s top level. Rules now **104 of 205
   enforced**. Moves and imports only; all checks green.
+- 2026-12-07 — **ERP web `src/lib` tidy started** (owner: "check the other apps lib folders too",
+  then "Yes, tidy it"): the API and the module folders were fine; the web app's `src/lib` mixed the
+  API layer with error tracking and security headers, and an HR-only file sat in `shared/lib`. The
+  API-layer files stay put (≈94 importers); error tracking and security headers move into folders,
+  the penalty-action text into HR, and a guard allows only the named API-layer files at `lib`'s top.
+  Branch `chore/web-lib-folders`.
 ## Next up
 - **Price research (owner: later, 2026-12-05):** before setting the setup and recurring fees,
   check what school systems sold in Egypt charge and how (live listings and vendor pages, Arabic and
