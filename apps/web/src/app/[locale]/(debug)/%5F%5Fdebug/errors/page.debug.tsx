@@ -2,7 +2,7 @@ import { SYSTEM_ADMIN_ROLE } from '@school-erp/shared';
 import { notFound } from 'next/navigation';
 import { getSession } from '@/core/auth';
 import { DebugErrorsPanel } from '@/core/diagnostics/components/debug-errors-panel';
-import { debugRoutesEnabled } from '@/lib/error-tracking';
+import { debugRoutesEnabled } from '@/lib/error-tracking/error-tracking';
 import arText from '@school-erp/shared/locales/ar/debug-errors.json';
 import enText from '@school-erp/shared/locales/en/debug-errors.json';
 import { isLocale } from '@/shared/lib/i18n';

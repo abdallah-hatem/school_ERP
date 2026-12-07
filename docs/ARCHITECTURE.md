@@ -158,7 +158,7 @@ per-account lockout (Sign-in limits); every endpoint declares its permission (Pe
   `X-Powered-By`. **HSTS only when the session cookies are `Secure`** (`COOKIE_SECURE`, default in
   production): a plain-http dev or CI server never sends it. The files routes keep their own policy
   (`default-src 'none'; style-src 'unsafe-inline'; sandbox`) and `nosniff`.
-- **Web pages** (`src/proxy.ts`, `src/lib/security-headers.ts`): a **nonce-based CSP**, a fresh
+- **Web pages** (`src/proxy.ts`, `src/lib/security/security-headers.ts`): a **nonce-based CSP**, a fresh
   128-bit nonce per response, set on the response and on the render's request — Next reads the
   nonce from there and puts it on its own scripts, including the streamed reveal (`$RC`) and the
   RSC payload scripts. The policy (production; `<api>` = `API_PUBLIC_ORIGIN`, else `BASE_URL`'s
@@ -184,7 +184,7 @@ per-account lockout (Sign-in limits); every endpoint declares its permission (Pe
 - **The offline page** (`/offline.html`, a route handler outside the proxy) has its own policy:
   `default-src 'none'`, its one script by nonce, inline style, `data:` images. The service worker
   stores it with that header, so the stored nonce still matches its script.
-- **Checked by:** `security.e2e-spec.ts` (API headers), `src/lib/security-headers.test.ts` and
+- **Checked by:** `security.e2e-spec.ts` (API headers), `src/lib/security/security-headers.test.ts` and
   `src/proxy.test.ts` (the policy, the nonce on request and response), and the smoke spec
   `34-security-headers.spec.ts`: sign-in, the dashboard, employees, penalties, payroll, settings and
   activity load with the policy on the response, every inline script carrying its nonce, no
@@ -1832,10 +1832,12 @@ apps/web/src/
 │           ├── page.tsx
 │           ├── students/  fees/  attendance/  exams/  settings/  activity/
 │           └── transport/            ← hidden when the flag is off
-├── lib/                              ← skill fetch wrapper
+├── lib/                              ← the API layer at the top, everything else in concern folders
 │   ├── api.ts                        ← apiFetch (server only)
-│   ├── handleResponse.ts
-│   └── callApi.ts
+│   ├── handleResponse.ts  callApi.ts  fetch-cache.ts  revalidate.ts  upload*.ts  types.ts  …
+│   ├── error-tracking/               ← the SDK start (server and browser)
+│   └── security/                     ← security headers and the nonce CSP
+│                                       (no other file directly in lib/: src/test/lib-folders.guard.test.ts)
 ├── core/                             ← shared business pieces
 │   ├── auth/                         ← session, current user, <Can permission="…">
 │   ├── settings/                     ← settings, feature flags, branding → CSS variables

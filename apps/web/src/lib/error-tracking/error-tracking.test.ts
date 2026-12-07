@@ -12,7 +12,7 @@ import {
   initErrorTracking,
   serverErrorTrackingEnv,
 } from './error-tracking';
-import { contentSecurityPolicy } from './security-headers';
+import { contentSecurityPolicy } from '../security/security-headers';
 
 const DSN = 'https://key@glitchtip.example.test/2';
 
@@ -76,14 +76,14 @@ describe('web error tracking (docs/ERROR_TRACKING.md)', () => {
    * src/ is in `initErrorTracking`, which merges `errorTrackingOptions` last and checks the result.
    */
   it('guard: no Sentry SDK is initialised outside initErrorTracking (with the scrubber)', () => {
-    const src = join(dirname(fileURLToPath(import.meta.url)), '..');
+    const src = join(dirname(fileURLToPath(import.meta.url)), '../..');
     const files = (function walk(dir: string): string[] {
       return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
         e.isDirectory() ? walk(join(dir, e.name)) : /\.tsx?$/.test(e.name) && !/\.test\.tsx?$/.test(e.name) ? [join(dir, e.name)] : [],
       );
     })(src);
     const initialising = files.filter((f) => /\.init\(/.test(readFileSync(f, 'utf8')) && /sentry|\bsdk\b/i.test(readFileSync(f, 'utf8')));
-    expect(initialising.map((f) => relative(src, f))).toEqual(['lib/error-tracking.ts']);
+    expect(initialising.map((f) => relative(src, f))).toEqual(['lib/error-tracking/error-tracking.ts']);
     const text = readFileSync(initialising[0]!, 'utf8');
     expect(text).toMatch(/\{ \.\.\.extra, \.\.\.errorTrackingOptions\(settings\) \}/);
     expect(text).toMatch(/assertScrubbed\(options\);\s*sdk\.init\(/);

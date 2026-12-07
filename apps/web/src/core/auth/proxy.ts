@@ -8,7 +8,7 @@ import {
   sessionCookies,
   type TokenPair,
 } from '@/lib/middlewareFunctions';
-import { clientAddressHeaders } from '@/lib/security-headers';
+import { clientAddressHeaders } from '@/lib/security/security-headers';
 import { DEFAULT_LOCALE, isLocale, type Locale } from '@/shared/lib/i18n';
 import { homeFor, loginPathFor } from './paths';
 import { isUnknownSection } from './routes';

@@ -296,7 +296,7 @@ The API refuses anything undeclared (403) and CI fails on it (`docs/ARCHITECTURE
 
 - **A new external origin the browser loads from** (a script, font, image host, analytics, a map, a
   direct API call): add it to the right directive in `contentSecurityPolicy`
-  (`apps/web/src/lib/security-headers.ts`) and its test, in the same PR — otherwise the browser
+  (`apps/web/src/lib/security/security-headers.ts`) and its test, in the same PR — otherwise the browser
   blocks it and the smoke spec `34-security-headers` fails on the violation. Never add
   `'unsafe-inline'` to `script-src` or drop the nonce; a third-party script goes through
   `next/script`, which carries the nonce.
@@ -472,6 +472,7 @@ variable doesn't hide it.
 | Smoke specs open a fixed month with data | lint `local/e2e-explicit-month` (above) |
 | Every `eslint-disable`, `/* eslint rule: off */`, `@ts-ignore` / `@ts-expect-error` says why | lint `local/require-disable-reason` (web, website, api, shared): a reason of at least three words after `--` (or after the `@ts-` directive) |
 | The website's `src/lib/` is folders by concern only (`erp/`, `security/`, `error-tracking/`): code one module uses lives in that module, a shared helper in `src/shared/lib/` | guard `lib-folders.guard.test.ts` (website): fails on any file directly in `src/lib/` |
+| The web app's `src/lib/` is the API layer at the top (`api.ts`, `callApi.ts`, `handleResponse.ts`, `fetch-cache.ts`, `revalidate.ts`, `upload.ts`, …) and folders by concern for the rest (`error-tracking/`, `security/`): code one module uses lives in that module, a shared helper in `src/shared/lib/` | guard `lib-folders.guard.test.ts` (web): fails on any file directly in `src/lib/` that isn't in its API-layer list |
 
 ## Design changes: mockup first
 

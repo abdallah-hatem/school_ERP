@@ -198,7 +198,7 @@ SENTRY_ENVIRONMENT=local                       # the debug page needs the enviro
 ```
 
 The browser posts its events straight to GlitchTip, so the pages' CSP `connect-src` adds the DSN's
-origin when `NEXT_PUBLIC_SENTRY_DSN` is set (`src/lib/security-headers.ts`). On a server GlitchTip
+origin when `NEXT_PUBLIC_SENTRY_DSN` is set (`src/lib/security/security-headers.ts`). On a server GlitchTip
 must be reachable from the users' browsers on that origin.
 
 ## The public website (`apps/website`)

@@ -6,7 +6,7 @@ import {
   refreshTokens,
   sessionCookies,
 } from '@/lib/middlewareFunctions';
-import { clientAddressHeaders } from '@/lib/security-headers';
+import { clientAddressHeaders } from '@/lib/security/security-headers';
 
 /**
  * Fallback for a render whose API call got a 401 (the access token expired or was revoked after

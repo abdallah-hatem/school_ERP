@@ -1,5 +1,5 @@
 import type { Instrumentation } from 'next';
-import { captureServerError, debugRoutesEnabled, initErrorTracking, nodeInitExtras, serverErrorTrackingEnv } from '@/lib/error-tracking';
+import { captureServerError, debugRoutesEnabled, initErrorTracking, nodeInitExtras, serverErrorTrackingEnv } from '@/lib/error-tracking/error-tracking';
 
 /**
  * One line per server error, carrying the `digest` the error screen shows as its reference code, so
