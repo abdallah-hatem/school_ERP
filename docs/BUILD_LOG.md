@@ -1209,6 +1209,13 @@ phase live in `docs/build-log/`.
   English, nothing guessed).
 - The dashboard opens on "12 months" on a phone, but the demo script says a phone opens on 6 (seen 2026-12-04, predates #410): fix the default or the script.
 - Later (dry run 2026-12-04): quick stage moves stack toasts over the heading (worst on phone); a hired application's stage card still lists five greyed buttons; the careers form shows "KB" in Latin on Arabic; an applicant's email breaks mid-word on the phone card; the seed's lists step re-adds a seeded item the school renamed.
+- **Bell updates at once when a push arrives** (owner, 2026-12-11: "add the service worker fix to
+  the nextup list"): today a push that lands while the ERP is open shows the system alert, but the
+  bell's count waits for its next one-minute check. `apps/web/public/sw.js`'s `push` handler also
+  `postMessage`s the open ERP windows, and the bell refreshes its count on that message. The
+  one-minute check stays as the safety net (push off, iPhone without home screen, reads on another
+  device). Small change (about 15 lines, two files). Decided with it: no SSE for the bell alone —
+  revisit SSE when two or more live needs exist ("list updated" bars, an exam-day board).
 - **CAPTCHA switch does nothing (T21 set aside):** Settings → Recruitment still shows "Turn on a hidden anti-robot check". Hide it (or mark it "coming later") until T21 is built, so HR isn't misled.
 - **ERP image (T20):** `deploy/docker/Dockerfile.web` doesn't exist yet and `apps/web` isn't `output: 'standalone'`; ARCHITECTURE already lists it. Build it like `Dockerfile.website` (compiled output only, no source, tests or source maps).
 - **Release per app (T20, owner 2026-12-05):** the production workflow builds and rolls out only the
