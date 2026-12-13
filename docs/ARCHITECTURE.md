@@ -36,8 +36,9 @@ backups proven by a restore).
 
 ### Server
 
-- **One Contabo VPS, rented from day one, on a monthly term.** Start at about 4 vCPU / 8 GB /
-  100 GB (Contabo doesn't allow downgrades, so start small and upgrade).
+- **One Contabo VPS, rented from day one, on a monthly term: Cloud VPS 6** (owner, 2026-12-13) —
+  6 vCPU / 12 GB / 100 GB NVMe. One size above the first plan (4 / 8) because GlitchTip shares the
+  server with the three environments. Contabo doesn't allow downgrades, so start small and upgrade.
 - **EU region.** Measured ping from Egypt to Contabo EU: ~61 ms.
 - **The first month is a trial.** We use it to measure speed and stability from Egypt. If it isn't
   good enough, we move to another provider or region before the first school goes live. The setup
