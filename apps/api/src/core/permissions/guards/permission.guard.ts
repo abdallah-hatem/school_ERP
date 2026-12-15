@@ -24,7 +24,7 @@ import { PermissionsService } from '../permissions.service';
  *   service is not a user and holds no permission key;
  * - no user on the request → 401;
  * - a user who signed in with a temporary password (`mustChangePassword`) → only routes marked
- *   `@AllowedBeforePasswordChange()` (`/auth/me`, sign-out, `POST /account/password`); every
+ *   `@AllowedBeforePasswordChange()` (`/auth/me`, `POST /account/password`); every
  *   other route 403 `PASSWORD_CHANGE_REQUIRED` (R9, spec P3);
  * - `@SignedIn()` → passes;
  * - `@Permission(...keys)` → passes only if the user holds every key (through their roles), else 403;

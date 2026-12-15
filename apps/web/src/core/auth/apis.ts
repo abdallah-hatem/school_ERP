@@ -23,6 +23,7 @@ export async function LOGIN({ data, lang }: { data: LoginRequest; lang: string }
 
 export async function LOGOUT() {
   const res = await apiFetch<Record<string, never>>('/auth/logout', {
+    useRefreshToken: true,
     method: 'POST',
     forwardAuthCookies: true,
     ignore401Redirect: true,

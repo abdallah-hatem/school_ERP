@@ -210,8 +210,8 @@ staff never reaches and a script trying many accounts (password spraying) does.
 | `global` | every route but `/health` | the signed-in user | 300 | `RATE_LIMIT_GLOBAL` |
 | `global` (signed out) | the sign-in page's calls, the logo, the app icons | client IP | 1200 | `RATE_LIMIT_GLOBAL_IP` |
 | `auth` | `POST /auth/login` · `POST /account/password` · `POST /users/:id/password` | the email typed + IP · the user + IP · the target user + IP | 10 | `RATE_LIMIT_AUTH` |
-| `authIp` | those three and `POST /auth/refresh` together | client IP | 200 | `RATE_LIMIT_AUTH_IP` |
-| `refresh` | `POST /auth/refresh` | the session (a hash of its refresh token); IP without one | 60 | `RATE_LIMIT_REFRESH` |
+| `authIp` | those three plus `POST /auth/refresh` and `POST /auth/logout` | client IP | 200 | `RATE_LIMIT_AUTH_IP` |
+| `refresh` | `POST /auth/refresh` and `POST /auth/logout` | the session (a hash of its refresh token); IP without one | 60 | `RATE_LIMIT_REFRESH` |
 | `heavy` | the payroll exports (`/accounting/payroll/:month/export`, `/hr/payroll-runs/:id/bank-sheet`, `/hr/payroll-runs/:id/cash-list/export`), logo and photo uploads | the user (IP signed out) | 20 | `RATE_LIMIT_HEAVY` |
 | `website` | every `@ServiceKey` route, on the internal listener, **instead of** the buckets above | the applicant IP the website sends in `X-Applicant-Ip` (an IPv6 one by its /64), trusted only behind the key | submissions: **twice** `recruitment.limits.perIpPerHour` per IP and twice `…perIpEmailPerHour` per IP + email (settings, G-22); **600 stored applications** (answered 201) per **sliding hour** in total; reads: 600 per sliding minute per applicant IP (the website's own reads, without the header, as one) | `RATE_LIMIT_WEBSITE_SUBMISSIONS_TOTAL_PER_HOUR`, `RATE_LIMIT_WEBSITE_READS_PER_IP_PER_MINUTE` |
 
@@ -1078,9 +1078,9 @@ scan and a run-time check.
   key without both, or a label without a key. A typo in a key fails typecheck.
 - **Every handler declares who may use it**, one of:
   - `@Permission('key', ...)` — the user must hold **all** the keys;
-  - `@SignedIn()` — any signed-in user, for what every account needs (`/auth/me`, sign-out, opening
+  - `@SignedIn()` — any signed-in user, for what every account needs (`/auth/me`, opening
     an uploaded file);
-  - `@Public()` — no session: only sign-in, refresh, the sign-in page's school name and logo, and
+  - `@Public()` — no access JWT required for sign-in, refresh, logout, the sign-in page's school name and logo, and
     `/health` (§2).
   A class-level declaration covers the handlers that declare nothing themselves.
 - **The global `PermissionGuard`** (`APP_GUARD`, registered in `app.module.ts` right after
@@ -1158,11 +1158,14 @@ Roles are rows, not code (spec P2, R2 / R5 / R8 / R9). A school changes them thr
   names of their roles and every signed-in user's home is the dashboard (`homeFor(locale)`). Without
   `hr.dashboard.view` the dashboard route renders a welcome instead (`WelcomeView`: the user's name and
   a link per screen they may open, from `SIDEBAR_SCREENS` + `canOpenScreen`, then My account).
+- **Logout**. `POST /auth/logout` accepts the refresh cookie or a refresh bearer without an access JWT.
+  It revokes the session family and records its owner as the sign-out actor in one transaction.
+  Missing, invalid, expired or already revoked tokens only clear cookies.
 - **Forced password change** (R9, P3). A temporary password (set on Add user or by "Set temporary
   password") sets `users.must_change_password`. `AuthUser.mustChangePassword` comes with the user on
   every request (and in the sign-in response and `/auth/me`). While it is set, the global
-  `PermissionGuard` answers **403 `PASSWORD_CHANGE_REQUIRED`** to everything except the routes
-  marked `@AllowedBeforePasswordChange()` — `GET /auth/me`, `POST /auth/logout` and
+  `PermissionGuard` answers **403 `PASSWORD_CHANGE_REQUIRED`** to protected routes except those
+  marked `@AllowedBeforePasswordChange()` — `GET /auth/me` and
   `POST /account/password` (a CI scan pins that list). On that call the current password is not
   asked for (the sign-in just proved the temporary one), but the new one must differ from it
   (`SAME_PASSWORD`). The web app sends such a user to `/<locale>/set-password` right after sign-in,

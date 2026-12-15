@@ -86,9 +86,15 @@ export class AuthService {
     return this.issue(user, rotated.refreshToken, rotated.familyId, rotated.issuedAt);
   }
 
-  async logout(user: AuthUser, rawRefreshToken: string | undefined): Promise<void> {
-    await this.tokens.revoke(rawRefreshToken, user.id);
-    await this.audit.record({ action: 'core.auth.sign_out', entity: this.entity(user) });
+  async logout(rawRefreshToken: string | undefined): Promise<void> {
+    const owner = rawRefreshToken ? await this.tokens.revoke(rawRefreshToken) : null;
+    await this.audit.record({
+      action: 'core.auth.sign_out',
+      actor: owner,
+      // No session ended. An empty change list satisfies @Audited without writing an entry.
+      entity: owner ? this.entity(owner) : { type: AuditEntityType.USER, id: '', label: '' },
+      ...(owner ? {} : { changes: [] }),
+    });
   }
 
   /**

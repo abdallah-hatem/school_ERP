@@ -194,11 +194,12 @@ export class TokensService {
     return { ok: false, reason: 'revoked' };
   }
 
-  /** Ends the sign-in a refresh token belongs to (logout). Unknown tokens are ignored. */
-  async revoke(raw: string | undefined, userId: string, now: Date = new Date()): Promise<void> {
-    if (!raw) return;
-    const row = await this.refreshTokens.findByHash(sha256(raw));
-    if (row && row.userId === userId) await this.refreshTokens.revokeFamily(row.familyId, now);
+  /** Logout derives the audit actor from the refresh token even after the access JWT expires. */
+  async revoke(raw: string, now: Date = new Date()): Promise<Pick<AuthUser, 'id' | 'name'> | null> {
+    const row = await this.refreshTokens.findLogoutSession(sha256(raw));
+    if (!row || row.revokedAt || row.expiresAt <= now) return null;
+    const count = await this.refreshTokens.revokeFamily(row.familyId, now);
+    return count ? row.user : null;
   }
 
   async revokeFamily(familyId: string, now: Date = new Date()): Promise<void> {

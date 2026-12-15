@@ -35,6 +35,18 @@ export class RefreshTokensRepository extends BaseRepository<
     return this.databaseService.refreshToken.findUnique({ where: { tokenHash } });
   }
 
+  findLogoutSession(tokenHash: string) {
+    return this.db.refreshToken.findUnique({
+      where: { tokenHash },
+      select: {
+        familyId: true,
+        revokedAt: true,
+        expiresAt: true,
+        user: { select: { id: true, name: true } },
+      },
+    });
+  }
+
   insert(data: NewRefreshToken): Promise<RefreshToken> {
     return this.db.refreshToken.create({ data });
   }
@@ -48,7 +60,7 @@ export class RefreshTokensRepository extends BaseRepository<
   async rotate(usedId: string, next: NewRefreshToken, at: Date): Promise<boolean> {
     return this.databaseService.$transaction(async (tx) => {
       const claimed = await tx.refreshToken.updateMany({
-        where: { id: usedId, usedAt: null },
+        where: { id: usedId, usedAt: null, revokedAt: null },
         data: { usedAt: at },
       });
       if (claimed.count !== 1) return false;
@@ -71,11 +83,12 @@ export class RefreshTokensRepository extends BaseRepository<
     return live !== null;
   }
 
-  async revokeFamily(familyId: string, at: Date): Promise<void> {
-    await this.db.refreshToken.updateMany({
+  async revokeFamily(familyId: string, at: Date): Promise<number> {
+    const { count } = await this.db.refreshToken.updateMany({
       where: { familyId, revokedAt: null },
       data: { revokedAt: at },
     });
+    return count;
   }
 
   /**

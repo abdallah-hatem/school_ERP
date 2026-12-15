@@ -28,7 +28,8 @@ function makeService(found: RefreshToken | null = row()) {
     findByHash: jest.fn().mockResolvedValue(found),
     insert: jest.fn().mockResolvedValue(undefined),
     rotate: jest.fn().mockResolvedValue(true),
-    revokeFamily: jest.fn().mockResolvedValue(undefined),
+    findLogoutSession: jest.fn().mockResolvedValue(found && { ...found, user: { id: found.userId, name: 'Admin' } }),
+    revokeFamily: jest.fn().mockResolvedValue(1),
     findById: jest.fn().mockResolvedValue(null),
     familyAlive: jest.fn().mockResolvedValue(true),
   };
@@ -171,11 +172,22 @@ describe('TokensService.rotate', () => {
 });
 
 describe('TokensService.revoke', () => {
-  it("ends the family only for the token's own user", async () => {
-    const { service, repo } = makeService();
-    await service.revoke('raw', 'someone-else', NOW);
+  it.each([null, row({ revokedAt: NOW }), row({ expiresAt: NOW })])('ignores an invalid session %#', async (found) => {
+    const { service, repo } = makeService(found);
+    await expect(service.revoke('raw', NOW)).resolves.toBeNull();
     expect(repo.revokeFamily).not.toHaveBeenCalled();
-    await service.revoke('raw', 'u-1', NOW);
+  });
+
+  it('does not report a second sign-out if another logout already revoked the family', async () => {
+    const { service, repo } = makeService();
+    repo.revokeFamily.mockResolvedValue(0);
+    await expect(service.revoke('raw', NOW)).resolves.toBeNull();
+  });
+
+  it('ends the stored family and returns its owner for audit without an access JWT', async () => {
+    const { service, repo } = makeService();
+    await expect(service.revoke('raw', NOW)).resolves.toEqual({ id: 'u-1', name: 'Admin' });
+    expect(repo.findLogoutSession).toHaveBeenCalledWith(sha('raw'));
     expect(repo.revokeFamily).toHaveBeenCalledWith('fam-1', NOW);
   });
 });

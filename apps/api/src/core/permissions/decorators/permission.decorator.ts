@@ -23,7 +23,7 @@ export const Permission = (...keys: [PermissionKey, ...PermissionKey[]]) =>
 
 /**
  * Any signed-in user, whatever they hold: only for what every account needs to use the app at all
- * (`/auth/me`, sign-out, opening an uploaded file). Everything else declares a permission.
+ * (`/auth/me`, opening an uploaded file). Everything else declares a permission.
  */
 export const SignedIn = () => SetMetadata(SIGNED_IN_KEY, true);
 
@@ -31,7 +31,7 @@ export const BEFORE_PASSWORD_CHANGE_KEY = 'permissions:beforePasswordChange';
 
 /**
  * One of the few routes a user who signed in with a temporary password may call before choosing
- * their own (R9, spec P3): `/auth/me`, sign-out and `POST /account/password`. Every other route
+ * their own (R9, spec P3): `/auth/me` and `POST /account/password`. Every other route
  * answers 403 `PASSWORD_CHANGE_REQUIRED` to them. Only on `@SignedIn()` routes.
  */
 export const AllowedBeforePasswordChange = () => SetMetadata(BEFORE_PASSWORD_CHANGE_KEY, true);
