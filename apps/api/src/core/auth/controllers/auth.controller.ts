@@ -51,16 +51,13 @@ export class AuthController {
     return this.auth.refresh(refreshToken);
   }
 
+  @Public()
   @Audited('core.auth.sign_out')
   @Post('logout')
-  @SignedIn()
-  @AllowedBeforePasswordChange()
+  @RateLimit('refresh', (req) => ({ kind: 'session', token: refreshTokenFrom(req) ?? '' }))
   @HttpCode(HttpStatus.OK)
-  async logout(
-    @CurrentUser() user: AuthUser,
-    @RefreshTokenValue() refreshToken: string | undefined,
-  ): Promise<ClearedSession> {
-    await this.auth.logout(user, refreshToken);
+  async logout(@RefreshTokenValue() refreshToken: string | undefined): Promise<ClearedSession> {
+    await this.auth.logout(refreshToken);
     return new ClearedSession();
   }
 

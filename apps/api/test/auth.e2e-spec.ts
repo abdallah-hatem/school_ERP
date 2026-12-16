@@ -181,7 +181,8 @@ describe('auth (e2e)', () => {
   it('Any non-public route without a cookie → 401', async () => {
     // Every route the app registers (now and as modules land), except the @Public() ones.
     const routes = guardedRoutes();
-    expect(routes).toEqual(expect.arrayContaining(['GET /auth/me', 'POST /auth/logout']));
+    expect(routes).toContain('GET /auth/me');
+    expect(routes).not.toContain('POST /auth/logout');
     for (const route of routes) {
       const [method = 'GET', path = '/'] = route.split(' ');
       const res = await http(app)[method.toLowerCase() as 'get'](path).send({});
@@ -397,6 +398,25 @@ describe('auth (e2e)', () => {
       .expect(401);
   });
 
+  it.each(['expired access cookie', 'refresh bearer only'])('logout revokes only this session with %s', async (mode) => {
+    const user = await makeUser();
+    const session = cookiesOf(await login(user.email).expect(200));
+    const other = cookiesOf(await login(user.email).expect(200));
+    const refresh = session[AUTH_COOKIES.refresh];
+    const logout = http(app).post('/auth/logout');
+    if (mode === 'expired access cookie') {
+      const expired = await jwt.signAsync({ sub: user.id }, { expiresIn: -10 });
+      const header = cookieHeader({ ...session, [AUTH_COOKIES.access]: expired });
+      await http(app).get('/auth/me').set('Cookie', header).expect(401);
+      logout.set('Cookie', header);
+    } else {
+      logout.set('Authorization', `Bearer ${refresh}`);
+    }
+    await logout.expect(200);
+    await http(app).post('/auth/refresh').set('Authorization', `Bearer ${refresh}`).expect(401);
+    await http(app).post('/auth/refresh').set('Cookie', cookieHeader(other)).expect(200);
+  });
+
   // ── Audit (T28, D11): sign-in, sign-out and failed sign-ins are recorded ──────
 
   describe('audit log', () => {
@@ -432,7 +452,11 @@ describe('auth (e2e)', () => {
       mark = await historyMark(db);
       const refreshed = await http(app).post('/auth/refresh').set('Cookie', cookieHeader(cookies)).expect(200);
       expect(await entries()).toHaveLength(0);
-      await http(app).post('/auth/logout').set('Cookie', cookieHeader(cookiesOf(refreshed))).expect(200);
+      const header = cookieHeader(cookiesOf(refreshed));
+      await http(app).post('/auth/logout').set('Cookie', header).expect(200);
+      await http(app).post('/auth/logout').set('Cookie', header).expect(200);
+      await http(app).post('/auth/logout').set('Authorization', 'Bearer unknown').expect(200);
+      await http(app).post('/auth/logout').expect(200);
       const list = await entries();
       expect(list.map((e) => e.action)).toEqual(['core.auth.sign_out']);
       expect(list[0]).toMatchObject({ entityId: user.id, actorId: user.id, actorName: user.name });

@@ -92,11 +92,12 @@ describe('every endpoint declares its permission (R4)', () => {
     expect(unknown).toEqual([]);
   });
 
-  it('only what the sign-in page needs is public (§2), plus the health check', () => {
+  it('only session endpoints, sign-in assets and the health check are public', () => {
     const routes = kinds(found, 'public').map((r) => r.replace(/ \(.*\)$/, ''));
     expect(routes.sort()).toEqual(
       [
         'POST /auth/login',
+        'POST /auth/logout',
         'POST /auth/refresh',
         'GET /settings/school/public',
         'GET /files/logo/:name',
@@ -112,7 +113,6 @@ describe('every endpoint declares its permission (R4)', () => {
     expect(routes.sort()).toEqual(
       [
         'GET /auth/me',
-        'POST /auth/logout',
         'GET /files/:folder/:name',
         // My account: see your own account, change your own password (R9, P3).
         'GET /account',
@@ -134,11 +134,11 @@ describe('every endpoint declares its permission (R4)', () => {
     );
   });
 
-  it('a temporary password reaches only /auth/me, sign-out and a new password (P3)', () => {
+  it('a temporary password reaches only /auth/me and a new password among protected routes (P3)', () => {
     const allowed = routeHandlers(appControllers(SRC))
       .filter((h) => allowedBeforePasswordChange(h.handler))
       .map((h) => h.route.replace(/ \(.*\)$/, ''));
-    expect(allowed.sort()).toEqual(['GET /auth/me', 'POST /account/password', 'POST /auth/logout']);
+    expect(allowed.sort()).toEqual(['GET /auth/me', 'POST /account/password']);
   });
 
   it('the activity log needs core.audit.view; approvals need their own key', () => {

@@ -128,6 +128,7 @@ describe('sign-in, password, export and upload endpoints are rate-limited (S11)'
     expect(scanned.filter((s) => s.kinds.includes('sign-in or password')).length).toBeGreaterThanOrEqual(3);
     expect(scanned.filter((s) => s.kinds.includes('public auth route')).map((s) => routeOnly(s.route)).sort()).toEqual([
       'POST /auth/login',
+      'POST /auth/logout',
       'POST /auth/refresh',
     ]);
     // An admin unlocking someone's sign-in is not a sign-in attempt (it is signed in, and limited by its permission).
@@ -153,6 +154,7 @@ describe('sign-in, password, export and upload endpoints are rate-limited (S11)'
         'GET /hr/payroll-runs/:id/cash-list/export → heavy',
         'POST /account/password → auth',
         'POST /auth/login → auth',
+        'POST /auth/logout → refresh',
         'POST /auth/refresh → refresh',
         'POST /hr/contracts/:id/copies → heavy',
         'POST /hr/contracts/:id/files → heavy',
