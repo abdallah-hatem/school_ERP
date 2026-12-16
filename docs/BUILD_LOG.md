@@ -1208,6 +1208,12 @@ phase live in `docs/build-log/`.
   (our own backups). One size above the planned 4 vCPU / 8 GB because GlitchTip now shares the server
   with Coolify, the three environments and two Postgres. The owner buys it and sends the IP; then
   hardening, Coolify, Cloudflare and the environments (`deploying-to-vps`).
+- 2026-12-16 — **#456 merged (logout ends the session even after the access token expired)**, by
+  the owner: logout now uses the refresh token (cookie or bearer), revokes that sign-in's token
+  family and records its owner in the audit log, in one transaction; repeats clear cookies without a
+  second entry; rate-limited like refresh; a revoked token can no longer rotate. Also `AGENTS.md`
+  (Codex guidance). Reviewed after merge: correct; one rare race noted (a refresh landing at the
+  same instant as logout could keep that sign-in alive).
 ## Next up
 - **Price research (owner: later, 2026-12-05):** before setting the setup and recurring fees,
   check what school systems sold in Egypt charge and how (live listings and vendor pages, Arabic and
